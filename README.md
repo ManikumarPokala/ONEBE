@@ -22,10 +22,13 @@ This table shows only what exists in the repository today. A phase report with e
 | --- | --- |
 | [docs/PRD.md](docs/PRD.md) | The product baseline. Read it first. |
 | [CLAUDE.md](CLAUDE.md) | Operating rules for everyone building ONEBE |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture overview |
+| [docs/adr/](docs/adr/README.md) | Architecture Decision Records |
+| [docs/MODEL_EVALUATION.md](docs/MODEL_EVALUATION.md), [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md) | Licence registers for models and third-party components |
 | [docs/delivery/](docs/delivery/) | Review checklist, blockers log and, later, traceability and phase reports |
 | [CHANGELOG.md](CHANGELOG.md) | Notable changes, including approved scope changes |
 
-As each part is built, more folders are added here (Architecture Decision Records in `docs/adr/`, then `contracts/`, application code and `design/`), with run instructions.
+As each part is built, more folders are added here (`contracts/`, application code and `design/`), with run instructions.
 
 ## Ways of working
 
