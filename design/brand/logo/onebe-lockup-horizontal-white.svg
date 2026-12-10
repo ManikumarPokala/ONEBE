@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240.743 48" width="240.743" height="48" role="img" aria-labelledby="t">
+  <title id="t">ONEBE</title>
+  <g transform="translate(-10.2857 -8.91429) scale(1.37143)"><path d="M12 37V23C12 18.6 15.6 15 20 15H28" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="37" r="4.5" fill="#FFFFFF"/><circle cx="36" cy="15" r="6.5" fill="none" stroke="#F0B23A" stroke-width="4"/><circle cx="36" cy="15" r="2" fill="#F0B23A"/></g>
+  <path transform="translate(66.7429 8)" fill="#FFFFFF" fill-rule="evenodd" d="M14 0H20C27.7 0 34 6.3 34 14V26C34 33.7 27.7 40 20 40H14C6.3 40 0 33.7 0 26V14C0 6.3 6.3 0 14 0ZM14 8C10.7 8 8 10.7 8 14V26C8 29.3 10.7 32 14 32H20C23.3 32 26 29.3 26 26V14C26 10.7 23.3 8 20 8Z"/>
+  <path transform="translate(106.743 8)" fill="#FFFFFF" fill-rule="evenodd" d="M0 0H8.6L24 25.2V0H32V40H23.4L8 14.8V40H0Z"/>
+  <path transform="translate(144.743 8)" fill="#FFFFFF" fill-rule="evenodd" d="M0 0H27V8H8V16H23V24H8V32H27V40H0Z"/>
+  <path transform="translate(177.743 8)" fill="#FFFFFF" fill-rule="evenodd" d="M0 0H17C23.6 0 28 3.9 28 10C28 13.6 26.5 16.4 23.8 18.2C27.7 19.9 30 23.3 30 28C30 35.2 25.2 40 17.6 40H0ZM8 8V16.4H16.4C18.8 16.4 20 15 20 12.2C20 9.4 18.8 8 16.4 8ZM8 23.6V32H17.2C20.2 32 22 30.4 22 27.8C22 25.2 20.2 23.6 17.2 23.6Z"/>
+  <path transform="translate(213.743 8)" fill="#FFFFFF" fill-rule="evenodd" d="M0 0H27V8H8V16H23V24H8V32H27V40H0Z"/>
+</svg>
