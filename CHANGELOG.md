@@ -7,5 +7,6 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
+- Requirements traceability (`docs/delivery/TRACEABILITY.md`): PRD sections → 20 epics → 102 stories with acceptance criteria; epic issues #2–#21 and `scripts/sync_epic_issues.py`.
 - PO baseline: PRD v1.0 (2026-12-10), CLAUDE.md operating rules, master prompt and phase prompts.
 - Repository foundation: README, `.gitignore`, `.editorconfig`, `.env.example`, PR and issue templates, review checklist, blockers log, this changelog.

@@ -2,9 +2,11 @@
 
 Baseline: [docs/PRD.md](../PRD.md) v1.0 (2026-12-10). This file is owned by **ws:product**.
 
-Each PRD section maps to one or more epics. Each epic breaks into stories with testable acceptance criteria (AC). Each epic is a GitHub issue labelled `type:epic`, its workstream and its planned phase. The stories appear as a checklist in that issue. A story is done only when its ACs are met with evidence: a test, CI run, screenshot or merged PR. The **Evidence** column is filled in as work lands. Today it is empty for anything not yet built.
+Each PRD section maps to one or more epics. Each epic breaks into stories with testable acceptance criteria (AC). The epic's workstream owns its stories unless a story names another owner in brackets. Where a story's phase differs from its epic's, the story says so. Each epic is a GitHub issue labelled `type:epic`, its workstream and its planned phase. The stories appear as a checklist in that issue. A story is done only when its ACs are met with evidence: a test, CI run, screenshot or merged PR. The **Evidence** column is filled in as work lands. Today it is empty for anything not yet built.
 
-Story IDs are stable: `E<epic>-S<story>`. When the PRD changes (only with PO approval), update this file in the same PR.
+Story IDs are stable: `E<epic>-S<story>`. A PRD scope change needs PO approval and a CHANGELOG entry (PRD header). When that happens, update this file in the same PR.
+
+Performance criteria are measured on the reference environment: the GCP staging configuration chosen in the Phase 1 ADRs (one L4 GPU for the model server). Local runs are reported but do not count.
 
 ## 1. PRD section → epics
 
@@ -21,20 +23,25 @@ Story IDs are stable: `E<epic>-S<story>`. When the PRD changes (only with PO app
 | §9 Runtime AI agents | 9 logical agents on one model server and one workflow engine. Schema-validated output, persisted step state, resume, targeted regeneration, cost/latency logs | E06, E07, E09, E18 |
 | §10 Screens | 15 v1 screens, each with all states, WCAG 2.2 AA, responsive to tablet | E15, E16, E20 (screen stories also sit in feature epics) |
 | §11 Brand and design | Logo, icon, favicon, colour, free fonts, Lucide, illustrations, video/slide templates as tokens in design/ | E15 |
-| §12 Non-functional | Text course under 20 min. Video under 15 min. Cost per course shown. Retries. Security. Backups | E18, E19, E03, E06 |
+| §12 Non-functional | Text course under 20 min. Video under 15 min. Cost per course shown. Retries. Security. Backups | E18, E19, E03, E06, E07 (S05), E11 (S06) |
 | §13 Release acceptance | 8 release criteria | See §3 below |
 | §14 Open questions | PO questions | [BLOCKERS.md](BLOCKERS.md) Q-1 to Q-4 |
+
+**Out of scope for v1** (PRD §5, §10), so no stories: SCORM export, an infrastructure monitoring UI (the GCP console is used), advanced project management, and languages other than English.
+
+**Interpretations to confirm with the PO:** PRD §5 lists a single "thumbnail". E13-S04 reads this as one course thumbnail plus one thumbnail per lesson video.
 
 ## 2. Epics and stories
 
 Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 
-### E01 Delivery foundation [ws:platform] — Phase 1 — PRD header, §2
+### E01 Delivery foundation [ws:platform] — Phases 1, 6 — PRD header, §2
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
 | E01-S01 | Repo foundation | README, .gitignore, .env.example, PR and issue templates, review checklist, blockers log and CHANGELOG exist. Licence decision logged for PO | |
-| E01-S02 | Traceability | Every PRD section maps to epics and stories with AC. An epic issue exists per epic with `ws:*` labels | |
+| E01-S02 | Traceability [ws:product] | Every PRD section maps to epics and stories with AC. An epic issue exists per epic with `ws:*` labels | |
 | E01-S03 | Phase reports | Each phase ends with a report in `docs/delivery/sprints/` listing verified-done items with evidence links, defects, risks and cost to date | |
+| E01-S04 | Docs match the build (Phase 6) | Every document in MASTER_PROMPT §21 that applies to v1 exists and describes what was actually built. The review checklist's "Scope and truth" items pass on a final docs audit | |
 
 ### E02 Architecture and contracts [ws:platform] — Phase 1 — §2, §9, §12
 | ID | Story | Acceptance criteria | Evidence |
@@ -43,14 +50,17 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | E02-S02 | Model evaluation | `docs/MODEL_EVALUATION.md` records each candidate model's licence from its official source, with commercial use verified, before adoption | |
 | E02-S03 | Contracts | JSON Schemas for the 7 inputs, course, lesson, assessment item, storyboard scene and QA report, plus an OpenAPI draft, in `contracts/`. CI validates the schemas and their examples | |
 | E02-S04 | Skeleton and CI | Monorepo runs locally. `GET /health` returns 200. One authenticated blank page. Docker Compose for local services. CI runs lint, type-check, tests, secret scan and dependency scan, and is green | |
+| E02-S05 | Local development without GCP | The full stack runs locally with no GCP credentials, using the fake model provider and local storage. CI runs with no cloud credentials | |
 
-### E03 Authentication, roles and audit [ws:platform] — Phase 3 — §3, §12
+### E03 Authentication, roles and audit [ws:platform] — Phases 3, 6 — §3, §12
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
 | E03-S01 | Google sign-in with allow-list | Only allow-listed Google accounts can sign in. Others get a clear refusal screen and the attempt is audit-logged. The session cookie is HttpOnly, Secure and SameSite | |
 | E03-S02 | Role checks on every API call | Every endpoint declares its allowed roles (Admin, Designer, Reviewer, Viewer). An automated test lists all routes and fails if any lacks a role guard. A Viewer cannot change anything | |
 | E03-S03 | Audit log | Sign-in, role changes, generation start, regeneration, approval/rejection and export each write an audit record (actor, action, target, time). Admins can view it | |
 | E03-S04 | Secrets | No secrets in git (secret scan in CI). Runtime secrets come from env locally and Secret Manager in GCP | |
+| E03-S05 | Database schema and migrations (Phase 3) | Migrations build the schema from empty and roll back one step cleanly (tested in CI). `docs/DATABASE_SCHEMA.md` matches the migrations | |
+| E03-S06 | Security review (Phase 6) [ws:quality] | `docs/SECURITY.md` has a threat model. A review of auth, role checks, input validation, secrets, scans and the audit log is recorded. All critical and high findings are fixed and re-tested | |
 
 ### E04 Game packs and knowledge base [ws:ai] — Phase 3 — §2, §8
 | ID | Story | Acceptance criteria | Evidence |
@@ -64,15 +74,15 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
 | E05-S01 | Seven-input wizard | The wizard collects exactly: game (enabled packs only), topic, audience, skill level (Beginner/Intermediate/Advanced/Pro), region, language (English only in v1), 1 to 8 objectives. All mandatory. Validated on client and server against `contracts/course-input` | |
-| E05-S02 | Inference review | Before full generation the system shows its inferred duration, module count, formats, assessment types and media plan. The designer can edit them, and the edits are saved | |
-| E05-S03 | Wizard states | Loading, validation error, server error, draft-saved and success states. Fully keyboard operable. WCAG 2.2 AA | |
+| E05-S02 | Inference review | Before full generation the system shows its inferred duration, module count, formats, assessment types and media plan, valid against `contracts/course-plan`. The designer can edit them and the edits are saved. Full generation then uses the edited plan: a test edits the module count and asserts the generated curriculum has that many modules | |
+| E05-S03 | Wizard states | Loading, empty (no enabled game packs, with a link to settings for Admins), validation error, server error and success states. Fully keyboard operable. WCAG 2.2 AA | |
 
 ### E06 Workflow engine and runtime agents [ws:ai] — Phase 3 — §9, §12
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
 | E06-S01 | Durable step engine | Each run is a graph of steps with state persisted in Postgres. Killing a worker mid-run and restarting resumes without redoing completed steps (integration test) | |
 | E06-S02 | Retries | A failed step retries with backoff up to a configured limit. Completed steps are never lost. A final failure is shown with a recovery action | |
-| E06-S03 | Agent roles | Orchestrator, Research, Instructional Design, Curriculum, Content, Assessment, Media Production, QA and Refinement are implemented as roles sharing one model server | |
+| E06-S03 | Agent roles | Phase 3: Orchestrator, Research, Instructional Design, Curriculum, Content, Assessment and QA are implemented as roles sharing one model server and one workflow engine. Refinement follows in Phase 4 (E09-S05) and Media Production in Phase 5 (E11-S01). All 9 roles share one model server (a configuration test asserts a single endpoint) | |
 | E06-S04 | Schema-validated outputs | Every agent output is validated against its contract. Invalid output is repaired or retried, never stored unvalidated | |
 | E06-S05 | Run telemetry | Each step logs tokens in/out, GPU-seconds, wall time and render time. Totals per run and per course are stored | |
 | E06-S06 | Generation monitor | The monitor screen shows live step progress, failures and retry controls | |
@@ -97,18 +107,18 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
 | E09-S01 | Curriculum editor | Add, rename, reorder and delete modules and lessons. Changes persist and are versioned | |
-| E09-S02 | Lesson editor | Rich editing of every lesson section, with autosave and validation | |
-| E09-S03 | Targeted regeneration | Regenerating one course, module, lesson, assessment item or video scene changes only that target (test asserts everything else is byte-identical) | |
+| E09-S02 | Lesson editor | Every lesson section in `contracts/lesson` can be edited: Markdown text, and adding, removing and reordering list items. Autosave within 2 s of the last change. Schema validation errors show inline next to the field, and invalid content is never saved | |
+| E09-S03 | Targeted regeneration | Regenerating one course, module, lesson or assessment item changes only that target (test asserts everything else is byte-identical). Scene-level regeneration is Phase 5 (E11-S04) | |
 | E09-S04 | Version history and compare | Every change and regeneration creates a version. A diff view compares any two | |
 | E09-S05 | Refinement agent | Regeneration requests carry designer instructions to the Content Refinement agent | |
 
-### E10 QA and domain review [ws:quality] — Phase 4 — §5, §8
+### E10 QA and domain review [ws:ai] — Phase 4 — §5, §8
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
-| E10-S01 | Automated QA report | Each course gets a report covering structure completeness, objective coverage, unverified-claim flags and media checks, valid against `contracts/qa-report` | |
-| E10-S02 | Domain review | A Domain Reviewer can comment on, approve or reject game accuracy per lesson and per course | |
+| E10-S01 | Automated QA report | Each course gets a report covering structure completeness, objective coverage and unverified-claim flags, valid against `contracts/qa-report`. Media check results are added in Phase 5 (E11-S07) | |
+| E10-S02 | Domain review [ws:experience] | A Domain Reviewer can comment on, approve or reject game accuracy per lesson and per course | |
 | E10-S03 | Approval gate | Final export is refused until a Domain Reviewer has approved (API test) | |
-| E10-S04 | QA dashboard | A screen shows QA results and review status, with links to each issue's location | |
+| E10-S04 | QA dashboard [ws:experience] | A screen shows QA results and review status, with links to each issue's location | |
 
 ### E11 Video pipeline: script, storyboard, scenes [ws:media] — Phase 5 — §6, §7
 | ID | Story | Acceptance criteria | Evidence |
@@ -119,13 +129,15 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | E11-S04 | Scene regeneration | One scene re-renders and re-assembles without re-rendering the others | |
 | E11-S05 | Video workspace | Storyboard editor, scene preview and scene regeneration screen | |
 | E11-S06 | Render performance | One lesson video, including narration, renders in under 15 minutes (measured) | |
+| E11-S07 | Media QA checks | Automated checks on every video, with results in the QA report: 1920×1080, 30 fps, H.264 (ffprobe). Integrated loudness −16 LUFS ±1 LU and true peak at most −1 dBTP (ffmpeg ebur128). Subtitle cue start within 100 ms of its narration segment start. The file decodes end to end with no errors. Scene count equals storyboard scene count, so no scene is missing | |
+| E11-S08 | No avatars or presenters | The storyboard contract has no human-presenter, avatar or lip-sync visual type. A release check confirms no such asset or model is in use (PRD §6) | |
 
 ### E12 Narration and subtitles [ws:media] — Phase 5 — §6
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
 | E12-S01 | Narration | Narration uses the licence-verified open-weight TTS model from the ADR | |
-| E12-S02 | Pronunciation lexicon | Gaming terms from the game pack lexicon are pronounced as specified (lexicon test fixtures) | |
-| E12-S03 | Subtitles | VTT subtitles are timed from the script and narration timings. Sync drift stays within tolerance (media QA check) | |
+| E12-S02 | Pronunciation lexicon | For every lexicon term, a unit test asserts that the phoneme string sent to the TTS model equals the lexicon entry. A listening check of each term per game pack is recorded in the Phase 5 report | |
+| E12-S03 | Subtitles | Valid WebVTT, timed from the script and narration segment timings. Each cue starts within 100 ms of its narration segment start (E11-S07). No cue is longer than 2 lines or 42 characters per line | |
 
 ### E13 Learning media [ws:media] — Phase 5 — §5, §6
 | ID | Story | Acceptance criteria | Evidence |
@@ -135,6 +147,7 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | E13-S03 | PDF handouts | A PDF handout per lesson, generated from code | |
 | E13-S04 | Thumbnails | A course thumbnail and a video thumbnail per lesson, from code | |
 | E13-S05 | Generative images (only if needed) | Used only where code cannot do the job, with an ADR and a licence-verified model | |
+| E13-S06 | Image and illustration preview [ws:experience] | A screen previews each generated image, diagram and slide at full size, reachable from the asset library and the lesson. Shows loading, empty and error states | |
 
 ### E14 Export and packaging [ws:platform] — Phase 6 — §5
 | ID | Story | Acceptance criteria | Evidence |
@@ -147,11 +160,13 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
 | E15-S01 | Brand identity | Logo and variations, app icon and favicon in `design/brand/`. Free-licensed fonts recorded | |
-| E15-S02 | Design tokens | Colour, type, spacing, radius, shadow and motion tokens in `design/`, consumed by the frontend | |
+| E15-S02 | Design tokens and design system doc | Colour, type, spacing, radius, shadow and motion tokens live in `design/` and are consumed by the frontend. `docs/DESIGN_SYSTEM.md` documents tokens, component specs, the Lucide usage guide and WCAG 2.2 AA rules. Colour pairs meet AA contrast (automated check) | |
 | E15-S03 | Component library | Components in code with a visual catalogue and visual regression tests | |
-| E15-S04 | Video and slide templates | Brand templates from licence-checked open-source assets | |
+| E15-S04 | Video and slide templates | A video template renders a sample title, bullet and schematic-map scene. A slide template renders a sample PPTX and PDF. Both use the brand tokens, every asset's licence is recorded in `docs/THIRD_PARTY_LICENSES.md`, and the samples are included in the Phase 2 approval pack | |
 | E15-S05 | Icon and illustration usage | Lucide usage guide, empty-state illustrations. No emoji or placeholder icons | |
 | E15-S06 | PO design approval | PO approves brand and designs at the end of Phase 2 (hard stop 1) | |
+| E15-S07 | User research and personas [ws:product] | Personas for Admin, Course Designer, Domain Reviewer and Viewer, each marked as based on the PRD and public research only until validated with GG Life users. No invented interviews | |
+| E15-S08 | Wireframes and high-fidelity designs | Every v1 screen in PRD §10 has a wireframe and a high-fidelity design, including loading, empty, error and success states. Part of the Phase 2 approval pack | |
 
 ### E16 Application shell and journey [ws:experience] — Phases 2–6 — §10, Rule 2
 | ID | Story | Acceptance criteria | Evidence |
@@ -159,9 +174,9 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | E16-S01 | Journey map and IA | `docs/UI_UX_GUIDELINES.md` maps sign-in to export. Every screen has an entry, a next step and an exit | |
 | E16-S02 | App shell and navigation | Every v1 screen is reachable from the main navigation or a logical step in the flow. No orphan pages | |
 | E16-S03 | Screen states | Every screen has loading, empty, error and success states | |
-| E16-S04 | Accessibility | Automated axe checks are clean. Keyboard journeys pass. WCAG 2.2 AA contrast | |
+| E16-S04 | Accessibility | Meets WCAG 2.2 AA: automated axe checks report no violations on every screen, keyboard-only journeys pass end to end, focus is visible and not obscured, targets are at least 24×24 px, and AA contrast holds. A manual screen-reader pass is recorded per release | |
 | E16-S05 | Responsive | Every screen works at tablet width (768 px) and above | |
-| E16-S06 | Dashboard, preview, history, asset library | Built per the designs, linked into the journey | |
+| E16-S06 | Dashboard, preview, history, asset library | Dashboard lists the user's courses with status and a start-new-course action. Course preview renders the course as a learner would see it. Generation history lists runs with status, cost and duration and links to each run. Asset library lists media by course and type with filters. Each matches its approved design, has all four states and is linked into the journey map | |
 | E16-S07 | Error and recovery | Dedicated error states with recovery actions (retry, resume, back) | |
 | E16-S08 | Journey audit | E2E tests walk full journeys. A link checker finds no dead ends | |
 
@@ -169,8 +184,9 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
 | E17-S01 | Publisher policy summary | `docs/research/GAME_IP_POLICY.md` summarises the Krafton, Garena and Riot policies from official sources | |
-| E17-S02 | GG Life research | `docs/research/GG_LIFE.md` uses public pages only, respects robots.txt, and separates facts from assumptions | |
+| E17-S02 | GG Life research | `docs/research/GG_LIFE.md` uses public pages only, respects robots.txt and the gglife.app terms, and separates facts from assumptions | |
 | E17-S03 | No extracted assets | A release check confirms no official logos, maps, art, screenshots or audio exist in the repo or outputs | |
+| E17-S04 | Descriptive game names only | UI, generated content and exports use game names descriptively, with no logos or trade dress. Exports carry a non-affiliation notice. Any use beyond descriptive names has recorded PO approval (CLAUDE.md decision rights) | |
 
 ### E18 Cost, observability, performance [ws:platform] — Phases 1, 3–7 — §2, §12
 | ID | Story | Acceptance criteria | Evidence |
@@ -178,6 +194,8 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | E18-S01 | Cost model | ADR with a monthly estimate for dev, staging and prod under USD 500, with assumptions | |
 | E18-S02 | Cost per course in UI | The UI shows measured cost per course from run telemetry | |
 | E18-S03 | Performance tests | Measured against the PRD targets: under 20 min per text course, under 15 min per video | |
+| E18-S04 | Licence register | Every dependency, asset, font and model is recorded in `docs/THIRD_PARTY_LICENSES.md` or `docs/MODEL_EVALUATION.md`. A CI licence check fails on licences not on the allow-list | |
+| E18-S05 | No paid AI APIs | The only model endpoints are the self-hosted server and local fakes. A CI check fails if a hosted commercial model SDK or API host appears in dependencies or config | |
 
 ### E19 Deployment, backup and release [ws:platform] — Phase 7 — §12, §13
 | ID | Story | Acceptance criteria | Evidence |
@@ -187,6 +205,9 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | E19-S03 | Backup and restore | Daily DB backup, storage versioning, restore tested once with evidence | |
 | E19-S04 | Rollback | Rollback tested once with evidence | |
 | E19-S05 | Release report | `docs/delivery/RELEASE_REPORT.md` covers every acceptance criterion with evidence. PO sign-off (hard stop 3) | |
+| E19-S06 | Monitoring and logging | Structured logs, uptime checks and error-rate and GPU-cost alerts in GCP (Cloud Logging and Monitoring free tier where possible) | |
+| E19-S07 | Deployment docs and runbook | `docs/DEPLOYMENT.md` and `docs/OPERATIONS_RUNBOOK.md` describe the real deployment, and a dry run following them succeeds | |
+| E19-S08 | Final organisation-wide review | `docs/delivery/FINAL_REVIEW.md` holds each workstream's findings with severity. All release blockers are fixed and re-tested | |
 
 ### E20 Settings and administration [ws:experience] — Phase 6 — §3, §10
 | ID | Story | Acceptance criteria | Evidence |
@@ -201,10 +222,10 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | # | Release criterion | Verified by |
 | --- | --- | --- |
 | 1 | 7-input flow for each of 3 games gives a full course with at least one video per module | E05-S01, E07-S01…S05, E11-S03, E16-S08 (E2E per game) |
-| 2 | Everything editable. Scene, lesson and item regeneration works | E08-S03, E09-S01…S04, E11-S04 |
+| 2 | Everything editable. Scene, lesson and item regeneration works | E08-S03, E09-S01…S04, E11-S04, E11-S05 |
 | 3 | Domain Reviewer approval works. Export ZIP opens and plays | E10-S02, E10-S03, E14-S01, E14-S03 |
-| 4 | Every model in use has a recorded commercial-use licence check | E02-S02, E12-S01, E13-S05 |
-| 5 | CI green. Scans clean of criticals | E02-S04, E03-S04 |
+| 4 | Every model in use has a recorded commercial-use licence check | E02-S02, E12-S01, E13-S05, E18-S04 |
+| 5 | CI green. Scans clean of criticals | E02-S04, E03-S04, E03-S06 |
 | 6 | Staging on GCP. Production config verified. Rollback tested. Cost projection within budget | E19-S01…S04, E18-S01 |
 | 7 | Docs describe what was actually built | Review checklist "Scope and truth", every PR |
 | 8 | PO signs off a written release report with evidence links | E19-S05 |
@@ -221,7 +242,7 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | Lesson editor | E09-S02 |
 | Assessment builder | E08-S03 |
 | Video workspace (storyboard, scene regeneration) | E11-S05 |
-| Asset library | E16-S06 |
+| Asset library | E16-S06, E13-S06 (image preview) |
 | QA and review | E10-S04, E10-S02 |
 | Course preview | E16-S06 |
 | Export | E14-S02 |
@@ -231,7 +252,7 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 
 ## 5. GitHub issues
 
-One issue per epic, labelled `type:epic`, owner `ws:*` and `phase:*`. The stories appear in each issue as a checklist. Issue numbers are listed below once created.
+One issue per epic, labelled `type:epic`, its owner `ws:*` and every `phase:*` it spans. The stories appear in each issue as a checklist. After editing this file, run `python3 scripts/sync_epic_issues.py` so the issues match it again.
 
 | Epic | Issue |
 | --- | --- |
