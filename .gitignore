@@ -1,0 +1,62 @@
+# --- Secrets (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+service-account*.json
+*sa-key*.json
+*-sa-key.json
+gcp-key*.json
+*.p12
+*.pfx
+*.jks
+id_rsa*
+id_ed25519*
+id_ecdsa*
+.envrc
+.netrc
+.npmrc.local
+# GCP console keys are named <project>-<hash>.json and cannot be reliably
+# matched by pattern. The CI secret scan is the backstop for those.
+.claude/settings.local.json
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# --- Node ---
+node_modules/
+.pnpm-store/
+*.tsbuildinfo
+storybook-static/
+playwright-report/
+test-results/
+blob-report/
+
+# --- Local runtime data ---
+.data/
+var/
+*.log
+/models/
+/renders/
+/exports/

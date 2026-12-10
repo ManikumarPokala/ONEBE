@@ -1,0 +1,45 @@
+name: Story
+description: A user-facing or engineering story traced to the PRD
+title: "[STORY] "
+labels: ["type:story"]
+body:
+  - type: input
+    id: story_id
+    attributes:
+      label: Story ID
+      description: ID from docs/delivery/TRACEABILITY.md (e.g. E03-S02)
+    validations:
+      required: true
+  - type: input
+    id: prd
+    attributes:
+      label: PRD section
+      description: e.g. "PRD §4 The seven inputs"
+    validations:
+      required: true
+  - type: dropdown
+    id: workstream
+    attributes:
+      label: Owner workstream
+      options: ["ws:product", "ws:platform", "ws:ai", "ws:media", "ws:experience", "ws:quality"]
+    validations:
+      required: true
+  - type: textarea
+    id: story
+    attributes:
+      label: Story
+      description: As a <role>, I want <capability>, so that <outcome>.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Testable criteria (Given / When / Then or checklist).
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and contracts
+      description: Other stories, contracts in contracts/, designs, ADRs.
