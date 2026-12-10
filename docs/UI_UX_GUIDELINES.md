@@ -12,24 +12,24 @@ Every v1 screen in PRD §10 has an ID used across the designs, tests and code. R
 | ID | Screen (PRD §10) | Route | Roles | Main API (contracts) | Stories |
 | --- | --- | --- | --- | --- | --- |
 | S01 | Sign-in | `/sign-in` | everyone (signed out) | auth | E03-S01 |
-| S02 | Dashboard | `/` | all | `listCourses`, `listGamePacks` | E16-S02 |
+| S02 | Dashboard | `/` | all | `listCourses`, `listGamePacks` | E16-S06, E16-S02 |
 | S03 | Course wizard (7 inputs) | `/courses/new` | designer | `listGamePacks`, `createCourse`, `startGeneration` (`stage: plan`) | E05-S01–S03 |
-| S04 | Inference review (plan) | `/courses/:id/plan` | designer edits; others read | `getCoursePlan`, `updateCoursePlan`, `startGeneration` (`stage: full`) | E05-S04, E07-S01 |
-| S05 | Generation monitor | `/courses/:id/runs/:runId` | all (read); designer acts | `getRun` (per-step progress and telemetry) | E06-S03, E18-S02 |
+| S04 | Inference review (plan) | `/courses/:id/plan` | designer edits; others read | `getCoursePlan`, `updateCoursePlan`, `startGeneration` (`stage: full`) | E05-S02 |
+| S05 | Generation monitor | `/courses/:id/runs/:runId` | all (read); designer acts | `getRun` (per-step progress and telemetry) | E06-S01, E06-S05, E18-S02 |
 | S06 | Course overview | `/courses/:id` | all | `getCourse`, `getQaReport`, `listRuns` (cost per course) | E16-S02, E18-S02 |
 | S07 | Curriculum editor | `/courses/:id/curriculum` | designer edits; others read | `getCourse`, `updateCourse`, `requestRegeneration` | E07-S02, E09-S01 |
-| S08 | Lesson editor | `/courses/:id/lessons/:lessonId` | designer edits; others read | `getLesson`, `updateLesson`, `requestRegeneration` | E08, E09-S02 |
-| S09 | Assessment builder | `/courses/:id/assessments` | designer edits; others read | `listAssessmentItems`, `createAssessmentItem`, `updateAssessmentItem`, `deleteAssessmentItem` | E08 |
+| S08 | Lesson editor | `/courses/:id/lessons/:lessonId` | designer edits; others read | `getLesson`, `updateLesson`, `requestRegeneration` | E07-S03, E09-S02, E09-S03 |
+| S09 | Assessment builder | `/courses/:id/assessments` | designer edits; others read | `listAssessmentItems`, `createAssessmentItem`, `updateAssessmentItem`, `deleteAssessmentItem` | E08-S01–S03 |
 | S10 | Video workspace (storyboard and scenes) | `/courses/:id/lessons/:lessonId/video` | designer edits; others read | `listScenes`, `updateScene`, `requestRegeneration` | E11, E12 |
-| S11 | Asset library | `/assets` and `/courses/:id/assets` | all | planned (Phase 5) | E13 |
-| S12 | QA and review | `/courses/:id/review` | reviewer decides; designer responds; others read | `getQaReport`, `submitReview` | E10-S01–S03 |
-| S13 | Course preview (lessons, slides, images, diagrams, videos) | `/courses/:id/preview` | all | `getCourse`, `getLesson`, `listScenes` | E13-S06, E16-S05 |
+| S11 | Asset library | `/assets` and `/courses/:id/assets` | all | planned (Phase 5) | E16-S06, E13 |
+| S12 | QA and review | `/courses/:id/review` | reviewer decides; designer responds; others read | `getQaReport`, `submitReview` | E10-S01, E10-S02, E10-S04 |
+| S13 | Course preview (lessons, slides, images, diagrams, videos) | `/courses/:id/preview` | all | `getCourse`, `getLesson`, `listScenes`; media files need gap G11 | E16-S06, E13-S06 |
 | S14 | Export (package contents, start, download) | `/courses/:id/export` | designer starts; reviewer, admin and viewer download | `startExport`, `getExport` | E14-S01, E14-S02 |
-| S15 | Generation history | `/courses/:id/history` and `/history` | all | `listRuns`, `getRun` | E06-S04, E18-S02 |
+| S15 | Generation history | `/courses/:id/history` and `/history` | all | `listRuns`, `getRun` | E16-S06, E06-S05 |
 | S16 | Settings: users and audit log | `/settings/users` | admin | planned (Phase 3) | E20-S01, E03-S03 |
 | S17 | Settings: game packs | `/settings/game-packs` | admin | `listGamePacks`; management planned | E20-S02, E04 |
-| S18 | Settings: models and cost | `/settings/models` | admin | planned | E20-S03, E18-S02 |
-| S19 | Review list (part of "QA and review") | `/review` | reviewer | `listCourses` filtered by status `in_review` (gap G2) | E10-S01 |
+| S18 | Settings: models and cost | `/settings/models` | admin | planned | E20-S03, E20-S04 |
+| S19 | Review list (part of "QA and review") | `/review` | reviewer | `listCourses` filtered by status `in_review` (gap G2) | E10-S04, E10-S02 |
 | S20 | Error and recovery states | in place on every screen, plus `/error` | all | n/a | E16-S07 |
 | S21 | Not found | any unknown route | all | n/a | E16-S07 |
 | S22 | Access denied | in place, when a role may not open a screen | all | n/a | E16-S07 |
@@ -46,11 +46,11 @@ Notes:
 
 | Output (PRD §5) | Seen | Edited or regenerated |
 | --- | --- | --- |
-| Course frame (title, audience, outcomes, prerequisites) | S06, S13 | S04 before generation; S07 after |
+| Course frame (title, audience, outcomes, prerequisites) | S06, S13 | S07, after full generation creates it. The plan in S04 sets duration, module count and formats; it has no frame fields |
 | Curriculum (modules, lessons, objectives) | S07, S13 | S07 |
 | Lesson text with sources | S08, S13 | S08 |
 | Assessments mapped to objectives | S09, S13 | S09 |
-| Slide decks and handouts | S13 (slide and page preview), S11 | Regenerate from S08 (they derive from the lesson); final files in the S14 package |
+| Slide decks (per module) and handouts (per lesson) | S13 (slide and page preview), S11 | Regenerated with their module (S07, **Regenerate module**). Regenerating only the media needs gap G12. Final files are in the S14 package |
 | Diagrams and images | S10, S11, S13 | S10 (scene spec) |
 | Narration and subtitles | S10 (per scene, with timing), S13 (player with captions) | S10: edit the script, then regenerate the scene |
 | Videos and thumbnails | S10, S11, S13 | S10 |
@@ -128,6 +128,8 @@ flowchart TD
   S15 --> S05
   S19 --> S12
   S13 --> S08
+  S08 --> S13
+  S11 --> S13
 ```
 
 ## 3. Screen contracts: way in, next step, way back
@@ -143,12 +145,12 @@ For every screen: how people arrive, the one primary next step, and how they lea
 | S05 | **Continue to plan**; **Start generation**; a running course on S02 or S06; S15 entry | Planning run done: **Review plan** → S04. Full run done: **Open course** → S06. On failure: **Resume** (gap G3) | Breadcrumb → S06; leave at any time and come back; the run continues |
 | S06 | S02 course card; breadcrumb; S19 | The next action for the course's status (see 3.1) | Breadcrumb → S02 |
 | S07 | Course nav | Open a lesson (S08); **Regenerate** a module or the course | Breadcrumb → S06 |
-| S08 | S07 lesson row; QA issue link from S12 | Edit (autosaves); **Regenerate lesson**; **Open video** (S10); next or previous lesson | Breadcrumb → S07 |
+| S08 | S07 lesson row; QA issue link from S12; S13 **Back to editing** | Edit (autosaves); **Regenerate lesson**; **Open video** (S10); **Preview lesson** (S13); next or previous lesson | Breadcrumb → S07 |
 | S09 | Course nav; QA issue link | Edit an item (autosaves); **Add item**; **Regenerate item** | Breadcrumb → S06 |
 | S10 | S08 **Open video**; course nav Videos (lesson picker) | Edit a scene; **Regenerate scene** (the video re-assembles after it, gap G8) | Breadcrumb → S08 |
-| S11 | Global nav Assets; course nav (filtered) | Open an asset's parent (lesson, scene) | Global nav; breadcrumb |
+| S11 | Global nav Assets; course nav (filtered) | **Preview** an asset (S13, E13-S06); open its parent (lesson, scene) | Global nav; breadcrumb |
 | S12 | Course nav; S19; S06 status banner | Reviewer: **Approve**, **Request changes** or **Reject**. Designer: open each issue's location, then **Send for review** (gap G7) | Breadcrumb → S06 |
-| S13 | Course nav; S06 | Next or previous lesson; **Back to editing** (designer) opens S08 for the lesson being previewed | Breadcrumb → S06 |
+| S13 | Course nav; S06; S08 **Preview lesson**; S11 **Preview** | Next or previous lesson; **Back to editing** (designer) opens S08 for the lesson being previewed | Breadcrumb → S06 |
 | S14 | Course nav; S06 when approved or exported | Review the package contents, **Start export**, then **Download ZIP**. Returning later needs gap G4 | Breadcrumb → S06 |
 | S15 | Global nav History; course nav | Open a run (S05) | Breadcrumb; global nav |
 | S16–S18 | Settings nav (admin) | Invite user / enable pack / review cost | Settings tabs; global nav |
@@ -172,15 +174,15 @@ Course status comes from the contract (`course.status`). S06 and S02 show the st
 | `approved` | **Export** → S14 | Status; Preview | Status; Preview |
 | `exported` | **Download** → S14; **Preview** | Preview; Download | Preview; Download (Viewer per Q-6) |
 
-**Reject.** The contract accepts a `rejected` review decision, but `course.status` has no `rejected` value (gap G9). Until the contract decides, the UI treats a rejection as final for this course: S06 shows "Rejected by <reviewer>" with the comment, edit actions are removed, and the designer's next step is **Start a new course** with the same inputs. The confirmation dialog for **Reject** says this before the reviewer confirms.
+**Reject.** The contract accepts a `rejected` review decision, but `course.status` has no `rejected` value (gap G9). Until the contract decides, the UI treats a rejection as final for this course: S06 shows "Rejected by <reviewer>" with the comment, edit actions are removed, and the designer's next step is **Start a new course** with the same inputs. The confirmation dialog for **Reject** says this before the reviewer confirms. Whether a rejected course can be fixed and resubmitted is a PO question (BLOCKERS Q-9).
 
 How a course enters `in_review` (automatically after a successful run, or by the designer's **Send for review**) is decided with the generation workflow in Phase 3. The UI shows **Send for review** only if that step is manual.
 
 ### 3.2 Cost and progress are always visible (PRD §9, §12)
 
 - **S05** shows each step's status and elapsed time as it runs, and the run's telemetry from `getRun`: tokens in and out, GPU-seconds, render time and estimated cost.
-- **S06** shows the course's cost so far: the sum of its runs' `estimated_cost_usd` from `listRuns`, with a link to S15.
-- **S15** lists runs with duration and cost. **S18** shows this month's total against the budget (E18-S02, E20-S03).
+- **S06** shows the course's cost so far (E18-S02): the sum of its runs' `estimated_cost_usd` from `listRuns`, with a link to S15.
+- **S15** lists runs with duration and cost. **S18** shows cost per course and month to date against the budget (E20-S04).
 
 ## 4. Core journeys
 
@@ -210,7 +212,7 @@ S02 → S06 (read-only banner) → S13 Preview → back to S06 → S14 **Downloa
 
 ```mermaid
 flowchart LR
-  A[S03 Inputs] --> B[S04 Plan] --> C[S05 Generate] --> D[S06 Course]
+  A[S03 Inputs] --> P[S05 Planning run] --> B[S04 Plan] --> C[S05 Generate] --> D[S06 Course]
   D --> E[Edit S07-S10] --> F[S12 QA and review]
   F -->|changes requested, then Send for review G7| E
   F -->|approved| G[S14 Export]
@@ -222,16 +224,18 @@ These journeys need API operations that `contracts/openapi.yaml` 0.1.1 does not 
 
 | ID | Needed for | Missing in the contract | Closed in | Interim behaviour |
 | --- | --- | --- | --- | --- |
-| G1 | S15 all-courses history (`/history`) | `listRuns` is per course only | Phase 3 (E06-S04) | The global **History** item lists courses with a link to each course's history |
-| G2 | S19 review list | `listCourses` has no `status` filter | Phase 4 (E10-S01) | Filter the listed page in the browser; fine for under 25 users |
-| G3 | **Resume** after a failed run (S05, J4) | No resume operation; `startGeneration` takes only `stage` | Phase 3 (E06-S03) | Not built before the operation exists |
+| G1 | S15 all-courses history (`/history`) | `listRuns` is per course only | Phase 3 (E16-S06) | The global **History** item lists courses with a link to each course's history |
+| G2 | S19 review list | `listCourses` has no `status` filter | Phase 4 (E10-S04) | Load every page of `listCourses` and filter in the browser. Acceptable while a team of under 25 people has at most a few hundred courses; the filter replaces it in Phase 4 |
+| G3 | **Resume** after a failed run (S05, J4) | No resume operation; `startGeneration` takes only `stage` | Phase 3 (E06-S01, E06-S02) | Not built before the operation exists |
 | G4 | Download an export later (S14, J6) | No operation lists a course's exports, and `getExport` needs the id from `startExport` | Phase 6 (E14-S01) | Not built before the operation exists |
 | G5 | Per-lesson review and the self-approval marker (S12, J2) | `submitReview` is course-level; no course creator or `started_by` fields | Phase 4 (E10-S02), Phase 3 for the creator fields | Course-level review only |
-| G6 | Edit the seven inputs after creating the draft (S04) | `CourseEdit` excludes `input` | Phase 3 (E05-S04): allow input edits while the status is `draft` | **View inputs** read-only |
-| G7 | **Send for review** after changes are requested (S12, J1) | Nothing moves a course from `changes_requested` back to `in_review` | Phase 4 (E10-S03) | Not built before the operation exists |
+| G6 | Edit the seven inputs after creating the draft (S04) | `CourseEdit` excludes `input` | Phase 3 (E05-S02): allow input edits while the status is `draft` | **View inputs** read-only |
+| G7 | **Send for review** after changes are requested (S12, J1) | Nothing moves a course from `changes_requested` back to `in_review` | Phase 4 (E10-S02) | Not built before the operation exists |
 | G8 | Re-assemble a video after editing a scene (S10) | No assemble operation | Phase 5 (E11-S04) | Regenerating a scene re-assembles automatically |
 | G9 | Course status after a rejection | `submitReview` allows `rejected`; `course.status` has no such value | Phase 4 (E10-S02) | See 3.1 "Reject" |
 | G10 | **Compare with previous** (J3) | No version listing or diff operation | Phase 4 (E09-S04) | Not built before the operation exists |
+| G11 | Preview of images, diagrams, slides and videos (S13, S11) | No operation returns media files or their URLs | Phase 5 (E13-S06, E16-S06) | S13 previews lesson text and assessments only |
+| G12 | Regenerate a module's slide deck or a lesson's handout without regenerating its text | `requestRegeneration` has no media-only target | Phase 5 (E13-S02, E13-S03) | Media regenerate with their module or lesson |
 
 ## 5. Screen states (every screen)
 
@@ -265,7 +269,7 @@ Every screen designs and implements four states (PRD §10, E16-S03). Shared patt
 - **Regeneration always states its scope** before it starts. The previous version stays in the version history.
 - **Read-only is explicit.** Read-only views show a banner ("You're viewing this course read-only") instead of disabled form fields everywhere.
 - **Keyboard first.** Every action is reachable by keyboard, in a logical tab order. A skip link goes to the main content. Dialogs trap focus and return it to the trigger. Keyboard-only journeys J1–J6 pass end to end (E16-S04).
-- **Accessibility.** WCAG 2.2 AA (PRD §10): focus visible and not obscured, targets at least 24×24 px, AA contrast, no meaning by colour alone, motion reduced when the user asks. Every drag interaction (reordering modules, lessons, assessment items or scenes) has a single-pointer alternative: **Move up** and **Move down** buttons and a "Move to…" menu (SC 2.5.7). Automated axe checks run on every screen in the e2e suite; today they cover S01, the authenticated home page and S21. Full rules: [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) §5.
+- **Accessibility.** WCAG 2.2 AA (PRD §10): focus visible and not obscured, targets at least 24×24 px, AA contrast, no meaning by colour alone, motion reduced when the user asks. Every drag interaction (reordering modules, lessons or assessment items; scene order is set by the storyboard and is not reorderable in the contract) has a single-pointer alternative: **Move up** and **Move down** buttons and a "Move to…" menu (SC 2.5.7). Automated axe checks run on every screen in the e2e suite; today they cover S01, the authenticated home page and S21. Full rules: `docs/DESIGN_SYSTEM.md` (Phase 2, deliverable 4).
 - **Responsive.** Every screen works from 768 px wide upwards. Below 1024 px the navigation moves into the **Menu** drawer described in 2.1, always with visible labels.
 
 ## 7. Wording
