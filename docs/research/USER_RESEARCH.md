@@ -74,7 +74,7 @@ Method: each PRD capability was mapped to the role that owns it, then to the scr
 **Key tasks:**
 1. Find courses waiting for review (the PRD's "QA and review" screen, with a list filtered to courses in review), then see each course's game, patch version and QA results first.
 2. Read lessons, watch videos, and check claims against sources (verified or unverified, with knowledge-base sources).
-3. Comment on, approve or reject game accuracy per lesson and per course (E10-S02).
+3. Comment on each lesson and mark its game accuracy as approved or rejected (E10-S02).
 4. Give the course decision: approve, request changes or reject.
 
 Contract gap: today `submitReview` takes one decision and one comment for the whole course. Per-lesson comments and decisions (E10-S02) need a `contract-change` PR in Phase 4. Comments on single assessment items or scenes are not in the PRD or E10-S02, so they are not planned.
@@ -141,7 +141,7 @@ Contract gap: today `submitReview` takes one decision and one comment for the wh
 | A6 | Viewers may download approved exports, not only preview | Role permissions on the export screen | **PO decision (Q-6)**. Default: what the current contract allows (`getExport` includes `viewer`): Viewers can download approved exports, which is still read-only. Restricting Viewers to preview only would need a `contract-change` PR |
 | A7 | People work on laptops, sometimes tablets; not phones | Responsive scope (PRD: tablet and up) | Ask; matches the PRD |
 | A8 | A person may hold several roles (for example Designer and Reviewer) | Navigation must merge role menus cleanly | Ask; the contracts already allow several roles |
-| A9 | Self-approval should be visible, not forbidden | Separation of duties in review | **PO decision (Q-7)**. "Designed" means the user who created the course or started any of its generation runs. Default: a person holding both roles may approve a course they designed, because a small team could otherwise have no one able to approve a game (release acceptance item 3). The approval is marked as self-approval in the QA report and the audit log. Enforcing either rule needs a creator field on the course (`contract-change`, Phase 3). The PO can make it strict |
+| A9 | Self-approval should be visible, not forbidden | Separation of duties in review | **PO decision (Q-7)**. "Designed" means the user who created the course or started any of its generation runs. Default: a person holding both roles may approve a course they designed, because a small team could otherwise have no one able to approve a game (release acceptance item 3). The approval is marked as self-approval in the QA report and the audit log. Enforcing either rule needs a `contract-change` in Phase 3: a creator field on the course, who started each run (`Run` has no `started_by` today, though audit records carry the actor), and a self-approval flag in `qa-report.review`. The PO can make it strict |
 | A10 | The listed frustrations are the real ones | Priorities for the editor, review and settings screens | Interviews (section 5) |
 | A11 | Admin work is weekly plus event-driven (new user, new patch) | Settings screens and notifications | Ask the PO |
 | A12 | Viewers are occasional stakeholders who need status at a glance | Dashboard and preview design | Ask the PO |
