@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ONEBE API
-  version: 0.1.0-draft
+  version: 0.1.1-draft
   summary: Internal API for the GG Life course generation tool.
   description: |
     **Draft (Phase 1).** First version of the ONEBE HTTP API. Endpoints beyond `/health` and the
@@ -51,6 +51,52 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Health" }
+  /ready:
+    get:
+      tags: [system]
+      operationId: getReady
+      summary: Readiness check (dependencies reachable)
+      security: []
+      responses:
+        "200":
+          description: Ready to serve traffic.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: A dependency (the database, when configured) is unreachable.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /api/v1/auth/dev-login:
+    post:
+      tags: [auth]
+      operationId: devLogin
+      summary: Local development sign-in (local and test environments only)
+      description: |
+        Exists only when `ONEBE_AUTH_MODE=dev`, and the service refuses to start in that mode
+        outside `local` and `test` (ADR 0008). Elsewhere it returns 404. Signs in as a seeded
+        user with the chosen role, sets the HttpOnly session cookie and the CSRF cookie
+        (`onebe_csrf`, readable by the page, echoed in `X-CSRF-Token` on unsafe requests).
+      security: []
+      x-onebe-public: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                role: { $ref: "#/components/schemas/Role" }
+      responses:
+        "200":
+          description: Signed in.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/auth/session:
     get:
       tags: [auth]
@@ -69,10 +115,12 @@ paths:
       tags: [auth]
       operationId: logout
       summary: End the session
+      description: Requires the `X-CSRF-Token` header to match the `onebe_csrf` cookie, like every unsafe request.
       x-onebe-roles: [admin, designer, reviewer, viewer]
       responses:
         "204": { description: Signed out. }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /api/v1/game-packs:
     get:
       tags: [game-packs]
