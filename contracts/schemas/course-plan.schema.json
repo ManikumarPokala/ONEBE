@@ -115,7 +115,8 @@
     "rationale": {
       "description": "Short explanation of the inferences, shown to the designer.",
       "type": "string",
-      "maxLength": 2000
+      "maxLength": 2000,
+      "pattern": "\\S"
     },
     "edited_by_designer": {
       "type": "boolean",

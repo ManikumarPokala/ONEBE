@@ -87,7 +87,8 @@
         },
         "note": {
           "type": "string",
-          "maxLength": 500
+          "maxLength": 500,
+          "pattern": "\\S"
         }
       },
       "if": {
@@ -109,7 +110,7 @@
       }
     },
     "claim": {
-      "description": "A game-specific factual statement made in generated content.",
+      "description": "A game-specific factual statement made in generated content. `verification` is always set by the server (research agent check against the game pack knowledge base), never accepted from clients (PRD §8).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -121,7 +122,8 @@
           "$ref": "#/$defs/shortText"
         },
         "verification": {
-          "$ref": "#/$defs/verification"
+          "$ref": "#/$defs/verification",
+          "readOnly": true
         }
       }
     },
@@ -147,7 +149,8 @@
         },
         "model_id": {
           "type": "string",
-          "maxLength": 200
+          "maxLength": 200,
+          "pattern": "\\S"
         },
         "edited_by_human": {
           "type": "boolean",
@@ -169,6 +172,30 @@
       "description": "Media asset identifier (diagram, image, audio, video, document).",
       "type": "string",
       "pattern": "^ast_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "claimEdit": {
+      "description": "A claim as a designer sends it in an edit. Clients send the text and, optionally, the knowledge-base entries they believe support it. They cannot set verification: on every save the server re-runs the knowledge-base check for new or changed claims, rejects unknown source ids, and stores the resulting verification status (PRD §8).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ],
+      "properties": {
+        "text": {
+          "$ref": "#/$defs/shortText"
+        },
+        "source_ids": {
+          "description": "Proposed supporting knowledge-base entry ids. A proposal only: it does not make the claim verified.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        }
+      }
     }
   }
 }

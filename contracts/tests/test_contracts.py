@@ -196,12 +196,35 @@ def _component_validator(name: str) -> Draft202012Validator:
     return Draft202012Validator(schema, registry=REGISTRY, format_checker=FormatChecker())
 
 
+def _as_claim_edits(claims: list[dict]) -> list[dict]:
+    """What a client sends: claim text plus proposed sources, never a verification status."""
+    edits = []
+    for claim in claims:
+        edit = {"text": claim["text"]}
+        if claim["verification"].get("source_ids"):
+            edit["source_ids"] = claim["verification"]["source_ids"]
+        edits.append(edit)
+    return edits
+
+
+def _edit_from(doc: dict, server_owned: list[str]) -> dict:
+    edit = {k: v for k, v in doc.items() if k not in server_owned}
+    if "claims" in edit:
+        edit["claims"] = _as_claim_edits(edit["claims"])
+    return edit
+
+
+ITEM_SERVER_OWNED = ["id", "course_id", "meta"]
+ITEM_EXAMPLES = sorted(p.name for p in (EXAMPLES / "valid").glob("assessment-item.*.json"))
+
+
 @pytest.mark.parametrize(
     ("component", "source_example", "server_owned"),
     [
         ("CourseEdit", "course.json", ["id", "input", "status", "game_patch_version", "meta"]),
         ("LessonEdit", "lesson.json", ["id", "course_id", "module_id", "game_patch_version", "meta"]),
         ("SceneEdit", "storyboard-scene.tactical-map.json", ["id", "lesson_id", "order", "template_version", "meta"]),
+        *[("AssessmentItemEdit", name, ITEM_SERVER_OWNED) for name in ITEM_EXAMPLES],
     ],
 )
 def test_edit_requests_reject_server_owned_fields(
@@ -210,16 +233,89 @@ def test_edit_requests_reject_server_owned_fields(
     """A designer must not be able to set status (e.g. 'approved') or ids through an edit (PRD §8)."""
     validator = _component_validator(component)
     doc = _load(EXAMPLES / "valid" / source_example)
-    edit = {k: v for k, v in doc.items() if k not in server_owned} | {"base_version": 1}
+    edit = _edit_from(doc, server_owned) | {"base_version": 1}
     errors = list(validator.iter_errors(edit))
     assert not errors, [e.message for e in errors]
     for field in server_owned:
         assert not validator.is_valid(edit | {field: doc[field]}), f"{component} accepts {field}"
+    without_version = {k: v for k, v in edit.items() if k != "base_version"}
+    assert not validator.is_valid(without_version), f"{component} accepts an edit without base_version"
     if component == "CourseEdit":
         assert not validator.is_valid(edit | {"status": "approved"})
 
 
-def test_assessment_item_server_fields_are_read_only() -> None:
-    schema = _load(SCHEMAS / "assessment-item.schema.json")
-    for field in ("id", "course_id", "meta"):
-        assert schema["properties"][field].get("readOnly") is True, field
+@pytest.mark.parametrize("source_example", ITEM_EXAMPLES)
+def test_hand_made_assessment_item_needs_no_server_fields(source_example: str) -> None:
+    """R1: a create request carries no id, course_id, meta or run id; the server assigns them."""
+    validator = _component_validator("AssessmentItemCreate")
+    doc = _load(EXAMPLES / "valid" / source_example)
+    create = _edit_from(doc, ITEM_SERVER_OWNED)
+    errors = list(validator.iter_errors(create))
+    assert not errors, [e.message for e in errors]
+    for field in ITEM_SERVER_OWNED:
+        assert not validator.is_valid(create | {field: doc[field]}), f"create accepts {field}"
+    assert not validator.is_valid(create | {"surprise": 1})
+
+
+def test_assessment_item_create_keeps_type_rules() -> None:
+    validator = _component_validator("AssessmentItemCreate")
+    mcq = _edit_from(_load(EXAMPLES / "valid" / "assessment-item.mcq.json"), ITEM_SERVER_OWNED)
+    assert not validator.is_valid(mcq | {"rubric": {"levels": [], "criteria": []}})
+    no_correct = mcq | {"options": [o | {"correct": False} for o in mcq["options"]]}
+    assert not validator.is_valid(no_correct)
+
+
+@pytest.mark.parametrize(
+    ("component", "source_example", "server_owned"),
+    [
+        ("LessonEdit", "lesson.json", ["id", "course_id", "module_id", "game_patch_version", "meta"]),
+        ("AssessmentItemEdit", "assessment-item.mcq.json", ITEM_SERVER_OWNED),
+        ("AssessmentItemCreate", "assessment-item.mcq.json", ITEM_SERVER_OWNED),
+    ],
+)
+def test_clients_cannot_set_claim_verification(
+    component: str, source_example: str, server_owned: list[str]
+) -> None:
+    """R2: verification is computed by the server against the knowledge base (PRD §8)."""
+    validator = _component_validator(component)
+    edit = _edit_from(_load(EXAMPLES / "valid" / source_example), server_owned) | {"base_version": 1}
+    if component == "AssessmentItemCreate":
+        del edit["base_version"]
+    forged = {"text": "Made-up fact.", "verification": {"status": "verified", "source_ids": ["kb_made_up"]}}
+    assert not validator.is_valid(edit | {"claims": [forged]})
+    proposal = {"text": "A claim with a proposed source.", "source_ids": ["kb_made_up"]}
+    assert validator.is_valid(edit | {"claims": [proposal]})
+
+
+def _unconstrained_strings(node: object, path: str = "$") -> list[str]:
+    found: list[str] = []
+    if isinstance(node, dict):
+        if node.get("type") == "string" and not {"pattern", "enum", "const", "format", "$ref"} & node.keys():
+            found.append(path)
+        for key, value in node.items():
+            found += _unconstrained_strings(value, f"{path}/{key}")
+    elif isinstance(node, list):
+        for index, value in enumerate(node):
+            found += _unconstrained_strings(value, f"{path}/{index}")
+    return found
+
+
+@pytest.mark.parametrize("schema_path", sorted(SCHEMAS.glob("*.schema.json")), ids=lambda p: p.name)
+def test_every_string_rejects_blank_text(schema_path: Path) -> None:
+    """R3: optional text may be omitted, but when present it must not be blank."""
+    assert not _unconstrained_strings(_load(schema_path))
+
+
+def test_assessment_item_closed_objects_list_every_body_field() -> None:
+    """The stored item and both requests close the object with additionalProperties, so each must
+    list every itemBody field (as `true`). A field added to itemBody but not listed would be rejected."""
+    item = _load(SCHEMAS / "assessment-item.schema.json")
+    body = set(item["$defs"]["itemBody"]["properties"])
+    spec = yaml.safe_load((ROOT / "openapi.yaml").read_text(encoding="utf-8"))["components"]["schemas"]
+    expected = {
+        "stored item": (set(item["properties"]), body | {"id", "course_id", "meta", "claims"}),
+        "AssessmentItemCreate": (set(spec["AssessmentItemCreate"]["properties"]), body | {"claims"}),
+        "AssessmentItemEdit": (set(spec["AssessmentItemEdit"]["properties"]), body | {"claims", "base_version"}),
+    }
+    for name, (listed, wanted) in expected.items():
+        assert listed == wanted, f"{name}: {listed ^ wanted}"

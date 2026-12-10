@@ -16,9 +16,13 @@ info:
       Roles follow PRD §3: Admin manages users, game packs, model config and costs. Course Designer
       creates, generates, edits and regenerates. Domain Reviewer reviews and approves. Viewer reads.
       A person may hold several roles (`User.roles`). Admin alone grants no authoring or review rights.
-    - Edits send only designer-editable fields (`CourseEdit`, `LessonEdit`, `SceneEdit`) plus `base_version`.
+    - Edits send only designer-editable fields (`CourseEdit`, `LessonEdit`, `SceneEdit`,
+      `AssessmentItemEdit`) plus `base_version`; a hand-made assessment item uses `AssessmentItemCreate`.
       Server-owned fields (ids, status, inputs, patch version, generation metadata) are never accepted
-      from clients. For assessment items, `readOnly` fields (`id`, `course_id`, `meta`) are ignored on write.
+      from clients and are rejected if sent.
+    - Claim verification is server-owned (PRD §8). Clients send claims as `claimEdit` (text plus proposed
+      source ids). On every save the server re-runs the knowledge-base check for new or changed claims,
+      rejects unknown source ids with 400, and stores the resulting verification status.
     - Long-running work (planning, generation, regeneration, export) returns `202` with a run
       or job resource to poll.
 servers:
@@ -155,6 +159,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/v1/courses/{course_id}/plan:
     parameters:
       - $ref: "#/components/parameters/CourseId"
@@ -303,6 +308,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/v1/courses/{course_id}/qa-report:
     parameters:
       - $ref: "#/components/parameters/CourseId"
@@ -447,6 +453,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/v1/courses/{course_id}/assessment-items:
     parameters:
       - $ref: "#/components/parameters/CourseId"
@@ -474,7 +481,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "./schemas/assessment-item.schema.json" }
+            schema: { $ref: "#/components/schemas/AssessmentItemCreate" }
       responses:
         "201":
           description: Created.
@@ -498,7 +505,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "./schemas/assessment-item.schema.json" }
+            schema: { $ref: "#/components/schemas/AssessmentItemEdit" }
       responses:
         "200":
           description: Saved as a new version.
@@ -509,6 +516,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
     delete:
       tags: [courses]
       operationId: deleteAssessmentItem
@@ -590,7 +598,10 @@ components:
         drills: { $ref: "./schemas/lesson.schema.json#/properties/drills" }
         training_routines: { $ref: "./schemas/lesson.schema.json#/properties/training_routines" }
         scenarios: { $ref: "./schemas/lesson.schema.json#/properties/scenarios" }
-        claims: { $ref: "./schemas/lesson.schema.json#/properties/claims" }
+        claims:
+          description: Claims as text plus proposed sources. The server computes verification on save (PRD §8).
+          type: array
+          items: { $ref: "./schemas/common.schema.json#/$defs/claimEdit" }
     SceneEdit:
       description: Designer edit of a storyboard scene. Server-owned fields (id, lesson_id, order, template_version, meta) cannot be sent.
       type: object
@@ -606,6 +617,61 @@ components:
         narration: { $ref: "./schemas/storyboard-scene.schema.json#/properties/narration" }
         visual: { $ref: "./schemas/storyboard-scene.schema.json#/properties/visual" }
         beats: { $ref: "./schemas/storyboard-scene.schema.json#/properties/beats" }
+    AssessmentItemCreate:
+      description: A hand-made assessment item. Server-owned fields (id, course_id, meta) cannot be sent; the server assigns them. Claims are sent as text plus proposed sources. Body fields are listed as `true` so `additionalProperties` can close the object; their rules come from `itemBody`.
+      type: object
+      allOf:
+        - $ref: "./schemas/assessment-item.schema.json#/$defs/itemBody"
+      properties:
+        claims:
+          type: array
+          items: { $ref: "./schemas/common.schema.json#/$defs/claimEdit" }
+        module_id: true
+        lesson_id: true
+        type: true
+        objective_ids: true
+        difficulty: true
+        stem: true
+        options: true
+        explanation: true
+        correct_answer: true
+        model_answer: true
+        marking_points: true
+        title: true
+        brief: true
+        deliverables: true
+        rubric: true
+      additionalProperties: false
+    AssessmentItemEdit:
+      description: Designer edit of an assessment item. Server-owned fields (id, course_id, meta) cannot be sent. A stale base_version returns 409 Conflict.
+      type: object
+      allOf:
+        - $ref: "./schemas/assessment-item.schema.json#/$defs/itemBody"
+      required: [base_version]
+      properties:
+        base_version:
+          description: Version the edit is based on. A stale version returns 409 Conflict (optimistic concurrency).
+          type: integer
+          minimum: 1
+        claims:
+          type: array
+          items: { $ref: "./schemas/common.schema.json#/$defs/claimEdit" }
+        module_id: true
+        lesson_id: true
+        type: true
+        objective_ids: true
+        difficulty: true
+        stem: true
+        options: true
+        explanation: true
+        correct_answer: true
+        model_answer: true
+        marking_points: true
+        title: true
+        brief: true
+        deliverables: true
+        rubric: true
+      additionalProperties: false
     Health:
       type: object
       additionalProperties: false

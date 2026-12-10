@@ -19,7 +19,8 @@ Shared interfaces between workstreams. Producers and consumers both validate aga
 - JSON Schema draft 2020-12. Objects are closed (`additionalProperties: false` or `unevaluatedProperties: false`), so unknown fields are rejected, not ignored.
 - `snake_case` field names. IDs are a prefix plus a ULID (`crs_…`, `mod_…`, `les_…`, `itm_…`, `scn_…`, `run_…`).
 - Schemas reference each other by relative file name (`common.schema.json#/$defs/id`). They carry no `$id`, so file-based tools resolve references correctly.
-- Long text is Markdown (CommonMark), rendered sanitised. Raw HTML is not allowed. Text fields must contain a non-whitespace character.
+- Long text is Markdown (CommonMark), rendered sanitised. Raw HTML is not allowed. Every text field, optional ones included, must contain a non-whitespace character when present (a test checks every string in every schema).
+- Server-owned fields are never accepted from clients. Create and edit requests have their own schemas in `openapi.yaml` (`CourseEdit`, `LessonEdit`, `SceneEdit`, `AssessmentItemCreate`, `AssessmentItemEdit`). Claims arrive as `claimEdit` (text plus proposed sources). The server computes `verification` (PRD §8).
 - `format` (for example `date-time`, `email`) is only an annotation in JSON Schema 2020-12. Validators must enable format checking, as the tests do (`FormatChecker` with `jsonschema[format-nongpl]`).
 - Discriminated documents (assessment items by `type`, scene visuals by `kind`) use `if`/`then` instead of `oneOf`. Errors then point at the exact field, which the agents' repair loop needs.
 - These schemas validate. Generation uses simplified per-type schemas derived from them, because model grammar backends support only part of JSON Schema (ADR 0010).
@@ -35,6 +36,7 @@ Shared interfaces between workstreams. Producers and consumers both validate aga
   - Storyboard beats: `at_segment` names an existing narration segment and `element_id` an existing element. A title card exposes `title` and `subtitle`; a callout exposes `callout`.
   - Chart series have one value per category.
   - `course.status` agrees with the QA report's `review.status`: `approved` only after a Domain Reviewer approval, and `changes_requested` when the reviewer asks for changes. Status changes only through runs, reviews and exports, never through an edit.
+  - Claim verification: on every save, new or changed claims are re-checked against the course's game pack knowledge base at its patch version. Unknown `source_ids` return 400. Client-proposed sources never make a claim verified on their own.
   - QA report: `summary` counts equal the counts of `checks` by status. `covered` is true exactly when both `lesson_ids` and `assessment_item_ids` are non-empty. `unverified_claims` equals the number of claims with status `unverified`.
 
 ## Examples and tests
