@@ -7,6 +7,13 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
+- Skeleton (Phase 1, deliverable 5):
+  - `apps/api`: FastAPI health and readiness, dev sign-in (local and test only), server-side sessions, CSRF, a role guard on every `/api` route, problem-details errors.
+  - `apps/web`: React sign-in, one authenticated page, sign-out, not-found page.
+  - Docker Compose with PostgreSQL 16.
+  - CI gates: lint, types, unit, integration, contract, end-to-end with axe, Compose, gitleaks, OSV-Scanner, pip-audit, pnpm audit, licence gate, no-paid-AI check, zizmor.
+  - ADR 0011.
+- Contracts: `/ready` and `/api/v1/auth/dev-login` documented, and logout declares 403 (CSRF). Public operations are marked `x-onebe-public`.
 - Architecture ADRs 0001–0009 (frameworks, data, workflow engine, model serving, model candidates, renderer and subtitles, auth, cost model), `docs/ARCHITECTURE.md`, `docs/MODEL_EVALUATION.md`, `docs/THIRD_PARTY_LICENSES.md`; blockers B-007 to B-010.
 - Contracts v0.1.0: JSON Schemas (2020-12) for the seven inputs, course plan, course, lesson, assessment item, storyboard scene and QA report; OpenAPI 3.1 draft; valid/invalid examples and validation tests; ADR 0010 (contract conventions).
 - Requirements traceability (`docs/delivery/TRACEABILITY.md`): PRD sections → 20 epics → 102 stories with acceptance criteria; epic issues #2–#21 and `scripts/sync_epic_issues.py`.

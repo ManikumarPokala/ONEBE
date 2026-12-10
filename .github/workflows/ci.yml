@@ -1,0 +1,202 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.11.26"
+  NODE_VERSION: "22"
+  GITLEAKS_VERSION: "8.30.1"
+  OSV_SCANNER_VERSION: "2.7.1"
+
+jobs:
+  api:
+    name: API (lint, types, unit, integration)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: onebe_test
+          POSTGRES_USER: onebe
+          POSTGRES_PASSWORD: ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U onebe -d onebe_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src tests
+      - name: Tests (unit, API, contract, integration)
+        env:
+          ONEBE_TEST_DATABASE_URL: postgresql+psycopg://onebe:ci-only@localhost:5432/onebe_test
+        run: uv run pytest -ra --cov=onebe_api --cov-report=term-missing --cov-fail-under=85
+
+  contracts:
+    name: Contracts (schemas, examples, OpenAPI)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv sync --frozen
+      - run: uv run pytest -ra
+
+  web:
+    name: Web (lint, types, unit, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @onebe/web lint
+      - run: pnpm --filter @onebe/web typecheck
+      - run: pnpm --filter @onebe/web test
+      - run: pnpm --filter @onebe/web build
+
+  e2e:
+    name: End-to-end journey (Playwright + axe)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv sync --frozen --no-dev
+        working-directory: apps/api
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @onebe/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @onebe/web e2e
+        env:
+          CI: "true"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 7
+
+  compose:
+    name: Docker Compose stack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker compose config --quiet
+      - run: docker compose up --build --detach --wait --wait-timeout 300
+      - name: Health, readiness (with Postgres) and web
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8000/health
+          curl --fail --silent --show-error http://127.0.0.1:8000/ready
+          curl --fail --silent --show-error --output /dev/null http://127.0.0.1:5173/
+          curl --fail --silent --show-error http://127.0.0.1:5173/health
+      - if: failure()
+        run: docker compose logs --no-color
+      - if: always()
+        run: docker compose down --volumes
+
+  security:
+    name: Security and policy (secrets, vulnerabilities, licences, no paid AI)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Secret scan (gitleaks CLI, MIT; full history)
+        run: |
+          set -euo pipefail
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "${base}/${tarball}"
+          curl -sSfLO "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " ${tarball}\$" "gitleaks_${GITLEAKS_VERSION}_checksums.txt" | sha256sum --check
+          tar -xzf "${tarball}" gitleaks
+          ./gitleaks git --redact --verbose --exit-code 1 .
+      - name: Dependency vulnerabilities (OSV-Scanner, Apache-2.0)
+        run: |
+          set -euo pipefail
+          base="https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}"
+          curl -sSfLO "${base}/osv-scanner_linux_amd64"
+          curl -sSfLO "${base}/osv-scanner_SHA256SUMS"
+          grep " osv-scanner_linux_amd64\$" osv-scanner_SHA256SUMS | sha256sum --check
+          chmod +x osv-scanner_linux_amd64
+          ./osv-scanner_linux_amd64 scan source \
+            --lockfile apps/api/uv.lock --lockfile contracts/uv.lock --lockfile pnpm-lock.yaml
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv sync --frozen
+        working-directory: apps/api
+      - run: uv sync --frozen
+        working-directory: contracts
+      - name: Python vulnerabilities (pip-audit on the locked requirements, with hashes)
+        working-directory: apps/api
+        run: |
+          set -euo pipefail
+          for project in . ../../contracts; do
+            uv export --frozen --no-emit-project --format requirements-txt --project "$project" > "$RUNNER_TEMP/req.txt"
+            uv run pip-audit --strict --disable-pip --require-hashes -r "$RUNNER_TEMP/req.txt"
+          done
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: npm vulnerabilities (pnpm audit, high and critical)
+        run: pnpm audit --audit-level high
+      - name: Licence gate
+        run: python3 scripts/check_licences.py
+      - name: Workflow security lint (zizmor, MIT)
+        run: uvx --from "zizmor==1.33.1" zizmor --offline .github/workflows
+      - name: No paid AI APIs (CLAUDE.md Rule 1)
+        run: python3 scripts/check_no_paid_ai.py

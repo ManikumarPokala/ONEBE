@@ -12,6 +12,9 @@ from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 from referencing.jsonschema import DRAFT202012
 
+from onebe_api.config import Settings
+from onebe_api.main import create_app
+
 from .conftest import sign_in
 
 CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
@@ -52,3 +55,18 @@ def test_session_matches_contract(client: TestClient, role: str) -> None:
 def test_errors_are_problem_details(client: TestClient) -> None:
     _validator("Problem").validate(client.get("/api/v1/auth/session").json())
     _validator("Problem").validate(client.post("/api/v1/auth/dev-login", json={"role": "x"}).json())
+
+
+def test_implemented_routes_are_in_the_contract(settings: Settings) -> None:
+    """Every route the API serves is documented in openapi.yaml with the same access rule."""
+    spec = yaml.safe_load((CONTRACTS / "openapi.yaml").read_text(encoding="utf-8"))
+    app = create_app(settings)
+    served = app.openapi()["paths"]
+    for path, item in served.items():
+        assert path in spec["paths"], f"{path} is served but not in the contract"
+        for method in item:
+            op = spec["paths"][path].get(method)
+            assert op is not None, f"{method.upper()} {path} is served but not in the contract"
+            if path.startswith("/api/"):
+                public = op.get("x-onebe-public") is True
+                assert public == (path == "/api/v1/auth/dev-login"), f"{path}: access rule differs"
