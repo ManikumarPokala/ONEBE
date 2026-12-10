@@ -1,6 +1,6 @@
 [project]
 name = "onebe-contracts"
-version = "0.1.0"
+version = "0.1.1"
 description = "ONEBE shared contracts: JSON Schemas and OpenAPI, with validation tests"
 requires-python = ">=3.12"
 dependencies = []

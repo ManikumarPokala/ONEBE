@@ -7,7 +7,6 @@
 *credentials*.json
 service-account*.json
 *sa-key*.json
-*-sa-key.json
 gcp-key*.json
 *.p12
 *.pfx
