@@ -2,7 +2,10 @@
 """Builds ONEBE design tokens into CSS custom properties and a TypeScript module.
 
     python3 design/tokens/build.py            # writes design/tokens/dist/ and the web app copies
-    python3 design/tokens/build.py --check    # fails if dist/ is stale or a contrast rule fails
+    python3 design/tokens/build.py --check    # fails if a committed output is stale or a rule fails
+
+dist/ is a git-ignored build output for other consumers, so --check covers only the committed
+web copies and assets.
 
 Source: design/tokens/tokens.json (W3C Design Tokens format). Base colours must match
 design/brand/palette.json, and every semantic text colour must meet WCAG 2.2 AA on the
@@ -159,9 +162,10 @@ def build() -> tuple[dict[str, str], list[str]]:
 
 def main() -> int:
     outputs, problems = build()
-    files = {DIST / name: text.encode() for name, text in outputs.items()}
-    files |= {WEB_OUTPUTS[name]: text.encode() for name, text in outputs.items()}
+    files = {WEB_OUTPUTS[name]: text.encode() for name, text in outputs.items()}
     files |= {target: source.read_bytes() for source, target in WEB_ASSETS.items()}
+    if "--check" not in sys.argv:
+        files |= {DIST / name: text.encode() for name, text in outputs.items()}
     if "--check" in sys.argv:
         for path, data in files.items():
             if not path.exists() or path.read_bytes() != data:
