@@ -1,0 +1,55 @@
+{
+  "id": "qar_01JF3Q8Z9X4K2M7N5P6R8S0T8G",
+  "course_id": "crs_01JF3Q8Z9X4K2M7N5P6R8S0T1V",
+  "course_version": 1,
+  "generated_at": "2026-12-10T10:10:00Z",
+  "summary": {
+    "status": "warn",
+    "passed": 2,
+    "warnings": 1,
+    "failures": 0,
+    "unverified_claims": 1
+  },
+  "objective_coverage": [
+    {
+      "objective_id": "obj-1",
+      "lesson_ids": [
+        "les_01JF3Q8Z9X4K2M7N5P6R8S0T3B"
+      ],
+      "assessment_item_ids": [
+        "itm_01JF3Q8Z9X4K2M7N5P6R8S0T5D"
+      ],
+      "covered": true
+    }
+  ],
+  "checks": [
+    {
+      "check_id": "structure.modules_have_lessons",
+      "category": "structure",
+      "status": "pass",
+      "severity": "info",
+      "message": "Every module has at least one lesson."
+    },
+    {
+      "check_id": "coverage.all_objectives",
+      "category": "objective_coverage",
+      "status": "pass",
+      "severity": "info",
+      "message": "All objectives are covered."
+    },
+    {
+      "check_id": "claims.unverified",
+      "category": "unverified_claims",
+      "status": "warn",
+      "severity": "medium",
+      "message": "1 claim is not backed by the knowledge base.",
+      "target": {
+        "kind": "lesson",
+        "id": "les_01JF3Q8Z9X4K2M7N5P6R8S0T3B"
+      }
+    }
+  ],
+  "review": {
+    "status": "approved"
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ONEBE common definitions",
+  "description": "Shared building blocks referenced by every ONEBE contract.",
+  "$defs": {
+    "id": {
+      "description": "Opaque identifier: a prefix and a ULID, e.g. crs_01JF3Q8Z9X4K2M7N5P6R8S0T1V.",
+      "type": "string",
+      "pattern": "^[a-z]{2,5}_[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "gamePackId": {
+      "description": "Game pack slug, e.g. bgmi, free-fire, valorant.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 40
+    },
+    "skillLevel": {
+      "type": "string",
+      "enum": ["beginner", "intermediate", "advanced", "pro"]
+    },
+    "language": {
+      "description": "BCP 47 language tag. v1 supports English only (PRD §4).",
+      "type": "string",
+      "enum": ["en"]
+    },
+    "objectiveId": {
+      "description": "Learning objective identifier within a course, e.g. obj-1.",
+      "type": "string",
+      "pattern": "^obj-[1-8]$"
+    },
+    "shortText": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "longText": {
+      "description": "Markdown text (CommonMark). Rendered sanitised; raw HTML is not allowed.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20000
+    },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "patchVersion": {
+      "description": "Game patch the content was generated against, as published by the game pack.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "verification": {
+      "description": "Whether a game-specific claim is backed by the game pack knowledge base (PRD §8).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": { "type": "string", "enum": ["verified", "unverified"] },
+        "source_ids": {
+          "description": "Knowledge-base entry ids supporting the claim. Required when verified.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "uniqueItems": true
+        },
+        "note": { "type": "string", "maxLength": 500 }
+      },
+      "if": { "properties": { "status": { "const": "verified" } } },
+      "then": { "required": ["source_ids"], "properties": { "source_ids": { "minItems": 1 } } }
+    },
+    "claim": {
+      "description": "A game-specific factual statement made in generated content.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["text", "verification"],
+      "properties": {
+        "text": { "$ref": "#/$defs/shortText" },
+        "verification": { "$ref": "#/$defs/verification" }
+      }
+    },
+    "generationMeta": {
+      "description": "Provenance of a generated artefact. Used for history, regeneration and cost logging.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "version", "generated_at"],
+      "properties": {
+        "run_id": { "$ref": "#/$defs/id" },
+        "version": { "type": "integer", "minimum": 1 },
+        "generated_at": { "$ref": "#/$defs/timestamp" },
+        "model_id": { "type": "string", "maxLength": 200 },
+        "edited_by_human": { "type": "boolean", "default": false }
+      }
+    }
+  }
+}

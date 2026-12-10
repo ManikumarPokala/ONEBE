@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Assessment item",
+  "description": "One assessment item (PRD §5): a quiz question with an answer explanation, or an assignment with a rubric. Every item maps to at least one learning objective.",
+  "type": "object",
+  "required": ["id", "course_id", "type", "objective_ids", "meta"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/id" },
+    "course_id": { "$ref": "common.schema.json#/$defs/id" },
+    "module_id": { "$ref": "common.schema.json#/$defs/id" },
+    "lesson_id": { "$ref": "common.schema.json#/$defs/id" },
+    "type": { "type": "string", "enum": ["multiple_choice", "multiple_select", "true_false", "short_answer", "assignment"] },
+    "objective_ids": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/objectiveId" } },
+    "difficulty": { "$ref": "common.schema.json#/$defs/skillLevel" },
+    "claims": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/claim" } },
+    "meta": { "$ref": "common.schema.json#/$defs/generationMeta" }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/choiceItem" },
+    { "$ref": "#/$defs/trueFalseItem" },
+    { "$ref": "#/$defs/shortAnswerItem" },
+    { "$ref": "#/$defs/assignmentItem" }
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-h]$" },
+        "text": { "$ref": "common.schema.json#/$defs/shortText" }
+      }
+    },
+    "choiceItem": {
+      "properties": {
+        "type": { "enum": ["multiple_choice", "multiple_select"] },
+        "stem": { "$ref": "common.schema.json#/$defs/longText" },
+        "options": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "$ref": "#/$defs/option" } },
+        "correct_option_ids": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-h]$" } },
+        "explanation": { "$ref": "common.schema.json#/$defs/longText" },
+        "distractor_rationales": {
+          "description": "Why each wrong option is wrong, keyed by option id.",
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-h]$" },
+          "additionalProperties": { "$ref": "common.schema.json#/$defs/shortText" }
+        }
+      },
+      "required": ["stem", "options", "correct_option_ids", "explanation"],
+      "if": { "properties": { "type": { "const": "multiple_choice" } } },
+      "then": { "properties": { "correct_option_ids": { "maxItems": 1 } } }
+    },
+    "trueFalseItem": {
+      "properties": {
+        "type": { "const": "true_false" },
+        "stem": { "$ref": "common.schema.json#/$defs/longText" },
+        "correct_answer": { "type": "boolean" },
+        "explanation": { "$ref": "common.schema.json#/$defs/longText" }
+      },
+      "required": ["stem", "correct_answer", "explanation"]
+    },
+    "shortAnswerItem": {
+      "properties": {
+        "type": { "const": "short_answer" },
+        "stem": { "$ref": "common.schema.json#/$defs/longText" },
+        "model_answer": { "$ref": "common.schema.json#/$defs/longText" },
+        "marking_points": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "$ref": "common.schema.json#/$defs/shortText" } },
+        "explanation": { "$ref": "common.schema.json#/$defs/longText" }
+      },
+      "required": ["stem", "model_answer", "marking_points", "explanation"]
+    },
+    "assignmentItem": {
+      "properties": {
+        "type": { "const": "assignment" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "brief": { "$ref": "common.schema.json#/$defs/longText" },
+        "deliverables": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "$ref": "common.schema.json#/$defs/shortText" } },
+        "rubric": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["levels", "criteria"],
+          "properties": {
+            "levels": {
+              "description": "Performance levels, lowest first.",
+              "type": "array", "minItems": 2, "maxItems": 6,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "label", "points"],
+                "properties": {
+                  "id": { "type": "string", "pattern": "^[a-z0-9_]{1,20}$" },
+                  "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+                  "points": { "type": "integer", "minimum": 0, "maximum": 100 }
+                }
+              }
+            },
+            "criteria": {
+              "type": "array", "minItems": 1, "maxItems": 10,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "objective_ids", "descriptors"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+                  "objective_ids": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/objectiveId" } },
+                  "descriptors": {
+                    "description": "What performance at each level looks like, keyed by level id.",
+                    "type": "object",
+                    "minProperties": 2,
+                    "additionalProperties": { "$ref": "common.schema.json#/$defs/shortText" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "required": ["title", "brief", "deliverables", "rubric"]
+    }
+  }
+}

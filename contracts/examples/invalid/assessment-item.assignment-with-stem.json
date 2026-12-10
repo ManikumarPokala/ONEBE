@@ -1,0 +1,52 @@
+{
+  "id": "itm_01JF3Q8Z9X4K2M7N5P6R8S0T6E",
+  "course_id": "crs_01JF3Q8Z9X4K2M7N5P6R8S0T1V",
+  "type": "assignment",
+  "objective_ids": [
+    "obj-1"
+  ],
+  "title": "Analyse one of your retakes",
+  "brief": "Record one ranked match. Pick a retake round and describe each stage your team did or skipped.",
+  "deliverables": [
+    "A short written analysis",
+    "Timestamps of each stage"
+  ],
+  "rubric": {
+    "levels": [
+      {
+        "id": "developing",
+        "label": "Developing",
+        "points": 1
+      },
+      {
+        "id": "proficient",
+        "label": "Proficient",
+        "points": 2
+      },
+      {
+        "id": "strong",
+        "label": "Strong",
+        "points": 3
+      }
+    ],
+    "criteria": [
+      {
+        "name": "Stage identification",
+        "objective_ids": [
+          "obj-1"
+        ],
+        "descriptors": {
+          "developing": "Names one stage",
+          "proficient": "Names all stages",
+          "strong": "Names all stages with timestamps and errors"
+        }
+      }
+    ]
+  },
+  "meta": {
+    "run_id": "run_01JF3Q8Z9X4K2M7N5P6R8S0T4C",
+    "version": 1,
+    "generated_at": "2026-12-10T10:07:00Z"
+  },
+  "stem": "quiz field mixed into an assignment"
+}
