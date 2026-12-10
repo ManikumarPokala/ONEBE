@@ -6,7 +6,7 @@ Each PRD section maps to one or more epics. Each epic breaks into stories with t
 
 Story IDs are stable: `E<epic>-S<story>`. A PRD scope change needs PO approval and a CHANGELOG entry (PRD header). When that happens, update this file in the same PR.
 
-Performance criteria are formally accepted only on the reference environment: GCP staging, configured as the Phase 1 model-serving ADR decides. Staging needs GCP access (BLOCKERS B-003), so formal measurement happens in Phase 7. Phases 3 to 6 record clearly labelled local measurements as progress evidence, and these do not count as acceptance.
+Performance criteria are formally accepted only on the reference environment: GCP staging, configured as the Phase 1 model-serving ADR decides. Staging needs GCP access (BLOCKERS B-003), so formal measurement happens in Phase 7 (B-010). Phases 3 to 6 record clearly labelled local measurements as progress evidence, and these do not count as acceptance.
 
 ## 1. PRD section → epics
 
@@ -42,18 +42,18 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 ### E01 Delivery foundation [ws:platform] — Phases 1, 6 — PRD header, §2
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
-| E01-S01 | Repo foundation | README, .gitignore, .env.example, PR and issue templates, review checklist, blockers log and CHANGELOG exist. Licence decision logged for PO | |
-| E01-S02 | Traceability [ws:product] | Every PRD section maps to epics and stories with AC. An epic issue exists per epic with `ws:*` labels | |
-| E01-S03 | Phase reports | Each phase ends with a report in `docs/delivery/sprints/` listing verified-done items with evidence links, defects, risks and cost to date | |
+| E01-S01 | Repo foundation | README, .gitignore, .env.example, PR and issue templates, review checklist, blockers log and CHANGELOG exist. Licence decision logged for PO | #1 (merged 6c69cff; retroactive review of ca34db9 in a PR comment). Licence decision: B-001, issue #23 |
+| E01-S02 | Traceability [ws:product] | Every PRD section maps to epics and stories with AC. An epic issue exists per epic with `ws:*` labels | #22 (merged b6af09b); epic issues #2–#21, kept in sync by `scripts/sync_epic_issues.py` |
+| E01-S03 | Phase reports | Each phase ends with a report in `docs/delivery/sprints/` listing verified-done items with evidence links, defects, risks and cost to date | Phase 1: `docs/delivery/sprints/PHASE_1_REPORT.md` |
 | E01-S04 | Docs match the build (Phase 6) | Every document in MASTER_PROMPT §21 that applies to v1 exists and describes what was actually built. The review checklist's "Scope and truth" items pass on a final docs audit | |
 
 ### E02 Architecture and contracts [ws:platform] — Phase 1 — §2, §9, §12
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
-| E02-S01 | Architecture ADRs | ADRs for backend/frontend, database/storage, workflow engine, model serving, model candidates, video renderer and subtitles, auth, and cost model. Each compares at least 2 options on quality, licence, cost and maintainability | |
-| E02-S02 | Model evaluation | `docs/MODEL_EVALUATION.md` records each candidate model's licence from its official source, with commercial use verified, before adoption | |
-| E02-S03 | Contracts | JSON Schemas for the 7 inputs, course plan (inferences), course, lesson, assessment item, storyboard scene and QA report, plus an OpenAPI draft, in `contracts/`. CI validates the schemas and their examples | |
-| E02-S04 | Skeleton and CI | Monorepo runs locally. `GET /health` returns 200. One authenticated blank page. Docker Compose for local services. CI runs lint, type-check, tests, secret scan and dependency scan, and is green | |
+| E02-S01 | Architecture ADRs | ADRs for backend/frontend, database/storage, workflow engine, model serving, model candidates, video renderer and subtitles, auth, and cost model. Each compares at least 2 options on quality, licence, cost and maintainability | #25 (merged b89ecbb): ADRs 0001–0009; ADR 0010 in #24; ADR 0011 in #28 |
+| E02-S02 | Model evaluation | `docs/MODEL_EVALUATION.md` records each candidate model's licence from its official source, with commercial use verified, before adoption | #25: `docs/MODEL_EVALUATION.md`. ADR 0006 stays Proposed until the Phase 3 L4 bake-off (B-003) and the PO's answer on B-007 |
+| E02-S03 | Contracts | JSON Schemas for the 7 inputs, course plan (inferences), course, lesson, assessment item, storyboard scene and QA report, plus an OpenAPI draft, in `contracts/`. CI validates the schemas and their examples | #24 (merged e768286), contracts 0.1.0; 0.1.1 in #28. 88 contract tests in CI |
+| E02-S04 | Skeleton and CI | Monorepo runs locally. `GET /health` returns 200. One authenticated blank page. Docker Compose for local services. CI runs lint, type-check, tests, secret scan and dependency scan, and is green | #28: CI run 48623496098 (six jobs green), Compose job, e2e with axe |
 | E02-S05 | Local development without GCP | The full stack runs locally with no GCP credentials, using local stand-ins for the model server and object storage (as decided in the Phase 1 ADRs). CI runs with no cloud credentials | |
 
 ### E03 Authentication, roles and audit [ws:platform] — Phases 3, 6 — §3, §12
@@ -187,8 +187,8 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 ### E17 Game IP and content safety [ws:product] — Phases 1, 5 — §7
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
-| E17-S01 | Publisher policy summary | `docs/research/GAME_IP_POLICY.md` summarises the Krafton, Garena and Riot policies from official sources | |
-| E17-S02 | GG Life research | `docs/research/GG_LIFE.md` uses public pages only, respects robots.txt and the gglife.app terms, and separates facts from assumptions | |
+| E17-S01 | Publisher policy summary | `docs/research/GAME_IP_POLICY.md` summarises the Krafton, Garena and Riot policies from official sources | #27 (merged d29ad2d) |
+| E17-S02 | GG Life research | `docs/research/GG_LIFE.md` uses public pages only, respects robots.txt and the gglife.app terms, and separates facts from assumptions | #27 (merged d29ad2d) |
 | E17-S03 | No extracted assets | A release check confirms no official logos, maps, art, screenshots or audio exist in the repo or outputs | |
 | E17-S04 | Descriptive game names only | UI, generated content and exports use game names descriptively, with no logos or trade dress. Exports carry a non-affiliation notice. Any use beyond descriptive names has recorded PO approval (CLAUDE.md decision rights) | |
 
@@ -198,8 +198,8 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | E18-S01 | Cost model | ADR with a monthly estimate for dev, staging and prod under USD 500, with assumptions | |
 | E18-S02 | Cost per course in UI | The UI shows measured cost per course from run telemetry | |
 | E18-S03 | Performance tests | Measured against the PRD targets: under 20 min per text course, under 15 min per video | |
-| E18-S04 | Licence register | Every dependency, asset, font and model is recorded in `docs/THIRD_PARTY_LICENSES.md` or `docs/MODEL_EVALUATION.md`. A CI licence check fails on licences not on the allow-list | |
-| E18-S05 | No paid AI APIs | The only model endpoints are the self-hosted server and local fakes. A CI check fails if a hosted commercial model SDK or API host appears in dependencies or config | |
+| E18-S04 | Licence register | Every dependency, asset, font and model is recorded in `docs/THIRD_PARTY_LICENSES.md` or `docs/MODEL_EVALUATION.md`. A CI licence check fails on licences not on the allow-list | Register: #25, kept current in every PR. CI gate: `scripts/check_licences.py` (#28) |
+| E18-S05 | No paid AI APIs | The only model endpoints are the self-hosted server and local fakes. A CI check fails if a hosted commercial model SDK or API host appears in dependencies or config | `scripts/check_no_paid_ai.py` in CI (#28) |
 
 ### E19 Deployment, backup and release [ws:platform] — Phase 7 — §12, §13
 | ID | Story | Acceptance criteria | Evidence |
