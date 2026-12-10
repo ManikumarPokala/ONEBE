@@ -205,5 +205,9 @@ jobs:
         run: python3 scripts/check_no_paid_ai.py
       - name: Brand colour contrast (WCAG 2.2 AA)
         run: python3 design/brand/tools/check_contrast.py
+      - name: Brand SVGs match their generator
+        run: |
+          python3 design/brand/tools/build_logo.py
+          test -z "$(git status --porcelain -- design/brand)" || { git status --porcelain -- design/brand; exit 1; }
       - name: Design tokens up to date and contrast rules pass
         run: python3 design/tokens/build.py --check
