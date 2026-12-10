@@ -306,6 +306,15 @@ def test_every_string_rejects_blank_text(schema_path: Path) -> None:
     assert not _unconstrained_strings(_load(schema_path))
 
 
+# A validation error about the whole body has an empty path, so this one string may be blank.
+OPENAPI_BLANK_ALLOWED = {"$/components/schemas/Problem/properties/errors/items/properties/path"}
+
+
+def test_every_openapi_string_rejects_blank_text() -> None:
+    spec = yaml.safe_load((ROOT / "openapi.yaml").read_text(encoding="utf-8"))
+    assert set(_unconstrained_strings(spec)) == OPENAPI_BLANK_ALLOWED
+
+
 def test_assessment_item_closed_objects_list_every_body_field() -> None:
     """The stored item and both requests close the object with additionalProperties, so each must
     list every itemBody field (as `true`). A field added to itemBody but not listed would be rejected."""

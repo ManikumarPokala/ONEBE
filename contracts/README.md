@@ -19,7 +19,7 @@ Shared interfaces between workstreams. Producers and consumers both validate aga
 - JSON Schema draft 2020-12. Objects are closed (`additionalProperties: false` or `unevaluatedProperties: false`), so unknown fields are rejected, not ignored.
 - `snake_case` field names. IDs are a prefix plus a ULID (`crs_…`, `mod_…`, `les_…`, `itm_…`, `scn_…`, `run_…`).
 - Schemas reference each other by relative file name (`common.schema.json#/$defs/id`). They carry no `$id`, so file-based tools resolve references correctly.
-- Long text is Markdown (CommonMark), rendered sanitised. Raw HTML is not allowed. Every text field, optional ones included, must contain a non-whitespace character when present (a test checks every string in every schema).
+- Long text is Markdown (CommonMark), rendered sanitised. Raw HTML is not allowed. Every text field, optional ones included, must contain a non-whitespace character when present (a test checks every string in the schemas and in `openapi.yaml`).
 - Server-owned fields are never accepted from clients. Create and edit requests have their own schemas in `openapi.yaml` (`CourseEdit`, `LessonEdit`, `SceneEdit`, `AssessmentItemCreate`, `AssessmentItemEdit`). Claims arrive as `claimEdit` (text plus proposed sources). The server computes `verification` (PRD §8).
 - `format` (for example `date-time`, `email`) is only an annotation in JSON Schema 2020-12. Validators must enable format checking, as the tests do (`FormatChecker` with `jsonschema[format-nongpl]`).
 - Discriminated documents (assessment items by `type`, scene visuals by `kind`) use `if`/`then` instead of `oneOf`. Errors then point at the exact field, which the agents' repair loop needs.
@@ -50,7 +50,11 @@ Shared interfaces between workstreams. Producers and consumers both validate aga
   - every `$ref` in the OpenAPI file and the schemas resolves (`openapi-spec-validator` alone misses some, such as request bodies)
   - every document schema is used by the API
   - every `/api` operation declares `x-onebe-roles`, and no course, run or export write is granted to `admin` or `viewer`
-  - edit schemas reject every server-owned field (for example, a designer cannot send `status: approved`)
+  - create and edit schemas (including `AssessmentItemCreate` and `AssessmentItemEdit`) reject every server-owned field (for example, a designer cannot send `status: approved`)
+  - edit schemas require `base_version`, and hand-made assessment items need no server fields
+  - clients cannot send a claim's verification status, only text and proposed sources
+  - the assessment item's closed objects list every `itemBody` field
+  - every string in the schemas and `openapi.yaml` rejects blank text (one listed exception: the whole-body error path in `Problem`)
 - Example content uses game names descriptively and contains no real map or location names (PRD §7).
 
 ## Changing a contract
