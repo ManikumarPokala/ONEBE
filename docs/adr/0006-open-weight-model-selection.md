@@ -56,7 +56,7 @@ No image-generation model is proposed. PRD §6 allows one "only where code canno
 - **TTS primary: Kokoro-82M**, with ONEBE's per-game-pack lexicon applied as inline phoneme overrides.
   - The stock English pipeline is used, so the GPL-3.0 espeak-ng fallback (`phonemizer-fork`, `espeakng-loader`) runs **inside the internal media worker**. This is allowed by the licence policy for internal, never-distributed server components (`docs/THIRD_PARTY_LICENSES.md`).
   - Every word that is in neither our lexicon nor misaki's dictionaries, and so reaches the espeak fallback, is reported as a media QA warning. Gaming terms are then added to the lexicon instead of being guessed silently.
-  - Versions are pinned and wheels vendored, because upstream is stale.
+  - Versions are pinned, because upstream is stale. Wheels are mirrored to a **private** package store (Artifact Registry, once GCP exists), **never committed to this repository**. The repo is public (B-002), and committing GPL binaries would be distribution.
   - If ONEBE is ever distributed outside GG Life, or the PO picks an open-source licence for the repo (B-001), this must be reviewed. The option recorded for that case is to call `KModel` with `misaki.en.G2P(fallback=None)`, install without the GPL extras, and add a CI check. Its feasibility is unverified.
 - **TTS fallback: Piper** with `en_US-ljspeech-high` (GPL-3.0 engine, run as an unmodified separate process).
 

@@ -16,7 +16,7 @@
 | L4 on Cloud Run | Available. Automatic 3-GPU quota. | Mumbai L4 is **invitation only**, so the GPU would sit in Singapore at a Tier-2 price |
 | Free tiers | Cloud Storage Always Free (5 GB, 100 GB egress from North America) applies in US regions only | None for Cloud Storage |
 | Latency for users in India | Roughly 250 ms round trip (estimate). Acceptable for an internal editor. Generation is batch. | Lower |
-| Estimated total | **≈ $175/month** | ≈ $205/month (Option A plus the ≈ $30 regional difference from the research) |
+| Estimated total | **≈ $175/month** | ≈ $206/month (Option A plus the ≈ $30 regional difference from the research) |
 
 ## Key unit prices (us-central1, 2026-12-10)
 
@@ -33,7 +33,7 @@
 
 ## Assumptions (to be measured)
 1. **40 courses/month** in production (PO question Q-2). About 10 lessons each, one 3.5-minute video per lesson, so 1,400 minutes of video a month.
-2. LLM: about 45 active GPU-minutes per course **over its whole life**: planning, one full generation, and the designer's later regenerations. The full generation itself must finish in under 20 minutes wall time (PRD §12). vLLM batches the course's lesson and assessment requests concurrently on one GPU, so wall time is far below the sum of the requests. GPU work comes in 2 sessions per course. Each session adds about 3 minutes of cold start and model load plus up to **10 minutes of billed idle tail**. That gives about **47 billed GPU-hours** a month.
+2. LLM: about 45 active GPU-minutes per course **over its whole life**: planning, one full generation, and the designer's later regenerations. The full generation itself must finish in under 20 minutes wall time (PRD §12). vLLM batches the course's lesson and assessment requests concurrently on one GPU, so wall time is far below the sum of the requests. GPU work comes in 2 sessions per course. Each session adds about 3 minutes of cold start and model load plus up to **10 minutes of billed idle tail**. That gives about **47 billed GPU-hours** a month. If regenerations open extra GPU sessions, see the "4 GPU sessions per course" sensitivity row (≈ +$18).
 3. Rendering: Manim plus FFmpeg on a CPU Cloud Run Job (4 vCPU / 8 GiB) at 4× real time, plus 50% for re-renders, giving about 140 job-hours. TTS on CPU at 0.5× real time, giving about 18 job-hours.
 4. API and frontend: request-based Cloud Run, min-instances 0, about 60 billable hours a month.
 4a. Workflow workers (ADR 0004): Cloud Run Jobs at 1 vCPU / 2 GiB, running while generation is active, about 47 hours a month (≈ $0.079/h).
@@ -72,7 +72,7 @@
 | Rendering on Cloud Batch Spot c2d-highcpu-8 | Render cost $44 → ≈ $10, plus disk and preemption handling |
 | Render at 8× real time instead of 4× | Render cost doubles to ≈ $89 |
 | SLA-covered DB (db-custom-1-3840) | +≈ $24 |
-| 100 courses/month instead of 40 | Variable lines (GPU, render, TTS, workers, storage, API) ×2.5; Cloud SQL, staging and shared unchanged: ≈ $352 total (estimate) |
+| 100 courses/month instead of 40 | Variable lines (GPU, render, TTS, workers, storage, API) ×2.5; Cloud SQL, staging and shared unchanged: ≈ $352. The 100 GB free egress does not scale, so egress adds ≈ $18 more, giving **≈ $370 total** (estimate) |
 
 ## Decision (proposed)
 - **Region us-central1** for all services. Re-evaluate if Mumbai L4 becomes generally available.
@@ -86,5 +86,5 @@
 - **Measure, then revise:** Phases 3 and 5 record GPU-seconds, tokens and render time per run, and this ADR is updated with real cost per course before Phase 7.
 
 ## Consequences
-- The projection sits well under the $500 ceiling (500 / 175 ≈ 2.9× headroom), provided the GPU scales to zero. About 100 courses a month would still fit.
+- The projection sits well under the $500 ceiling (500 / 175 ≈ 2.9× headroom), provided the GPU scales to zero. About 100 courses a month (≈ $370) would still fit.
 - Any step that creates billable resources, requests GPU quota or raises max-instances is a PO hard stop.
