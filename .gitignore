@@ -6,6 +6,19 @@
 *.key
 *credentials*.json
 service-account*.json
+*sa-key*.json
+*-key.json
+*.p12
+*.pfx
+*.jks
+id_rsa*
+id_ed25519*
+id_ecdsa*
+.envrc
+.netrc
+.npmrc.local
+# GCP console keys are named <project>-<hash>.json and cannot be reliably
+# matched by pattern. The CI secret scan is the backstop for those.
 .claude/settings.local.json
 
 # --- OS / editors ---

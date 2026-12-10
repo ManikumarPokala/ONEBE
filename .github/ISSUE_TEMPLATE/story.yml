@@ -21,7 +21,7 @@ body:
     id: workstream
     attributes:
       label: Owner workstream
-      options: [ws:product, ws:platform, ws:ai, ws:media, ws:experience, ws:quality]
+      options: ["ws:product", "ws:platform", "ws:ai", "ws:media", "ws:experience", "ws:quality"]
     validations:
       required: true
   - type: textarea

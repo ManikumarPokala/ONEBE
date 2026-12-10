@@ -7,6 +7,7 @@ body:
     id: severity
     attributes:
       label: Severity
+      description: The triager also applies the matching severity:* label (issue forms cannot apply labels conditionally).
       options:
         - critical — data loss, security hole, or a release journey fully blocked
         - high — core journey broken with no reasonable workaround

@@ -4,7 +4,7 @@
 
 ONEBE is an internal tool for the GG Life Esports team. It is used to research, generate, review and package Esports courses for BGMI, Free Fire and Valorant. A course designer enters seven inputs. ONEBE then produces a full course: curriculum, lessons, exercises, assessments, animated explainer videos, slides and graphics. People on the team review it, edit it, regenerate parts of it and export it.
 
-ONEBE is not a learning management system, an enrolment or payment system, a tournament manager or a general course generator.
+ONEBE is not a learning management system, a student enrolment or payment system, a tournament manager, a game launcher or a general course generator for non-gaming subjects.
 
 ## Status
 
@@ -14,7 +14,7 @@ ONEBE is not a learning management system, an enrolment or payment system, a tou
 | 2 Design | Brand, design system, journey map, screens | Not started |
 | 3–7 | Generation, editing, media, export, deployment | Not started |
 
-This table shows only what exists in the repository today. Phase reports in [docs/delivery/sprints/](docs/delivery/sprints/) hold the evidence.
+This table shows only what exists in the repository today. A phase report with evidence links is written at the end of each phase in `docs/delivery/sprints/`.
 
 ## Where things are
 
@@ -22,11 +22,10 @@ This table shows only what exists in the repository today. Phase reports in [doc
 | --- | --- |
 | [docs/PRD.md](docs/PRD.md) | The product baseline. Read it first. |
 | [CLAUDE.md](CLAUDE.md) | Operating rules for everyone building ONEBE |
-| [docs/adr/](docs/adr/) | Architecture Decision Records |
-| [docs/delivery/](docs/delivery/) | Review checklist, blockers, traceability, sprint and phase reports |
+| [docs/delivery/](docs/delivery/) | Review checklist, blockers log and, later, traceability and phase reports |
 | [CHANGELOG.md](CHANGELOG.md) | Notable changes, including approved scope changes |
 
-As each part is built, more folders are added here (`apps/`, `contracts/`, `design/`), with run instructions.
+As each part is built, more folders are added here (Architecture Decision Records in `docs/adr/`, then `contracts/`, application code and `design/`), with run instructions.
 
 ## Ways of working
 

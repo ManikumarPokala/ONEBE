@@ -19,9 +19,13 @@ Severity guide: `blocking` breaks a PRD requirement, a CLAUDE.md rule, security,
 - [ ] Every "done" claim in the PR body has evidence: test output, CI link, screenshot.
 - [ ] The docs describe what was actually built. Nothing aspirational is written as fact.
 - [ ] No invented meetings, approvals, user research or reviews.
+- [ ] No broken links or references to files, issues or folders that do not exist (empty folders are not tracked by git).
+- [ ] Hard stops respected: brand/design approval (end of Phase 2), anything that creates or raises GCP cost, and production launch each have recorded PO approval before proceeding.
 
 ### CLAUDE.md rules
 - [ ] **Rule 1, code first**: no model is used where ordinary code can do the job. Any model in use has an ADR and a licence entry in `docs/MODEL_EVALUATION.md`.
+- [ ] **No paid AI APIs**: no calls to hosted commercial model APIs. Models are open-weight and self-hosted.
+- [ ] **Decision rights**: a new library, framework, schema or internal API choice is recorded in an ADR. Scope, cost, unclear-licence models, game IP beyond descriptive names and paid items have PO approval.
 - [ ] **Rule 2, connected journey**: each new screen has a way in, a next step and a way back, and matches `docs/UI_UX_GUIDELINES.md`.
 - [ ] **Rule 3, icons and design**: icons are Lucide (React Icons only for gaps). No emoji, placeholder icons, filler text or the generic AI-made look.
 - [ ] **Rules 4 and 5, licences and spend**: each new dependency, asset, font or model is free, allows commercial use, and is recorded in `docs/THIRD_PARTY_LICENSES.md`. Nothing paid.
@@ -36,6 +40,7 @@ Severity guide: `blocking` breaks a PRD requirement, a CLAUDE.md rule, security,
 - [ ] API: role checks on every endpoint, input validation, consistent error format.
 - [ ] Security: no secrets in code or history. Inputs are validated. Authentication and authorisation are enforced on the server. New dependencies pass the scans.
 - [ ] Reliability: generation steps persist state, retry safely and resume. Regenerating one part leaves the rest untouched.
+- [ ] Agent outputs are validated against their schemas in `contracts/` before being stored (PRD §9).
 - [ ] Observability: generation runs log tokens, GPU-seconds and render time.
 - [ ] Readability: clear names, no dead code, no copy-paste duplication.
 
