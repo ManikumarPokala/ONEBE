@@ -1,6 +1,7 @@
 /* ONEBE web styles. Colours, sizes, weights, radii, shadows and durations come from design tokens
    (styles/tokens.css, generated from design/tokens/tokens.json); see docs/DESIGN_SYSTEM.md §1.
-   Allowed literals: 0, 1px hairlines, percentages, viewport units, and media-query breakpoints,
+   Allowed literals: 0, 1px hairlines, percentages, fr and angle units in grid and gradient syntax,
+   unitless SVG dash values (paths use pathLength="1"), viewport units, and media-query breakpoints,
    which CSS custom properties cannot express (they mirror layout.breakpoint.*). */
 @import "@fontsource-variable/archivo/wdth.css";
 @import "./styles/tokens.css";
@@ -188,7 +189,7 @@ a {
 }
 
 .sign-in__purpose {
-  max-width: 30ch;
+  max-width: var(--onebe-layout-measure-display);
   font-size: var(--onebe-font-style-heading-2-font-size);
   line-height: var(--onebe-font-style-heading-2-line-height);
   font-weight: var(--onebe-font-style-heading-2-font-weight);
@@ -309,6 +310,21 @@ a {
   color: var(--onebe-color-text-muted);
 }
 
+.page {
+  display: grid;
+  gap: var(--onebe-space-24);
+  max-width: var(--onebe-layout-content-max);
+  margin: 0 auto;
+  padding: var(--onebe-space-32) var(--onebe-space-24);
+}
+
+.page h1 {
+  font-size: var(--onebe-font-style-heading-1-font-size);
+  line-height: var(--onebe-font-style-heading-1-line-height);
+  font-weight: var(--onebe-font-style-heading-1-font-weight);
+  font-stretch: var(--onebe-font-style-heading-1-font-stretch);
+}
+
 /* Phones: the mark replaces the lockup, and the padding tightens, so the name, roles and
    Sign out fit on one row down to 320 px (WCAG 1.4.10). */
 @media (max-width: 479px) {
@@ -329,21 +345,6 @@ a {
   .topbar__home img {
     height: var(--onebe-layout-logo-height-mark);
   }
-}
-
-.page {
-  display: grid;
-  gap: var(--onebe-space-24);
-  max-width: var(--onebe-layout-content-max);
-  margin: 0 auto;
-  padding: var(--onebe-space-32) var(--onebe-space-24);
-}
-
-.page h1 {
-  font-size: var(--onebe-font-style-heading-1-font-size);
-  line-height: var(--onebe-font-style-heading-1-line-height);
-  font-weight: var(--onebe-font-style-heading-1-font-weight);
-  font-stretch: var(--onebe-font-style-heading-1-font-stretch);
 }
 
 /* ---- Not found (S21) -------------------------------------------------------------------- */

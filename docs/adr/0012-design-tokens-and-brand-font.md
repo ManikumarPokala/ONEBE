@@ -37,12 +37,12 @@ Phase 2, deliverable 4 needs colour, type, spacing, radius, shadow and motion to
 
 ## Decision
 - **1A:** `design/tokens/tokens.json` in the DTCG format is the source of truth for every design value, and `design/tokens/build.py` generates the CSS and TypeScript.
-  - Two deliberate extensions to the format, both recorded in the file's `$description`: typography values carry `fontStretch` (Archivo's width axis), and `layout.measure` is in `ch`.
+  - Two deliberate extensions to the format, both recorded in the file's `$description`: typography values carry `fontStretch` (Archivo's width axis), and `layout.measure` and `layout.measure-display` are in `ch`.
   - The build fails if a base colour is missing from or differs from `palette.json`, a contrast rule fails, `apps/web/index.html`'s theme colour differs from `color.action.primary`, or a committed output is stale.
 - **2A:** the web app depends on `@fontsource-variable/archivo` (pinned in `pnpm-lock.yaml`).
 - **3A:** the licence gate accepts OFL. The review checklist's licence item still applies: any new font must show that it is not sold on its own, and that a modified font does not use a Reserved Font Name.
 
 ## Consequences
 - Media templates (deliverable 6) read the same `tokens.json`, so a brand change is one edit, followed by `build.py`.
-- CSS rules: every colour, size, weight, radius, shadow and duration in `apps/web` comes from a token. The only allowed literals are 0, 1px hairlines, percentages, viewport units and media-query breakpoints (CSS custom properties cannot be used in media queries, so these mirror `layout.breakpoint.*`).
+- CSS rules: every colour, size, weight, radius, shadow and duration in `apps/web` comes from a token. The only allowed literals are 0, 1px hairlines, percentages, `fr` and angle units in grid and gradient syntax, unitless SVG dash values, viewport units and media-query breakpoints (CSS custom properties cannot be used in media queries, so these mirror `layout.breakpoint.*`).
 - Tokens that tools outside this repo would read strictly as DTCG must account for the two extensions.

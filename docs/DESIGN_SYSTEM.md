@@ -6,7 +6,7 @@
 
 ## 1. Tokens
 
-**Source of truth:** [design/tokens/tokens.json](../design/tokens/tokens.json), in the W3C Design Tokens format, with two recorded extensions: `fontStretch` in typography, and `ch` for `layout.measure` (ADR 0012). Every colour, size, weight, radius, shadow and duration in the web app's CSS comes from it. The only allowed literals are 0, 1px hairlines, percentages, viewport units and media-query breakpoints. CSS custom properties cannot be used in media queries, so breakpoints mirror `layout.breakpoint.*`. Any other hard-coded value is a review finding.
+**Source of truth:** [design/tokens/tokens.json](../design/tokens/tokens.json), in the W3C Design Tokens format, with two recorded extensions: `fontStretch` in typography, and `ch` for `layout.measure` and `layout.measure-display` (ADR 0012). Every colour, size, weight, radius, shadow and duration in the web app's CSS comes from it. The only allowed literals are 0, 1px hairlines, percentages, `fr` and angle units in grid and gradient syntax, unitless SVG dash values (paths use `pathLength="1"`), viewport units and media-query breakpoints. CSS custom properties cannot be used in media queries, so breakpoints mirror `layout.breakpoint.*`. Any other hard-coded value is a review finding.
 
 `python3 design/tokens/build.py` generates:
 
@@ -42,7 +42,7 @@ The build fails, and CI runs it with `--check`, when:
 | `shadow.overlay` | Menus, dialogs, toasts | Nothing else has a shadow |
 | `motion.*` | fast 120 ms, base 200 ms, route 400 ms; one standard easing | |
 | `icon.*` | sm 16, md 20, lg 24; stroke 2 | |
-| `layout.*` | breakpoints (compact 480, tablet 768, desktop 1024, wide 1440), nav width 240, content max 1280, measure 72ch, control height 40, minimum target 24, top bar height 64, form width 360, panel width 440, illustration max 560, board grid 40, logo heights (lockup 28, large lockup 40, mark 33) | |
+| `layout.*` | breakpoints (compact 480, tablet 768, desktop 1024, wide 1440), nav width 240, content max 1280, measure 72ch, display measure 30ch, control height 40, minimum target 24, top bar height 64, form width 360, panel width 440, illustration max 560, board grid 40, logo heights (lockup 28, large lockup 40, mark 33) | |
 | `z.*` | nav 10, overlay 100, toast 200 | |
 
 ## 2. Layout
@@ -63,7 +63,7 @@ Each component lists its anatomy, variants and states. Every interactive compone
 
 | Component | Anatomy and variants | States and rules |
 | --- | --- | --- |
-| **Button** | Primary (route), secondary (outlined), danger (for destructive confirms only), quiet (text). Optional leading icon at 20 px. Height 40, radius md, label weight 600 | Disabled at 70% opacity with `cursor: progress` while pending. The label says what happens ("Start generation", not "Submit") and keeps the same verb in the toast that follows. At most one primary button per view |
+| **Button** | Primary (route), secondary (outlined), danger (for destructive confirms only), quiet (text). Optional leading icon at 20 px. Height 40, radius md, label weight 600 | Disabled at 70% opacity (`opacity.disabled`) with `cursor: not-allowed`. While pending it is also disabled, sets `aria-busy="true"` and shows `cursor: progress`, and its label says what is happening ("Signing in…"). The label says what happens ("Start generation", not "Submit") and keeps the same verb in the toast that follows. At most one primary button per view |
 | **Icon button** | 40 × 40 target, 20 px icon | Always has an `aria-label` and a tooltip with the same words |
 | **Text field, select, text area** | Label above (weight 600), optional hint below in muted, error text below in danger with an icon | Border muted (3:1 and up). Focus: 3 px focus ring. Error: danger border plus message, linked by `aria-describedby`. Required fields are marked "(required)" in the label, never by colour or an asterisk alone |
 | **Checkbox, radio, switch** | 20 px control inside a 24 px target, label to the right | Switches only for settings that apply immediately |

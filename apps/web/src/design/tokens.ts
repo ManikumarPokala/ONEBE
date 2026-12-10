@@ -247,7 +247,8 @@ export const tokens = {
       "lockup": "28px",
       "lockup-large": "40px",
       "mark": "33px"
-    }
+    },
+    "measure-display": "30ch"
   },
   "z": {
     "nav": 10,
