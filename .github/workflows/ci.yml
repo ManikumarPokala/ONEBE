@@ -203,3 +203,5 @@ jobs:
         run: uvx --from "zizmor==1.33.1" zizmor --offline .github/workflows
       - name: No paid AI APIs (CLAUDE.md Rule 1)
         run: python3 scripts/check_no_paid_ai.py
+      - name: Brand colour contrast (WCAG 2.2 AA)
+        run: python3 design/brand/tools/check_contrast.py
