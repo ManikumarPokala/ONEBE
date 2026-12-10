@@ -16,6 +16,9 @@ info:
       Roles follow PRD §3: Admin manages users, game packs, model config and costs. Course Designer
       creates, generates, edits and regenerates. Domain Reviewer reviews and approves. Viewer reads.
       A person may hold several roles (`User.roles`). Admin alone grants no authoring or review rights.
+    - Edits send only designer-editable fields (`CourseEdit`, `LessonEdit`, `SceneEdit`) plus `base_version`.
+      Server-owned fields (ids, status, inputs, patch version, generation metadata) are never accepted
+      from clients. For assessment items, `readOnly` fields (`id`, `course_id`, `meta`) are ignored on write.
     - Long-running work (planning, generation, regeneration, export) returns `202` with a run
       or job resource to poll.
 servers:
@@ -141,7 +144,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "./schemas/course.schema.json" }
+            schema: { $ref: "#/components/schemas/CourseEdit" }
       responses:
         "200":
           description: Saved as a new version.
@@ -289,7 +292,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "./schemas/lesson.schema.json" }
+            schema: { $ref: "#/components/schemas/LessonEdit" }
       responses:
         "200":
           description: Saved as a new version.
@@ -433,7 +436,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "./schemas/storyboard-scene.schema.json" }
+            schema: { $ref: "#/components/schemas/SceneEdit" }
       responses:
         "200":
           description: Saved as a new version.
@@ -556,6 +559,53 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
   schemas:
+    CourseEdit:
+      description: Designer edit of the frame and curriculum. Server-owned fields (id, input, status, game_patch_version, meta) cannot be sent. Status only changes through runs, reviews and exports.
+      type: object
+      additionalProperties: false
+      required: [base_version, frame, modules]
+      properties:
+        base_version:
+          description: Version the edit is based on. A stale version returns 409 Conflict (optimistic concurrency).
+          type: integer
+          minimum: 1
+        frame: { $ref: "./schemas/course.schema.json#/properties/frame" }
+        modules: { $ref: "./schemas/course.schema.json#/properties/modules" }
+    LessonEdit:
+      description: Designer edit of lesson content. Server-owned fields (id, course_id, module_id, game_patch_version, meta) cannot be sent.
+      type: object
+      additionalProperties: false
+      required: [base_version, title, objective_ids, explanation, examples, tactical_breakdowns, drills, training_routines, scenarios, claims]
+      properties:
+        base_version:
+          description: Version the edit is based on. A stale version returns 409 Conflict (optimistic concurrency).
+          type: integer
+          minimum: 1
+        title: { $ref: "./schemas/lesson.schema.json#/properties/title" }
+        objective_ids: { $ref: "./schemas/lesson.schema.json#/properties/objective_ids" }
+        estimated_minutes: { $ref: "./schemas/lesson.schema.json#/properties/estimated_minutes" }
+        explanation: { $ref: "./schemas/lesson.schema.json#/properties/explanation" }
+        examples: { $ref: "./schemas/lesson.schema.json#/properties/examples" }
+        tactical_breakdowns: { $ref: "./schemas/lesson.schema.json#/properties/tactical_breakdowns" }
+        drills: { $ref: "./schemas/lesson.schema.json#/properties/drills" }
+        training_routines: { $ref: "./schemas/lesson.schema.json#/properties/training_routines" }
+        scenarios: { $ref: "./schemas/lesson.schema.json#/properties/scenarios" }
+        claims: { $ref: "./schemas/lesson.schema.json#/properties/claims" }
+    SceneEdit:
+      description: Designer edit of a storyboard scene. Server-owned fields (id, lesson_id, order, template_version, meta) cannot be sent.
+      type: object
+      additionalProperties: false
+      required: [base_version, narration, visual, beats]
+      properties:
+        base_version:
+          description: Version the edit is based on. A stale version returns 409 Conflict (optimistic concurrency).
+          type: integer
+          minimum: 1
+        purpose: { $ref: "./schemas/storyboard-scene.schema.json#/properties/purpose" }
+        target_seconds: { $ref: "./schemas/storyboard-scene.schema.json#/properties/target_seconds" }
+        narration: { $ref: "./schemas/storyboard-scene.schema.json#/properties/narration" }
+        visual: { $ref: "./schemas/storyboard-scene.schema.json#/properties/visual" }
+        beats: { $ref: "./schemas/storyboard-scene.schema.json#/properties/beats" }
     Health:
       type: object
       additionalProperties: false

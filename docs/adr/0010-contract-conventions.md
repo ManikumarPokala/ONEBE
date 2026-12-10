@@ -29,5 +29,6 @@ Option A, with these conventions:
 
 ## Consequences
 - Pydantic models and TypeScript types are **generated from** or **tested against** these schemas. They are never the source of truth.
-- Agent outputs pass these schemas to vLLM as the generation constraint and are validated again before storage.
+- **Generation constraint vs validation.** vLLM's grammar backends (xgrammar, guidance/llguidance, outlines) support only a subset of JSON Schema. llguidance's documentation, for example, does not list `if`/`then`, `not`, `contains`/`maxContains`, `uniqueItems` or `propertyNames`. Generation therefore uses **simplified generation schemas derived from these files**, one per concrete type (for example "multiple-choice item"), with the unsupported keywords removed. The full contract schemas then **validate the output before storage**, and violations go back to the repair loop (ADR 0004). Which keywords each backend supports is verified in Phase 3, and the derivation is unit-tested so the two never drift.
+- Edit requests use explicit edit schemas (`CourseEdit`, `LessonEdit`, `SceneEdit` in `openapi.yaml`) that exclude server-owned fields. Clients can never set status, ids, inputs or generation metadata.
 - Contract changes need this ADR process or the `contract-change` label (CLAUDE.md).

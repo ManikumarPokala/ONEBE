@@ -38,10 +38,12 @@ def _load(path: Path) -> dict:
 
 
 def _registry() -> Registry:
-    resources = [
-        (p.name, Resource.from_contents(_load(p), default_specification=DRAFT202012))
-        for p in SCHEMAS.glob("*.schema.json")
-    ]
+    """Schemas are registered by bare file name (schema-to-schema refs) and by
+    `schemas/<file>` and `./schemas/<file>` (refs from openapi.yaml)."""
+    resources = []
+    for p in SCHEMAS.glob("*.schema.json"):
+        resource = Resource.from_contents(_load(p), default_specification=DRAFT202012)
+        resources += [(p.name, resource), (f"schemas/{p.name}", resource), (f"./schemas/{p.name}", resource)]
     return Registry().with_resources(resources)
 
 
@@ -180,8 +182,44 @@ def test_every_api_operation_declares_roles() -> None:
             roles = op.get("x-onebe-roles")
             assert roles, f"{method.upper()} {path} has no x-onebe-roles"
             assert set(roles) <= allowed, f"{method.upper()} {path} has unknown roles {roles}"
-            if method != "get" and not path.startswith("/api/v1/auth/"):
+            content_path = path.startswith(("/api/v1/courses", "/api/v1/runs", "/api/v1/exports"))
+            if method != "get" and content_path:
                 # PRD §3: Admin manages users, packs, models and costs. It never writes course
                 # content or review decisions on its own role.
                 assert "admin" not in roles, f"{method.upper()} {path} grants a write to admin"
                 assert "viewer" not in roles, f"{method.upper()} {path} lets viewer write"
+
+
+def _component_validator(name: str) -> Draft202012Validator:
+    spec = yaml.safe_load((ROOT / "openapi.yaml").read_text(encoding="utf-8"))
+    schema = spec["components"]["schemas"][name]
+    return Draft202012Validator(schema, registry=REGISTRY, format_checker=FormatChecker())
+
+
+@pytest.mark.parametrize(
+    ("component", "source_example", "server_owned"),
+    [
+        ("CourseEdit", "course.json", ["id", "input", "status", "game_patch_version", "meta"]),
+        ("LessonEdit", "lesson.json", ["id", "course_id", "module_id", "game_patch_version", "meta"]),
+        ("SceneEdit", "storyboard-scene.tactical-map.json", ["id", "lesson_id", "order", "template_version", "meta"]),
+    ],
+)
+def test_edit_requests_reject_server_owned_fields(
+    component: str, source_example: str, server_owned: list[str]
+) -> None:
+    """A designer must not be able to set status (e.g. 'approved') or ids through an edit (PRD §8)."""
+    validator = _component_validator(component)
+    doc = _load(EXAMPLES / "valid" / source_example)
+    edit = {k: v for k, v in doc.items() if k not in server_owned} | {"base_version": 1}
+    errors = list(validator.iter_errors(edit))
+    assert not errors, [e.message for e in errors]
+    for field in server_owned:
+        assert not validator.is_valid(edit | {field: doc[field]}), f"{component} accepts {field}"
+    if component == "CourseEdit":
+        assert not validator.is_valid(edit | {"status": "approved"})
+
+
+def test_assessment_item_server_fields_are_read_only() -> None:
+    schema = _load(SCHEMAS / "assessment-item.schema.json")
+    for field in ("id", "course_id", "meta"):
+        assert schema["properties"][field].get("readOnly") is True, field

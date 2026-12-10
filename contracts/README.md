@@ -21,7 +21,8 @@ Shared interfaces between workstreams. Producers and consumers both validate aga
 - Schemas reference each other by relative file name (`common.schema.json#/$defs/id`). They carry no `$id`, so file-based tools resolve references correctly.
 - Long text is Markdown (CommonMark), rendered sanitised. Raw HTML is not allowed. Text fields must contain a non-whitespace character.
 - `format` (for example `date-time`, `email`) is only an annotation in JSON Schema 2020-12. Validators must enable format checking, as the tests do (`FormatChecker` with `jsonschema[format-nongpl]`).
-- Discriminated documents (assessment items by `type`, scene visuals by `kind`) use `if`/`then` instead of `oneOf`. Errors then point at the exact field, which the agents' repair loop needs (ADR 0004).
+- Discriminated documents (assessment items by `type`, scene visuals by `kind`) use `if`/`then` instead of `oneOf`. Errors then point at the exact field, which the agents' repair loop needs.
+- These schemas validate. Generation uses simplified per-type schemas derived from them, because model grammar backends support only part of JSON Schema (ADR 0010).
 - Roles in `openapi.yaml` follow PRD §3. Writes to course content belong to `designer`, review decisions to `reviewer`, user and pack management to `admin`. A person can hold several roles.
 - The course plan always includes the PRD §5 outputs (text, one video per lesson, slides per module, handouts). Only diagrams and infographics are optional.
 - Storyboard coordinates are normalised to a 16:9 canvas (0 to 1, origin top-left). Maps are original schematics only (PRD §7).
@@ -33,6 +34,7 @@ Shared interfaces between workstreams. Producers and consumers both validate aga
   - Rubric `descriptors` keys equal the rubric's level ids.
   - Storyboard beats: `at_segment` names an existing narration segment and `element_id` an existing element. A title card exposes `title` and `subtitle`; a callout exposes `callout`.
   - Chart series have one value per category.
+  - `course.status` agrees with the QA report's `review.status`: `approved` only after a Domain Reviewer approval, and `changes_requested` when the reviewer asks for changes. Status changes only through runs, reviews and exports, never through an edit.
   - QA report: `summary` counts equal the counts of `checks` by status. `covered` is true exactly when both `lesson_ids` and `assessment_item_ids` are non-empty. `unverified_claims` equals the number of claims with status `unverified`.
 
 ## Examples and tests
@@ -45,7 +47,8 @@ Shared interfaces between workstreams. Producers and consumers both validate aga
   - the OpenAPI 3.1 document is valid
   - every `$ref` in the OpenAPI file and the schemas resolves (`openapi-spec-validator` alone misses some, such as request bodies)
   - every document schema is used by the API
-  - every `/api` operation declares `x-onebe-roles`, and no write is granted to `admin` or `viewer`
+  - every `/api` operation declares `x-onebe-roles`, and no course, run or export write is granted to `admin` or `viewer`
+  - edit schemas reject every server-owned field (for example, a designer cannot send `status: approved`)
 - Example content uses game names descriptively and contains no real map or location names (PRD §7).
 
 ## Changing a contract

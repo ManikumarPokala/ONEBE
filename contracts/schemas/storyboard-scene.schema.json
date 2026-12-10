@@ -66,7 +66,8 @@
               "text": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 400
+                "maxLength": 400,
+                "pattern": "\\S"
               },
               "pause_after_ms": {
                 "type": "integer",
@@ -273,7 +274,8 @@
     "label": {
       "type": "string",
       "minLength": 1,
-      "maxLength": 80
+      "maxLength": 80,
+      "pattern": "\\S"
     },
     "titleCard": {
       "type": "object",
@@ -289,7 +291,8 @@
         "title": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 100
+          "maxLength": 100,
+          "pattern": "\\S"
         },
         "subtitle": {
           "type": "string",
@@ -312,7 +315,8 @@
         "heading": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 100
+          "maxLength": 100,
+          "pattern": "\\S"
         },
         "items": {
           "type": "array",
@@ -332,7 +336,8 @@
               "text": {
                 "type": "string",
                 "minLength": 1,
-                "maxLength": 120
+                "maxLength": 120,
+                "pattern": "\\S"
               },
               "icon": {
                 "description": "Lucide icon name (kebab-case).",
@@ -583,7 +588,8 @@
         "title": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 100
+          "maxLength": 100,
+          "pattern": "\\S"
         },
         "x_label": {
           "type": "string",
@@ -673,7 +679,8 @@
         "heading": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 60
+          "maxLength": 60,
+          "pattern": "\\S"
         },
         "tone": {
           "type": "string",
@@ -691,7 +698,8 @@
           "items": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100
+            "maxLength": 100,
+            "pattern": "\\S"
           }
         }
       }
@@ -711,7 +719,8 @@
         "text": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 200
+          "maxLength": 200,
+          "pattern": "\\S"
         },
         "tone": {
           "type": "string",

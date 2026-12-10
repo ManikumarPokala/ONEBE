@@ -56,7 +56,8 @@
       "description": "Game patch the content was generated against, as published by the game pack.",
       "type": "string",
       "minLength": 1,
-      "maxLength": 40
+      "maxLength": 40,
+      "pattern": "\\S"
     },
     "verification": {
       "description": "Whether a game-specific claim is backed by the game pack knowledge base (PRD §8).",
@@ -79,7 +80,8 @@
           "items": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 80
+            "maxLength": 80,
+            "pattern": "\\S"
           },
           "uniqueItems": true
         },
