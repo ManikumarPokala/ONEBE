@@ -70,7 +70,8 @@ def main() -> None:
         body = build_body(eid, title, ws, phases, prd, rows)
         current = json.loads(gh("issue", "view", number, "--json", "title,body,labels"))
         # Only labels this script owns are compared and changed. Others (blocker, po-decision,
-        # severity:*) are left alone.
+        # severity:*) are left alone. Extra ws:* and phase:* labels are removed: an epic has
+        # exactly one owner workstream and the phases its stories list.
         have = {label["name"] for label in current["labels"] if MANAGED_LABEL.match(label["name"])}
         want = {"type:epic", ws} | {f"phase:{p}" for p in phases_of(phases)}
         new_title = f"[EPIC] {eid} {title}"
