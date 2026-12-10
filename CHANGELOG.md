@@ -8,6 +8,7 @@ Every scope change needs PO approval, recorded under the release where it lands 
 
 ### Added
 - Brand identity proposal (Phase 2, deliverable 3), awaiting PO approval: logo, mark and lockups generated from one geometry script, app icon, a pixel-grid favicon (SVG, PNG, ICO), palette with an automated WCAG contrast check, Archivo (OFL-1.1) typography, visual-language rules for schematic diagrams, and a brand board preview (`design/brand/`).
+- Journey map, information architecture and navigation model (`docs/UI_UX_GUIDELINES.md`, E16-S01): 23 screen IDs with routes, roles and APIs; way in, next step and way back for every screen; journeys J1–J6; screen-state, error-recovery, interaction and wording rules.
 - User research summary and provisional personas (`docs/research/USER_RESEARCH.md`, E15-S07), based on the PRD and public research only; PO questions Q-6 (Viewer export access), Q-7 (self-approval) and Q-8 (access to users for research).
 - Skeleton (Phase 1, deliverable 5):
   - `apps/api`: FastAPI health and readiness, dev sign-in (local and test only; off unless configured), server-side sessions rotated at sign-in, CSRF, a role guard on every route checked against the contract's roles, problem-details errors for every failure.
