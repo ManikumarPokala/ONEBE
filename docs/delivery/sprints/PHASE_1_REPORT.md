@@ -13,10 +13,10 @@ Per CLAUDE.md Rule 6, Phase 2 starts without waiting for the PO. The PO decision
 | --- | --- | --- | --- | --- |
 | 1 | Repo foundation: README, .gitignore, .env.example, PR and issue templates, review checklist, blockers log, CHANGELOG. Licence decision raised with the PO | [#1](https://github.com/ManikumarPokala/ONEBE/pull/1), merged 6c69cff | 3 rounds. The final fix commit (ca34db9) was merged **before** its re-review, so it was reviewed retroactively: [approve with nits](https://github.com/ManikumarPokala/ONEBE/pull/1#issuecomment-7590251038) | Files on `main`. Licence question in B-001 and issue [#23](https://github.com/ManikumarPokala/ONEBE/issues/23) |
 | 2 | Requirements traceability: every PRD section mapped to 20 epics and 102 stories with acceptance criteria. One GitHub issue per epic with `ws:*` and `phase:*` labels | [#22](https://github.com/ManikumarPokala/ONEBE/pull/22), merged b6af09b | 4 rounds. The final fix commit (b53512a) was merged **before** its re-review, so it was reviewed retroactively: [approve with nits](https://github.com/ManikumarPokala/ONEBE/pull/22#issuecomment-7590251868) | [TRACEABILITY.md](../TRACEABILITY.md); epic issues #2–#21. `scripts/sync_epic_issues.py --dry-run` reports all 20 epics in sync |
-| 3 | Architecture ADRs, each comparing at least two options on quality, licence, cost and maintainability. Model licences verified from official sources | [#25](https://github.com/ManikumarPokala/ONEBE/pull/25), merged b89ecbb | 3 rounds, approved | ADRs 0001–0009, [ARCHITECTURE.md](../../ARCHITECTURE.md), [MODEL_EVALUATION.md](../../MODEL_EVALUATION.md), [THIRD_PARTY_LICENSES.md](../../THIRD_PARTY_LICENSES.md) |
-| 4 | Contracts: JSON Schemas for the 7 inputs, course plan, course, lesson, assessment item, storyboard scene and QA report, plus an OpenAPI 3.1 draft | [#24](https://github.com/ManikumarPokala/ONEBE/pull/24), merged e768286 | 5 rounds, approved | `contracts/` 0.1.0 with ADR 0010; 88 tests (valid and invalid examples, `$ref` resolution, OpenAPI conventions) |
-| 5 | Skeleton: monorepo, health check, one authenticated blank page, Docker Compose, CI with lint, type-check, tests, secret scan and dependency scan | [#28](https://github.com/ManikumarPokala/ONEBE/pull/28) | 3 rounds (see the PR). Round 1 found that dev sign-in was on by default (blocking); fixed and verified | CI run [48623496098](https://github.com/ManikumarPokala/ONEBE/actions/runs/48623496098): API, Contracts, Web, End-to-end (Playwright + axe), Docker Compose, Security. All green. ADR 0011 |
-| 6 | Research: GG Life (public pages only, facts vs assumptions) and game IP policies for KRAFTON, Garena and Riot | [#27](https://github.com/ManikumarPokala/ONEBE/pull/27), merged d29ad2d | 3 rounds, approved | [GG_LIFE.md](../../research/GG_LIFE.md), [GAME_IP_POLICY.md](../../research/GAME_IP_POLICY.md); B-006, Q-5 |
+| 3 | Architecture ADRs, each comparing at least two options on quality, licence, cost and maintainability. Model licences verified from official sources | [#25](https://github.com/ManikumarPokala/ONEBE/pull/25), merged b89ecbb | 3 rounds, approve with nits. The one-line nit fix (04fbcab) was merged before its re-review; reviewed retroactively (see quality gate) | ADRs 0001–0009, [ARCHITECTURE.md](../../ARCHITECTURE.md), [MODEL_EVALUATION.md](../../MODEL_EVALUATION.md), [THIRD_PARTY_LICENSES.md](../../THIRD_PARTY_LICENSES.md) |
+| 4 | Contracts: JSON Schemas for the 7 inputs, course plan, course, lesson, assessment item, storyboard scene and QA report, plus an OpenAPI 3.1 draft | [#24](https://github.com/ManikumarPokala/ONEBE/pull/24), merged e768286 | 5 rounds, approved. The final commit (dc15d98, merging main with a CHANGELOG conflict fix) was merged before its re-review; reviewed retroactively | `contracts/` 0.1.0 with ADR 0010; 88 tests (valid and invalid examples, `$ref` resolution, OpenAPI conventions) |
+| 5 | Skeleton: monorepo, health check, one authenticated blank page, Docker Compose, CI with lint, type-check, tests, secret scan and dependency scan | [#28](https://github.com/ManikumarPokala/ONEBE/pull/28), merged 784edd3 | 3 rounds; round 3 approved the merged commit 11dcf8e. Round 1 found that dev sign-in was on by default (blocking); fixed and verified | CI run [48623496098](https://github.com/ManikumarPokala/ONEBE/actions/runs/48623496098): API, Contracts, Web, End-to-end (Playwright + axe), Docker Compose, Security. All green. ADR 0011 |
+| 6 | Research: GG Life (public pages only, facts vs assumptions) and game IP policies for KRAFTON, Garena and Riot | [#27](https://github.com/ManikumarPokala/ONEBE/pull/27), merged d29ad2d | 3 rounds, approve with nits. The one-line nit fix (842b0ef) was merged before its re-review; reviewed retroactively | [GG_LIFE.md](../../research/GG_LIFE.md), [GAME_IP_POLICY.md](../../research/GAME_IP_POLICY.md); B-006, Q-5 |
 
 ### What the skeleton proves (PR #28)
 
@@ -49,10 +49,10 @@ Rule 1 (code first, models last) is applied in ADR 0006. Models are used only fo
 
 | Gate item | Status |
 | --- | --- |
-| CI green | Yes on #28 (run 48623496098). CI arrived with #28, so PRs #1, #22, #24, #25 and #27 were verified by local runs recorded in each PR (for example, the 88 contract tests). From #28 onwards every PR runs the six required checks, which also cover everything already on `main`. |
-| Every PR independently reviewed, findings fixed and re-reviewed | Yes, with one process gap, now closed. On #1 and #22 the last fix commit was merged before its re-review. Both were reviewed retroactively and approved with nits, and those nits are fixed in this report's PR (`.gitignore` key pattern, the sync script's label comment, and citing B-010 in TRACEABILITY). Since then, no PR merges until its latest commit has a review verdict. |
+| CI green | Yes on #28 (run 48623496098) and on `main` after it. CI arrived with #28, so PRs #1, #22, #24, #25 and #27 were verified by local runs recorded in each PR (for example, the 88 contract tests). From #28 onwards every PR runs the six required checks. They cover the code, contracts and policies on `main`; documentation links and `scripts/sync_epic_issues.py` are not checked by CI. |
+| Every PR independently reviewed, findings fixed and re-reviewed | Yes, after closing a process gap. In **five** PRs the last commit was merged before it had its own review: #1 (ca34db9), #22 (b53512a), #24 (dc15d98, merge of main), #25 (04fbcab, nit fix) and #27 (842b0ef, nit fix). The independent review of this report found the last three. All five now have a retroactive review comment on their PR (links in the PR for this report). The nits from the #1 and #22 retroactive reviews are handled here: TRACEABILITY cites B-010, the sync script's label comment is clarified, and the `.gitignore` key pattern is kept broad (`*sa-key*.json`) on purpose, because ignoring a harmless file is safer than committing a key. The `.env.example` nit was fixed in #28. Since #28, no PR merges until its latest commit has a review verdict. |
 | Deliverables evidenced | Yes (table above). |
-| No open critical or high defects | Yes. One low defect is open: [#26](https://github.com/ManikumarPokala/ONEBE/issues/26) (the contract test for blank text does not yet cover union-typed strings). |
+| No open critical or high defects | Yes. Two low defects are open: [#26](https://github.com/ManikumarPokala/ONEBE/issues/26) and [#30](https://github.com/ManikumarPokala/ONEBE/issues/30). |
 
 Branch protection on `main` requires the six CI checks (strict, admins included, linear history, no force pushes). This resolves B-005.
 
@@ -61,6 +61,8 @@ Branch protection on `main` requires the six CI checks (strict, admins included,
 | ID | Severity | Summary | Status |
 | --- | --- | --- | --- |
 | #26 | Low | Blank-string test does not cover union-typed string fields in contracts | Open, Phase 3 |
+| #30 | Low | Licence gate judges full-text licences by their title line; its comma split fails closed on some legitimate names (from #28 round 3) | Open, Phase 3 |
+| #28 review | Low | `contracts/pyproject.toml` said 0.1.0 while the contract is 0.1.1 | Fixed in this PR |
 | Review finding, #28 round 1 | High (caught before merge) | Dev sign-in was enabled by default when no environment was configured | Fixed in 6588a47, with a regression test |
 
 ## Risks
@@ -75,11 +77,13 @@ Branch protection on `main` requires the six CI checks (strict, admins included,
 
 ## Cost to date
 
-**$0.** No GCP resources exist. GitHub Actions minutes are free for this public repository. All tools, libraries and fonts are free and open source, with licences recorded in THIRD_PARTY_LICENSES.md and enforced by the CI licence gate.
+**$0.** No GCP resources exist (B-003). GitHub Actions minutes are free for this public repository. All tools, libraries and fonts are free and open source, with licences recorded in THIRD_PARTY_LICENSES.md and enforced by the CI licence gate.
 
 ## PO decisions needed
 
 None of these blocks Phase 2. Each has a documented default in [BLOCKERS.md](../BLOCKERS.md).
+
+Blockers with a workaround in place (progress continues, quality not reduced): **B-003** (no GCP access: local only), **B-004** (no Docker on the dev machine: CI runs the Compose stack), **B-010** (performance targets need staging: formal measurement in Phase 7).
 
 | ID | Decision | Default until decided |
 | --- | --- | --- |
@@ -94,7 +98,7 @@ None of these blocks Phase 2. Each has a documented default in [BLOCKERS.md](../
 | Q-2 | Courses per month | 40 (cost model) |
 | Q-3 | Named Domain Reviewers | Test accounts |
 | Q-5 | VALORANT stays in v1? | All three games |
-| Q-6 to Q-8 | Raised with the Phase 2 user research (#29) | See BLOCKERS.md |
+| Q-6 to Q-8 | Viewer downloads, self-approval, access to users for research (raised with #29, now merged) | See BLOCKERS.md |
 
 ## Next
 
