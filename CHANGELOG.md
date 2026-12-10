@@ -8,6 +8,7 @@ Every scope change needs PO approval, recorded under the release where it lands 
 
 ### Added
 - Phase 1 report (`docs/delivery/sprints/PHASE_1_REPORT.md`) and the traceability Evidence column for Phase 1 stories.
+- User research summary and provisional personas (`docs/research/USER_RESEARCH.md`, E15-S07), based on the PRD and public research only; PO questions Q-6 (Viewer export access), Q-7 (self-approval) and Q-8 (access to users for research).
 - Skeleton (Phase 1, deliverable 5):
   - `apps/api`: FastAPI health and readiness, dev sign-in (local and test only; off unless configured), server-side sessions rotated at sign-in, CSRF, a role guard on every route checked against the contract's roles, problem-details errors for every failure.
   - `apps/web`: React sign-in, one authenticated page, sign-out, not-found page.
