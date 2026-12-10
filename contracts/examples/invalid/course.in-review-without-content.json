@@ -1,0 +1,16 @@
+{
+  "id": "crs_01JF3Q8Z9X4K2M7N5P6R8S0T1V",
+  "input": {
+    "game": "valorant",
+    "topic": "Retake fundamentals",
+    "target_audience": "New ranked players",
+    "skill_level": "beginner",
+    "region": "South Asia",
+    "language": "en",
+    "learning_objectives": [
+      "Explain the stages of a coordinated retake"
+    ]
+  },
+  "game_patch_version": "11.04",
+  "status": "in_review"
+}

@@ -1,0 +1,25 @@
+{
+  "duration_minutes": 180,
+  "module_count": 3,
+  "lessons_per_module": 3,
+  "formats": [
+    "text",
+    "video",
+    "slides",
+    "handout",
+    "diagram"
+  ],
+  "assessment_types": [
+    "multiple_choice",
+    "short_answer",
+    "assignment"
+  ],
+  "media_plan": {
+    "videos_per_lesson": 1,
+    "target_video_minutes": 8,
+    "slide_deck_per_module": true,
+    "handout_per_lesson": true
+  },
+  "rationale": "Intermediate audience with three objectives: one module per objective, three lessons each.",
+  "edited_by_designer": false
+}
