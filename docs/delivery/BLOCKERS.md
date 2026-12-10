@@ -28,8 +28,9 @@ Status values: `open` (blocking something), `workaround` (progress continues wit
 | Q-3 | Who are the named GG Life Domain Reviewers? | Allow-list seeding, review flow testing | Roles are tested with test accounts |
 | Q-4 | Is a GCP project with billing and GPU quota available now? | Phase 7, cost measurement | See B-003 |
 | Q-5 | VALORANT is a v1 game in the PRD. GG Life publishes no VALORANT course today, but its public code suggests one is planned: a game picker on the request-access form and an authoring template (research 2026-12-10). Confirm it stays in v1 and when. | Game pack scope, Riot licence question (B-006) | Keep all three games per PRD |
-| Q-6 | Can Viewers download approved exports, or only preview? The PRD says "read-only preview". | Export screen permissions (USER_RESEARCH A6) | Preview only, no downloads |
-| Q-7 | May a person approve a course they designed (separation of duties)? | Review flow, approval gate (USER_RESEARCH A9) | Not allowed |
+| Q-6 | Can Viewers download approved exports, or only preview? The PRD says "read-only preview". The current contract already lets Viewers read an export's status and download URL (`getExport`). | Export screen permissions (USER_RESEARCH A6). Preview-only would need a `contract-change` PR. | As the contract allows: Viewers can download approved exports |
+| Q-7 | May a person who holds both roles approve a course they designed (created, or started a generation run for)? | Review flow and approval gate (USER_RESEARCH A9). A strict rule could leave a small team with no eligible approver (release acceptance item 3). Either rule needs a creator field on the course (Phase 3 `contract-change`). | Allowed, but marked as self-approval in the QA report and audit log |
+| Q-8 | Can the team get access to a few GG Life users (one per role) for 30-minute interviews and a prototype test? | Personas stay provisional until they are checked with users (USER_RESEARCH §5) | Design proceeds on the PRD and public research |
 
 ## Resolved
 
