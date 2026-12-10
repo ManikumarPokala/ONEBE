@@ -1,88 +1,257 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Course structure",
-  "description": "Course frame and curriculum (modules → lessons → topics) for one generated course (PRD §5). Lesson bodies live in lesson.schema.json; assessment items in assessment-item.schema.json.",
+  "description": "Course frame and curriculum (modules → lessons → topics) for one generated course (PRD §5). Lesson bodies live in lesson.schema.json; assessment items in assessment-item.schema.json. A course is created as a draft holding only its inputs. The frame, modules and generation metadata become required once generation has produced them (status in_review, changes_requested, approved or exported).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "input", "game_patch_version", "status", "frame", "modules", "meta"],
+  "required": [
+    "id",
+    "input",
+    "game_patch_version",
+    "status"
+  ],
   "properties": {
-    "id": { "$ref": "common.schema.json#/$defs/id" },
-    "input": { "$ref": "course-input.schema.json" },
-    "plan": { "$ref": "course-plan.schema.json" },
-    "game_patch_version": { "$ref": "common.schema.json#/$defs/patchVersion" },
+    "id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "input": {
+      "$ref": "course-input.schema.json"
+    },
+    "plan": {
+      "$ref": "course-plan.schema.json"
+    },
+    "game_patch_version": {
+      "$ref": "common.schema.json#/$defs/patchVersion"
+    },
     "status": {
       "type": "string",
-      "enum": ["draft", "planning", "generating", "in_review", "changes_requested", "approved", "exported", "failed"]
+      "enum": [
+        "draft",
+        "planning",
+        "generating",
+        "in_review",
+        "changes_requested",
+        "approved",
+        "exported",
+        "failed"
+      ]
     },
     "frame": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["title", "description", "audience", "prerequisites", "objectives", "outcomes", "duration_minutes", "pathway"],
+      "required": [
+        "title",
+        "description",
+        "audience",
+        "prerequisites",
+        "objectives",
+        "outcomes",
+        "duration_minutes",
+        "pathway"
+      ],
       "properties": {
-        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
-        "description": { "$ref": "common.schema.json#/$defs/longText" },
-        "audience": { "$ref": "common.schema.json#/$defs/shortText" },
-        "prerequisites": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/shortText" }, "maxItems": 20 },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "description": {
+          "$ref": "common.schema.json#/$defs/longText"
+        },
+        "audience": {
+          "$ref": "common.schema.json#/$defs/shortText"
+        },
+        "prerequisites": {
+          "type": "array",
+          "items": {
+            "$ref": "common.schema.json#/$defs/shortText"
+          },
+          "maxItems": 20
+        },
         "objectives": {
-          "type": "array", "minItems": 1, "maxItems": 8,
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["id", "text"],
+            "required": [
+              "id",
+              "text"
+            ],
             "properties": {
-              "id": { "$ref": "common.schema.json#/$defs/objectiveId" },
-              "text": { "$ref": "common.schema.json#/$defs/shortText" }
+              "id": {
+                "$ref": "common.schema.json#/$defs/objectiveId"
+              },
+              "text": {
+                "$ref": "common.schema.json#/$defs/shortText"
+              }
             }
+          },
+          "description": "Objectives with stable ids. Every lesson objective_id must refer to one of these (enforced by the producing service)."
+        },
+        "outcomes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "$ref": "common.schema.json#/$defs/shortText"
           }
         },
-        "outcomes": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "$ref": "common.schema.json#/$defs/shortText" } },
-        "duration_minutes": { "type": "integer", "minimum": 15, "maximum": 3000 },
+        "duration_minutes": {
+          "type": "integer",
+          "minimum": 15,
+          "maximum": 3000
+        },
         "pathway": {
           "description": "Ordered learning pathway: the stages a learner moves through.",
-          "type": "array", "minItems": 1, "maxItems": 20,
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["stage", "summary", "module_ids"],
+            "required": [
+              "stage",
+              "summary",
+              "module_ids"
+            ],
             "properties": {
-              "stage": { "type": "string", "minLength": 1, "maxLength": 100 },
-              "summary": { "$ref": "common.schema.json#/$defs/shortText" },
-              "module_ids": { "type": "array", "minItems": 1, "items": { "$ref": "common.schema.json#/$defs/id" } }
-            }
-          }
-        }
-      }
-    },
-    "modules": {
-      "type": "array", "minItems": 1, "maxItems": 20,
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["id", "order", "title", "summary", "lessons"],
-        "properties": {
-          "id": { "$ref": "common.schema.json#/$defs/id" },
-          "order": { "type": "integer", "minimum": 1 },
-          "title": { "type": "string", "minLength": 3, "maxLength": 140 },
-          "summary": { "$ref": "common.schema.json#/$defs/shortText" },
-          "lessons": {
-            "type": "array", "minItems": 1, "maxItems": 12,
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "required": ["id", "order", "title", "topics", "objective_ids"],
-              "properties": {
-                "id": { "$ref": "common.schema.json#/$defs/id" },
-                "order": { "type": "integer", "minimum": 1 },
-                "title": { "type": "string", "minLength": 3, "maxLength": 140 },
-                "topics": { "type": "array", "minItems": 1, "maxItems": 12, "items": { "type": "string", "minLength": 1, "maxLength": 140 } },
-                "objective_ids": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/objectiveId" } },
-                "estimated_minutes": { "type": "integer", "minimum": 1, "maximum": 240 }
+              "stage": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "summary": {
+                "$ref": "common.schema.json#/$defs/shortText"
+              },
+              "module_ids": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "common.schema.json#/$defs/id"
+                },
+                "uniqueItems": true
               }
             }
           }
         }
       }
     },
-    "meta": { "$ref": "common.schema.json#/$defs/generationMeta" }
-  }
+    "modules": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "order",
+          "title",
+          "summary",
+          "lessons"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "common.schema.json#/$defs/id"
+          },
+          "order": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 140
+          },
+          "summary": {
+            "$ref": "common.schema.json#/$defs/shortText"
+          },
+          "lessons": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "order",
+                "title",
+                "topics",
+                "objective_ids"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "common.schema.json#/$defs/id"
+                },
+                "order": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 140
+                },
+                "topics": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 12,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 140
+                  }
+                },
+                "objective_ids": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "$ref": "common.schema.json#/$defs/objectiveId"
+                  }
+                },
+                "estimated_minutes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 240
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "meta": {
+      "$ref": "common.schema.json#/$defs/generationMeta"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "enum": [
+              "in_review",
+              "changes_requested",
+              "approved",
+              "exported"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "frame",
+          "modules",
+          "meta"
+        ]
+      }
+    }
+  ]
 }

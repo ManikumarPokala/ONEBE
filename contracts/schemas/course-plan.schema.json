@@ -4,34 +4,122 @@
   "description": "What the system infers from the seven inputs, shown to the designer for editing before full generation (PRD §4).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["duration_minutes", "module_count", "lessons_per_module", "formats", "assessment_types", "media_plan"],
+  "required": [
+    "duration_minutes",
+    "module_count",
+    "lessons_per_module",
+    "formats",
+    "assessment_types",
+    "media_plan"
+  ],
   "properties": {
-    "duration_minutes": { "type": "integer", "minimum": 15, "maximum": 3000 },
-    "module_count": { "type": "integer", "minimum": 1, "maximum": 20 },
-    "lessons_per_module": { "type": "integer", "minimum": 1, "maximum": 12 },
+    "duration_minutes": {
+      "type": "integer",
+      "minimum": 15,
+      "maximum": 3000
+    },
+    "module_count": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+    },
+    "lessons_per_module": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 12
+    },
     "formats": {
-      "type": "array", "minItems": 1, "uniqueItems": true,
-      "items": { "type": "string", "enum": ["text", "video", "slides", "handout", "diagram", "infographic"] }
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "text",
+          "video",
+          "slides",
+          "handout",
+          "diagram",
+          "infographic"
+        ]
+      },
+      "description": "Formats used in the course. PRD §5 requires lesson text, a video per lesson, a slide deck per module and PDF handouts, so those four are always present. Diagrams and infographics are inferred.",
+      "allOf": [
+        {
+          "contains": {
+            "const": "text"
+          }
+        },
+        {
+          "contains": {
+            "const": "video"
+          }
+        },
+        {
+          "contains": {
+            "const": "slides"
+          }
+        },
+        {
+          "contains": {
+            "const": "handout"
+          }
+        }
+      ]
     },
     "assessment_types": {
-      "type": "array", "minItems": 1, "uniqueItems": true,
-      "items": { "type": "string", "enum": ["multiple_choice", "multiple_select", "true_false", "short_answer", "assignment"] }
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "multiple_choice",
+          "multiple_select",
+          "true_false",
+          "short_answer",
+          "assignment"
+        ]
+      }
     },
     "media_plan": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["videos_per_lesson", "target_video_minutes", "slide_deck_per_module", "handout_per_lesson"],
+      "required": [
+        "videos_per_lesson",
+        "target_video_minutes",
+        "slide_deck_per_module",
+        "handout_per_lesson"
+      ],
       "properties": {
-        "videos_per_lesson": { "type": "integer", "minimum": 0, "maximum": 1 },
-        "target_video_minutes": { "type": "number", "minimum": 2, "maximum": 5 },
-        "slide_deck_per_module": { "type": "boolean" },
-        "handout_per_lesson": { "type": "boolean" }
+        "videos_per_lesson": {
+          "description": "Fixed at 1 by PRD §5 (one explainer video per lesson).",
+          "const": 1
+        },
+        "target_video_minutes": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 5,
+          "description": "Target length per lesson video, 2 to 5 minutes (PRD §5)."
+        },
+        "slide_deck_per_module": {
+          "description": "Fixed by PRD §5.",
+          "const": true
+        },
+        "handout_per_lesson": {
+          "description": "Fixed by PRD §5.",
+          "const": true
+        }
       }
     },
     "rationale": {
       "description": "Short explanation of the inferences, shown to the designer.",
-      "type": "string", "maxLength": 2000
+      "type": "string",
+      "maxLength": 2000
     },
-    "edited_by_designer": { "type": "boolean", "default": false }
+    "edited_by_designer": {
+      "type": "boolean",
+      "default": false
+    }
   }
 }

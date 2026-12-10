@@ -1,0 +1,36 @@
+{
+  "id": "itm_01JF3Q8Z9X4K2M7N5P6R8S0T9H",
+  "type": "multiple_select",
+  "course_id": "crs_01JF3Q8Z9X4K2M7N5P6R8S0T1V",
+  "lesson_id": "les_01JF3Q8Z9X4K2M7N5P6R8S0T3B",
+  "objective_ids": [
+    "obj-1"
+  ],
+  "meta": {
+    "run_id": "run_01JF3Q8Z9X4K2M7N5P6R8S0T4C",
+    "version": 1,
+    "generated_at": "2026-12-10T10:06:00Z"
+  },
+  "stem": "Which actions belong to the gather stage? Select all that apply.",
+  "options": [
+    {
+      "id": "a",
+      "text": "Share enemy positions",
+      "correct": true,
+      "rationale": "Information is shared before entering."
+    },
+    {
+      "id": "b",
+      "text": "Agree the utility order",
+      "correct": true,
+      "rationale": "Utility is planned before entering."
+    },
+    {
+      "id": "c",
+      "text": "Plant control",
+      "correct": false,
+      "rationale": "That is the final stage."
+    }
+  ],
+  "explanation": "Gathering is about information and planning."
+}

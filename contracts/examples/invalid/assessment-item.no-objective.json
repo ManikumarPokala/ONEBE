@@ -1,36 +1,35 @@
 {
   "id": "itm_01JF3Q8Z9X4K2M7N5P6R8S0T5D",
+  "type": "multiple_choice",
+  "difficulty": "beginner",
   "course_id": "crs_01JF3Q8Z9X4K2M7N5P6R8S0T1V",
   "lesson_id": "les_01JF3Q8Z9X4K2M7N5P6R8S0T3B",
-  "type": "multiple_choice",
   "objective_ids": [],
-  "difficulty": "beginner",
-  "stem": "What is the first stage of a coordinated retake?",
-  "options": [
-    {
-      "id": "a",
-      "text": "Gather and share information"
-    },
-    {
-      "id": "b",
-      "text": "Enter the site immediately"
-    },
-    {
-      "id": "c",
-      "text": "Plant control"
-    }
-  ],
-  "correct_option_ids": [
-    "a"
-  ],
-  "explanation": "Gathering lets the team enter together and trade effectively.",
-  "distractor_rationales": {
-    "b": "Entering alone gets players traded one at a time.",
-    "c": "Plant control comes last."
-  },
   "meta": {
     "run_id": "run_01JF3Q8Z9X4K2M7N5P6R8S0T4C",
     "version": 1,
     "generated_at": "2026-12-10T10:06:00Z"
-  }
+  },
+  "stem": "What is the first stage of a coordinated retake?",
+  "options": [
+    {
+      "id": "a",
+      "text": "Gather and share information",
+      "correct": true,
+      "rationale": "Gathering lets the team enter together and trade."
+    },
+    {
+      "id": "b",
+      "text": "Enter the site immediately",
+      "correct": false,
+      "rationale": "Entering alone gets players traded one at a time."
+    },
+    {
+      "id": "c",
+      "text": "Plant control",
+      "correct": false,
+      "rationale": "Plant control comes last."
+    }
+  ],
+  "explanation": "Gathering lets the team enter together and trade effectively."
 }

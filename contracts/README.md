@@ -19,19 +19,38 @@ Shared interfaces between workstreams. Producers and consumers both validate aga
 - JSON Schema draft 2020-12. Objects are closed (`additionalProperties: false` or `unevaluatedProperties: false`), so unknown fields are rejected, not ignored.
 - `snake_case` field names. IDs are a prefix plus a ULID (`crs_…`, `mod_…`, `les_…`, `itm_…`, `scn_…`, `run_…`).
 - Schemas reference each other by relative file name (`common.schema.json#/$defs/id`). They carry no `$id`, so file-based tools resolve references correctly.
-- Long text is Markdown (CommonMark), rendered sanitised. Raw HTML is not allowed.
+- Long text is Markdown (CommonMark), rendered sanitised. Raw HTML is not allowed. Text fields must contain a non-whitespace character.
+- `format` (for example `date-time`, `email`) is only an annotation in JSON Schema 2020-12. Validators must enable format checking, as the tests do (`FormatChecker` with `jsonschema[format-nongpl]`).
+- Discriminated documents (assessment items by `type`, scene visuals by `kind`) use `if`/`then` instead of `oneOf`. Errors then point at the exact field, which the agents' repair loop needs (ADR 0004).
+- Roles in `openapi.yaml` follow PRD §3. Writes to course content belong to `designer`, review decisions to `reviewer`, user and pack management to `admin`. A person can hold several roles.
+- The course plan always includes the PRD §5 outputs (text, one video per lesson, slides per module, handouts). Only diagrams and infographics are optional.
 - Storyboard coordinates are normalised to a 16:9 canvas (0 to 1, origin top-left). Maps are original schematics only (PRD §7).
-- Rules JSON Schema cannot express are enforced by the producing service and listed here, to be implemented with the code in Phases 3 and 5. For example: every `objective_id` must exist in the course, beat `at_segment` and `element_id` must refer to existing segments and elements, and rubric descriptor keys must match the level IDs.
+- **Rules JSON Schema cannot express.** The producing service enforces these, with tests, in Phases 3 to 5:
+  - Every `objective_id` used by a lesson, assessment item or rubric criterion exists in the course's `frame.objectives`.
+  - Every `module_id` in `frame.pathway` exists in `modules`. Every module appears in the pathway.
+  - IDs are unique within their scope: modules, lessons, option ids within an item, rubric level ids, scene element ids, narration segment ids.
+  - Module and lesson `order` values are 1..n with no gaps.
+  - Rubric `descriptors` keys equal the rubric's level ids.
+  - Storyboard beats: `at_segment` names an existing narration segment and `element_id` an existing element. A title card exposes `title` and `subtitle`; a callout exposes `callout`.
+  - Chart series have one value per category.
+  - QA report: `summary` counts equal the counts of `checks` by status. `covered` is true exactly when both `lesson_ids` and `assessment_item_ids` are non-empty. `unverified_claims` equals the number of claims with status `unverified`.
 
 ## Examples and tests
 
 - `examples/valid/<schema>.<case>.json` must validate. `examples/invalid/<schema>.<case>.json` must not, and each fails for one stated reason.
-- Run: `cd contracts && uv run pytest`. The tests check every schema against the 2020-12 metaschema, the valid and invalid examples, the OpenAPI 3.1 document, and that every `/api` operation declares `x-onebe-roles`.
+- Run: `cd contracts && uv run pytest`. The tests check:
+  - every schema against the 2020-12 metaschema
+  - every valid example passes
+  - every invalid example fails with exactly the expected `(keyword, JSON path)`, listed in `EXPECTED_FAILURES`
+  - the OpenAPI 3.1 document is valid
+  - every `$ref` in the OpenAPI file and the schemas resolves (`openapi-spec-validator` alone misses some, such as request bodies)
+  - every document schema is used by the API
+  - every `/api` operation declares `x-onebe-roles`, and no write is granted to `admin` or `viewer`
 - Example content uses game names descriptively and contains no real map or location names (PRD §7).
 
 ## Changing a contract
 
-A change to anything in this folder needs an ADR in `docs/adr/`, or a PR labelled `contract-change` that names every affected workstream (CLAUDE.md). Bump the version below and record the change in `CHANGELOG.md`.
+Conventions are decided in [ADR 0010](../docs/adr/0010-contract-conventions.md). A change to anything in this folder needs an ADR in `docs/adr/`, or a PR labelled `contract-change` that names every affected workstream (CLAUDE.md). Bump the version below and record the change in `CHANGELOG.md`.
 
 | Version | Date | Change |
 | --- | --- | --- |

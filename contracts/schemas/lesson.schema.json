@@ -4,69 +4,188 @@
   "description": "Full content of one lesson (PRD §5): explanation, game-specific examples, tactical breakdowns, drills, training routines and scenarios. Game-specific claims carry verification status (PRD §8).",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "course_id", "module_id", "title", "objective_ids", "game_patch_version", "explanation", "examples", "tactical_breakdowns", "drills", "training_routines", "scenarios", "claims", "meta"],
+  "required": [
+    "id",
+    "course_id",
+    "module_id",
+    "title",
+    "objective_ids",
+    "game_patch_version",
+    "explanation",
+    "examples",
+    "tactical_breakdowns",
+    "drills",
+    "training_routines",
+    "scenarios",
+    "claims",
+    "meta"
+  ],
   "properties": {
-    "id": { "$ref": "common.schema.json#/$defs/id" },
-    "course_id": { "$ref": "common.schema.json#/$defs/id" },
-    "module_id": { "$ref": "common.schema.json#/$defs/id" },
-    "title": { "type": "string", "minLength": 3, "maxLength": 140 },
-    "objective_ids": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "common.schema.json#/$defs/objectiveId" } },
-    "game_patch_version": { "$ref": "common.schema.json#/$defs/patchVersion" },
-    "estimated_minutes": { "type": "integer", "minimum": 1, "maximum": 240 },
-    "explanation": { "$ref": "common.schema.json#/$defs/longText" },
+    "id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "course_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "module_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 140
+    },
+    "objective_ids": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "common.schema.json#/$defs/objectiveId"
+      }
+    },
+    "game_patch_version": {
+      "$ref": "common.schema.json#/$defs/patchVersion"
+    },
+    "estimated_minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 240
+    },
+    "explanation": {
+      "$ref": "common.schema.json#/$defs/longText"
+    },
     "examples": {
       "description": "Game-specific worked examples.",
-      "type": "array", "minItems": 1, "maxItems": 10,
-      "items": { "$ref": "#/$defs/titledBlock" }
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+        "$ref": "#/$defs/titledBlock"
+      }
     },
     "tactical_breakdowns": {
-      "type": "array", "maxItems": 10,
+      "type": "array",
+      "maxItems": 10,
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["title", "situation", "steps", "key_takeaway"],
+        "required": [
+          "title",
+          "situation",
+          "steps",
+          "key_takeaway"
+        ],
         "properties": {
-          "title": { "type": "string", "minLength": 1, "maxLength": 140 },
-          "situation": { "$ref": "common.schema.json#/$defs/longText" },
-          "steps": { "type": "array", "minItems": 1, "maxItems": 15, "items": { "$ref": "common.schema.json#/$defs/shortText" } },
-          "key_takeaway": { "$ref": "common.schema.json#/$defs/shortText" },
-          "diagram_ref": { "description": "Id of a code-rendered schematic diagram asset.", "type": "string", "maxLength": 80 }
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140
+          },
+          "situation": {
+            "$ref": "common.schema.json#/$defs/longText"
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 15,
+            "items": {
+              "$ref": "common.schema.json#/$defs/shortText"
+            }
+          },
+          "key_takeaway": {
+            "$ref": "common.schema.json#/$defs/shortText"
+          },
+          "diagram_ref": {
+            "description": "Asset id of a code-rendered schematic diagram.",
+            "$ref": "common.schema.json#/$defs/assetId"
+          }
         }
       }
     },
     "drills": {
-      "type": "array", "maxItems": 10,
+      "type": "array",
+      "maxItems": 10,
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["title", "instructions", "duration_minutes", "success_criteria"],
+        "required": [
+          "title",
+          "instructions",
+          "duration_minutes",
+          "success_criteria"
+        ],
         "properties": {
-          "title": { "type": "string", "minLength": 1, "maxLength": 140 },
-          "instructions": { "type": "array", "minItems": 1, "maxItems": 15, "items": { "$ref": "common.schema.json#/$defs/shortText" } },
-          "duration_minutes": { "type": "integer", "minimum": 1, "maximum": 180 },
-          "repetitions": { "type": "integer", "minimum": 1, "maximum": 1000 },
-          "success_criteria": { "$ref": "common.schema.json#/$defs/shortText" }
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140
+          },
+          "instructions": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 15,
+            "items": {
+              "$ref": "common.schema.json#/$defs/shortText"
+            }
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 180
+          },
+          "repetitions": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "success_criteria": {
+            "$ref": "common.schema.json#/$defs/shortText"
+          }
         }
       }
     },
     "training_routines": {
-      "type": "array", "maxItems": 5,
+      "type": "array",
+      "maxItems": 5,
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["title", "frequency", "blocks"],
+        "required": [
+          "title",
+          "frequency",
+          "blocks"
+        ],
         "properties": {
-          "title": { "type": "string", "minLength": 1, "maxLength": 140 },
-          "frequency": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140
+          },
+          "frequency": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
           "blocks": {
-            "type": "array", "minItems": 1, "maxItems": 12,
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["activity", "minutes"],
+              "required": [
+                "activity",
+                "minutes"
+              ],
               "properties": {
-                "activity": { "$ref": "common.schema.json#/$defs/shortText" },
-                "minutes": { "type": "integer", "minimum": 1, "maximum": 240 }
+                "activity": {
+                  "$ref": "common.schema.json#/$defs/shortText"
+                },
+                "minutes": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 240
+                }
               }
             }
           }
@@ -74,24 +193,47 @@
       }
     },
     "scenarios": {
-      "type": "array", "maxItems": 10,
+      "type": "array",
+      "maxItems": 10,
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["title", "setup", "decision_points"],
+        "required": [
+          "title",
+          "setup",
+          "decision_points"
+        ],
         "properties": {
-          "title": { "type": "string", "minLength": 1, "maxLength": 140 },
-          "setup": { "$ref": "common.schema.json#/$defs/longText" },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 140
+          },
+          "setup": {
+            "$ref": "common.schema.json#/$defs/longText"
+          },
           "decision_points": {
-            "type": "array", "minItems": 1, "maxItems": 8,
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["prompt", "recommended", "reasoning"],
+              "required": [
+                "prompt",
+                "recommended",
+                "reasoning"
+              ],
               "properties": {
-                "prompt": { "$ref": "common.schema.json#/$defs/shortText" },
-                "recommended": { "$ref": "common.schema.json#/$defs/shortText" },
-                "reasoning": { "$ref": "common.schema.json#/$defs/shortText" }
+                "prompt": {
+                  "$ref": "common.schema.json#/$defs/shortText"
+                },
+                "recommended": {
+                  "$ref": "common.schema.json#/$defs/shortText"
+                },
+                "reasoning": {
+                  "$ref": "common.schema.json#/$defs/shortText"
+                }
               }
             }
           }
@@ -101,18 +243,31 @@
     "claims": {
       "description": "Every game-specific factual claim made in this lesson, with verification status.",
       "type": "array",
-      "items": { "$ref": "common.schema.json#/$defs/claim" }
+      "items": {
+        "$ref": "common.schema.json#/$defs/claim"
+      }
     },
-    "meta": { "$ref": "common.schema.json#/$defs/generationMeta" }
+    "meta": {
+      "$ref": "common.schema.json#/$defs/generationMeta"
+    }
   },
   "$defs": {
     "titledBlock": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["title", "body"],
+      "required": [
+        "title",
+        "body"
+      ],
       "properties": {
-        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
-        "body": { "$ref": "common.schema.json#/$defs/longText" }
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "body": {
+          "$ref": "common.schema.json#/$defs/longText"
+        }
       }
     }
   }

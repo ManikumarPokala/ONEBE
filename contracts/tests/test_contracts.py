@@ -84,14 +84,87 @@ def test_valid_examples_pass(path: Path) -> None:
     assert not errors, "\n".join(f"{list(e.absolute_path)}: {e.message}" for e in errors)
 
 
+# Each invalid example must fail for exactly one stated reason: (keyword, JSON path).
+EXPECTED_FAILURES: dict[str, tuple[str, str]] = {
+    "assessment-item.assignment-with-stem.json": ("not", "$.stem"),
+    "assessment-item.mcq-no-correct.json": ("contains", "$.options"),
+    "assessment-item.mcq-two-correct.json": ("maxContains", "$.options"),
+    "assessment-item.no-objective.json": ("minItems", "$.objective_ids"),
+    "course-input.bad-skill-level.json": ("enum", "$.skill_level"),
+    "course-input.blank-topic.json": ("pattern", "$.topic"),
+    "course-input.duplicate-objectives.json": ("uniqueItems", "$.learning_objectives"),
+    "course-input.extra-field.json": ("additionalProperties", "$"),
+    "course-input.missing-region.json": ("required", "$"),
+    "course-input.too-many-objectives.json": ("maxItems", "$.learning_objectives"),
+    "course-input.unsupported-language.json": ("enum", "$.language"),
+    "course-plan.formats-missing-video.json": ("contains", "$.formats"),
+    "course-plan.no-video.json": ("const", "$.media_plan.videos_per_lesson"),
+    "course-plan.video-too-long.json": ("maximum", "$.media_plan.target_video_minutes"),
+    "course.bad-objective-id.json": ("pattern", "$.frame.objectives[0].id"),
+    "course.in-review-without-content.json": ("required", "$"),
+    "lesson.verified-without-source.json": ("required", "$.claims[0].verification"),
+    "qa-report.approved-without-reviewer.json": ("required", "$.review"),
+    "qa-report.reviewer-not-a-user.json": ("pattern", "$.review.reviewer_id"),
+    "storyboard-scene.point-off-canvas.json": ("maximum", "$.visual.markers[0].at[0]"),
+}
+
+
+def test_every_invalid_example_has_an_expected_failure() -> None:
+    names = {p.name for p in _examples("invalid")}
+    assert names == set(EXPECTED_FAILURES), f"mismatch: {names ^ set(EXPECTED_FAILURES)}"
+
+
 @pytest.mark.parametrize("path", _examples("invalid"), ids=lambda p: p.name)
-def test_invalid_examples_fail(path: Path) -> None:
-    assert not _validator(_schema_name(path)).is_valid(_load(path)), f"{path.name} unexpectedly valid"
+def test_invalid_examples_fail_for_the_stated_reason(path: Path) -> None:
+    errors = list(_validator(_schema_name(path)).iter_errors(_load(path)))
+    found = {(e.validator, e.json_path) for e in errors}
+    assert found == {EXPECTED_FAILURES[path.name]}, f"{path.name}: {sorted(found)}"
 
 
 def test_openapi_document_is_valid() -> None:
     spec, base_uri = read_from_filename(str(ROOT / "openapi.yaml"))
     validate(spec, base_uri=base_uri)
+
+
+def _refs(node: object) -> list[str]:
+    if isinstance(node, dict):
+        found = [node["$ref"]] if isinstance(node.get("$ref"), str) else []
+        return found + [r for v in node.values() for r in _refs(v)]
+    if isinstance(node, list):
+        return [r for v in node for r in _refs(v)]
+    return []
+
+
+def _resolve(base: Path, ref: str) -> None:
+    """Resolve a $ref (relative file and/or JSON pointer) against the file it appears in."""
+    file_part, _, pointer = ref.partition("#")
+    target = (base.parent / file_part).resolve() if file_part else base
+    assert target.is_file(), f"{base.name}: {ref} -> missing file {target}"
+    text = target.read_text(encoding="utf-8")
+    node = yaml.safe_load(text) if target.suffix in {".yaml", ".yml"} else json.loads(text)
+    for token in [t for t in pointer.split("/") if t]:
+        token = token.replace("~1", "/").replace("~0", "~")
+        assert isinstance(node, dict) and token in node, f"{base.name}: {ref} -> no '{token}'"
+        node = node[token]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [ROOT / "openapi.yaml", *sorted(SCHEMAS.glob("*.schema.json"))],
+    ids=lambda p: p.name,
+)
+def test_every_ref_resolves(path: Path) -> None:
+    """openapi-spec-validator does not resolve every $ref (e.g. inside request bodies)."""
+    text = path.read_text(encoding="utf-8")
+    doc = yaml.safe_load(text) if path.suffix == ".yaml" else json.loads(text)
+    for ref in _refs(doc):
+        _resolve(path, ref)
+
+
+def test_openapi_uses_every_document_schema() -> None:
+    text = (ROOT / "openapi.yaml").read_text(encoding="utf-8")
+    for name in REQUIRED_SCHEMAS - {"common"}:
+        assert f"./schemas/{name}.schema.json" in text, f"openapi.yaml never references {name}"
 
 
 def test_every_api_operation_declares_roles() -> None:
@@ -107,3 +180,8 @@ def test_every_api_operation_declares_roles() -> None:
             roles = op.get("x-onebe-roles")
             assert roles, f"{method.upper()} {path} has no x-onebe-roles"
             assert set(roles) <= allowed, f"{method.upper()} {path} has unknown roles {roles}"
+            if method != "get" and not path.startswith("/api/v1/auth/"):
+                # PRD §3: Admin manages users, packs, models and costs. It never writes course
+                # content or review decisions on its own role.
+                assert "admin" not in roles, f"{method.upper()} {path} grants a write to admin"
+                assert "viewer" not in roles, f"{method.upper()} {path} lets viewer write"

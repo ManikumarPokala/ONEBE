@@ -13,6 +13,9 @@ info:
     - Errors use RFC 9457 problem details (`application/problem+json`).
     - Every operation under `/api/v1` requires a signed-in, allow-listed user. `x-onebe-roles`
       lists the roles allowed to call it, and the server enforces this on every call (PRD §3, §12).
+      Roles follow PRD §3: Admin manages users, game packs, model config and costs. Course Designer
+      creates, generates, edits and regenerates. Domain Reviewer reviews and approves. Viewer reads.
+      A person may hold several roles (`User.roles`). Admin alone grants no authoring or review rights.
     - Long-running work (planning, generation, regeneration, export) returns `202` with a run
       or job resource to poll.
 servers:
@@ -98,7 +101,7 @@ paths:
       tags: [courses]
       operationId: createCourse
       summary: Create a course draft from the seven inputs
-      x-onebe-roles: [admin, designer]
+      x-onebe-roles: [designer]
       requestBody:
         required: true
         content:
@@ -119,7 +122,7 @@ paths:
     get:
       tags: [courses]
       operationId: getCourse
-      summary: Course frame and curriculum
+      summary: Course frame and curriculum (a draft holds only its inputs until generated)
       x-onebe-roles: [admin, designer, reviewer, viewer]
       responses:
         "200":
@@ -128,6 +131,26 @@ paths:
             application/json:
               schema: { $ref: "./schemas/course.schema.json" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [courses]
+      operationId: updateCourse
+      summary: Save frame and curriculum edits (creates a new version)
+      x-onebe-roles: [designer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./schemas/course.schema.json" }
+      responses:
+        "200":
+          description: Saved as a new version.
+          content:
+            application/json:
+              schema: { $ref: "./schemas/course.schema.json" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/courses/{course_id}/plan:
     parameters:
@@ -149,7 +172,7 @@ paths:
       tags: [courses]
       operationId: updateCoursePlan
       summary: Save designer edits to the inferred plan
-      x-onebe-roles: [admin, designer]
+      x-onebe-roles: [designer]
       requestBody:
         required: true
         content:
@@ -172,7 +195,7 @@ paths:
       tags: [generation]
       operationId: startGeneration
       summary: Start planning or full generation
-      x-onebe-roles: [admin, designer]
+      x-onebe-roles: [designer]
       requestBody:
         required: true
         content:
@@ -189,6 +212,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Run" }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -200,7 +224,7 @@ paths:
       tags: [generation]
       operationId: requestRegeneration
       summary: Regenerate one part without touching the rest
-      x-onebe-roles: [admin, designer]
+      x-onebe-roles: [designer]
       requestBody:
         required: true
         content:
@@ -256,6 +280,26 @@ paths:
               schema: { $ref: "./schemas/lesson.schema.json" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [courses]
+      operationId: updateLesson
+      summary: Save lesson edits (creates a new version)
+      x-onebe-roles: [designer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./schemas/lesson.schema.json" }
+      responses:
+        "200":
+          description: Saved as a new version.
+          content:
+            application/json:
+              schema: { $ref: "./schemas/lesson.schema.json" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/courses/{course_id}/qa-report:
     parameters:
       - $ref: "#/components/parameters/CourseId"
@@ -279,7 +323,7 @@ paths:
       tags: [review]
       operationId: submitReview
       summary: Domain Reviewer decision on game accuracy
-      x-onebe-roles: [reviewer, admin]
+      x-onebe-roles: [reviewer]
       requestBody:
         required: true
         content:
@@ -308,7 +352,7 @@ paths:
       tags: [export]
       operationId: startExport
       summary: Build the export ZIP (requires domain review approval)
-      x-onebe-roles: [admin, designer]
+      x-onebe-roles: [designer]
       responses:
         "202":
           description: Export job accepted.
@@ -338,6 +382,139 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ExportJob" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/courses/{course_id}/history:
+    parameters:
+      - $ref: "#/components/parameters/CourseId"
+    get:
+      tags: [generation]
+      operationId: listRuns
+      summary: Generation and regeneration history of the course, newest first
+      x-onebe-roles: [admin, designer, reviewer, viewer]
+      responses:
+        "200":
+          description: Runs.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Run" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/courses/{course_id}/lessons/{lesson_id}/scenes:
+    parameters:
+      - $ref: "#/components/parameters/CourseId"
+      - { name: lesson_id, in: path, required: true, schema: { $ref: "./schemas/common.schema.json#/$defs/id" } }
+    get:
+      tags: [courses]
+      operationId: listScenes
+      summary: Storyboard scenes of the lesson video, in order
+      x-onebe-roles: [admin, designer, reviewer, viewer]
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "./schemas/storyboard-scene.schema.json" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/courses/{course_id}/scenes/{scene_id}:
+    parameters:
+      - $ref: "#/components/parameters/CourseId"
+      - { name: scene_id, in: path, required: true, schema: { $ref: "./schemas/common.schema.json#/$defs/id" } }
+    put:
+      tags: [courses]
+      operationId: updateScene
+      summary: Save storyboard scene edits (re-render with a scene regeneration)
+      x-onebe-roles: [designer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./schemas/storyboard-scene.schema.json" }
+      responses:
+        "200":
+          description: Saved as a new version.
+          content:
+            application/json:
+              schema: { $ref: "./schemas/storyboard-scene.schema.json" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/courses/{course_id}/assessment-items:
+    parameters:
+      - $ref: "#/components/parameters/CourseId"
+    get:
+      tags: [courses]
+      operationId: listAssessmentItems
+      summary: Assessment items of the course
+      x-onebe-roles: [admin, designer, reviewer, viewer]
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "./schemas/assessment-item.schema.json" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [courses]
+      operationId: createAssessmentItem
+      summary: Add an assessment item by hand
+      x-onebe-roles: [designer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./schemas/assessment-item.schema.json" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "./schemas/assessment-item.schema.json" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/courses/{course_id}/assessment-items/{item_id}:
+    parameters:
+      - $ref: "#/components/parameters/CourseId"
+      - { name: item_id, in: path, required: true, schema: { $ref: "./schemas/common.schema.json#/$defs/id" } }
+    put:
+      tags: [courses]
+      operationId: updateAssessmentItem
+      summary: Save assessment item edits (creates a new version)
+      x-onebe-roles: [designer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./schemas/assessment-item.schema.json" }
+      responses:
+        "200":
+          description: Saved as a new version.
+          content:
+            application/json:
+              schema: { $ref: "./schemas/assessment-item.schema.json" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [courses]
+      operationId: deleteAssessmentItem
+      summary: Remove an assessment item
+      x-onebe-roles: [designer]
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
 components:
   securitySchemes:
@@ -381,6 +558,7 @@ components:
   schemas:
     Health:
       type: object
+      additionalProperties: false
       required: [status, version]
       properties:
         status: { type: string, enum: [ok] }
@@ -388,18 +566,20 @@ components:
     Problem:
       description: RFC 9457 problem details.
       type: object
+      additionalProperties: false
       required: [type, title, status]
       properties:
         type: { type: string, format: uri-reference }
         title: { type: string }
         status: { type: integer }
         detail: { type: string }
-        instance: { type: string }
+        instance: { type: string, format: uri-reference }
         errors:
           description: Field-level validation errors.
           type: array
           items:
             type: object
+            additionalProperties: false
             required: [path, message]
             properties:
               path: { type: string }
@@ -409,9 +589,10 @@ components:
       enum: [admin, designer, reviewer, viewer]
     User:
       type: object
+      additionalProperties: false
       required: [id, email, display_name, roles]
       properties:
-        id: { $ref: "./schemas/common.schema.json#/$defs/id" }
+        id: { $ref: "./schemas/common.schema.json#/$defs/userId" }
         email: { type: string, format: email }
         display_name: { type: string }
         roles:
@@ -420,6 +601,7 @@ components:
           items: { $ref: "#/components/schemas/Role" }
     GamePackSummary:
       type: object
+      additionalProperties: false
       required: [id, name, patch_version, enabled]
       properties:
         id: { $ref: "./schemas/common.schema.json#/$defs/gamePackId" }
@@ -428,15 +610,20 @@ components:
         enabled: { type: boolean }
     CourseSummary:
       type: object
-      required: [id, title, game, status, updated_at]
+      additionalProperties: false
+      required: [id, title, topic, game, status, updated_at]
       properties:
         id: { $ref: "./schemas/common.schema.json#/$defs/id" }
-        title: { type: string }
+        title:
+          description: Generated course title, null until the frame exists.
+          type: [string, "null"]
+        topic: { type: string }
         game: { $ref: "./schemas/common.schema.json#/$defs/gamePackId" }
         status: { $ref: "./schemas/course.schema.json#/properties/status" }
         updated_at: { $ref: "./schemas/common.schema.json#/$defs/timestamp" }
     CoursePage:
       type: object
+      additionalProperties: false
       required: [items]
       properties:
         items:
@@ -445,6 +632,7 @@ components:
         next_cursor: { type: [string, "null"] }
     Run:
       type: object
+      additionalProperties: false
       required: [id, course_id, kind, status, steps, created_at]
       properties:
         id: { $ref: "./schemas/common.schema.json#/$defs/id" }
@@ -456,6 +644,7 @@ components:
           type: array
           items:
             type: object
+            additionalProperties: false
             required: [key, agent, status, attempts]
             properties:
               key: { type: string }
@@ -469,6 +658,7 @@ components:
     Telemetry:
       description: Per-run cost and latency (PRD §9, §12; CLAUDE.md logging rule).
       type: object
+      additionalProperties: false
       properties:
         tokens_in: { type: integer, minimum: 0 }
         tokens_out: { type: integer, minimum: 0 }
@@ -478,6 +668,7 @@ components:
         estimated_cost_usd: { type: number, minimum: 0 }
     ExportJob:
       type: object
+      additionalProperties: false
       required: [id, course_id, status]
       properties:
         id: { $ref: "./schemas/common.schema.json#/$defs/id" }
