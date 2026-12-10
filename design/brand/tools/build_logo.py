@@ -75,7 +75,7 @@ def write(rel: str, content: str) -> None:
 
 def main() -> None:
     # Wordmark alone
-    for name, fill in {"ink": INK, "white": WHITE, "route": ROUTE}.items():
+    for name, fill in {"ink": INK, "white": WHITE}.items():
         paths, w = wordmark_paths(fill)
         write(f"logo/onebe-wordmark-{name}.svg", svg(w, 40, paths, "ONEBE"))
 
@@ -83,7 +83,8 @@ def main() -> None:
     for name, (r, t, o) in {
         "full": (ROUTE, MARKER, ROUTE),
         "ink": (INK, INK, INK),
-        "white": (WHITE, WHITE, WHITE),
+        "white": (WHITE, MARKER, WHITE),
+        "white-mono": (WHITE, WHITE, WHITE),
     }.items():
         write(f"logo/onebe-mark-{name}.svg", svg(48, 48, mark(r, t, o), "ONEBE mark"))
 
@@ -92,6 +93,7 @@ def main() -> None:
         "full": (ROUTE, MARKER, ROUTE, INK),
         "ink": (INK, INK, INK, INK),
         "white": (WHITE, MARKER, WHITE, WHITE),
+        "white-mono": (WHITE, WHITE, WHITE, WHITE),
     }
     for name, (r, t, o, word) in variants.items():
         # Mark height 48: origin node sits on the baseline, target rises 8 above cap height.
@@ -113,17 +115,25 @@ def main() -> None:
         f'<path d="M{p} 160V864M160 {p}H864" stroke="{GRID_ON_ROUTE}" stroke-width="6"/>'
         for p in (336, 512, 688)
     )
-    icon = (f'<rect width="1024" height="1024" rx="224" fill="{ROUTE}"/>{grid}'
-            + mark(WHITE, MARKER, WHITE, 128, 128, 16))
+    # Centre the mark's drawn bounds (not its 48-unit board) on the icon.
+    s = 16
+    cx, cy = MARK_BOX[0] + MARK_BOX[2] / 2, MARK_BOX[1] + MARK_BOX[3] / 2
+    glyph = mark(WHITE, MARKER, WHITE, 512 - cx * s, 512 - cy * s, s)
+    icon = f'<rect width="1024" height="1024" rx="224" fill="{ROUTE}"/>{grid}{glyph}'
     write("app-icon/onebe-app-icon.svg", svg(1024, 1024, icon, "ONEBE"))
+    # Full-bleed square for platforms that mask the corners themselves (iOS fills transparency
+    # with black, so the Apple touch icon must not have transparent corners).
+    square = f'<rect width="1024" height="1024" fill="{ROUTE}"/>{grid}{glyph}'
+    write("app-icon/onebe-app-icon-square.svg", svg(1024, 1024, square, "ONEBE"))
 
-    # Favicon: the reduced mark, drawn on a 16-unit pixel grid so 16, 32 and 48 px renders stay
-    # crisp. At this size the target ring's hole fills with blended colour, so the target is a
-    # solid disc and the strokes sit on whole pixels.
+    # Favicon: the reduced mark on a 16-unit pixel grid. The 2-unit route stroke is centred on
+    # whole-pixel lines (x=5, y=5), so its straight runs cover exactly two pixel columns or rows
+    # at 16 px. At this size the target ring's hole fills with blended colour, so the target is a
+    # solid disc; its left and right edges fall on pixel boundaries.
     fav = (f'<rect width="16" height="16" rx="3.5" fill="{ROUTE}"/>'
-           f'<path d="M4.5 12V8C4.5 6.6 5.6 5.5 7 5.5H9" fill="none" stroke="{WHITE}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
-           f'<circle cx="4.5" cy="12" r="1.75" fill="{WHITE}"/>'
-           f'<circle cx="11.5" cy="5.5" r="2.5" fill="{MARKER}"/>')
+           f'<path d="M5 12V7.5C5 6.1 6.1 5 7.5 5H9.5" fill="none" stroke="{WHITE}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+           f'<circle cx="5" cy="12" r="2" fill="{WHITE}"/>'
+           f'<circle cx="11.5" cy="5" r="2.5" fill="{MARKER}"/>')
     write("favicon/favicon.svg", svg(16, 16, fav, "ONEBE"))
 
 

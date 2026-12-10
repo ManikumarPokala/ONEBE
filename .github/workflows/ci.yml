@@ -205,3 +205,5 @@ jobs:
         run: python3 scripts/check_no_paid_ai.py
       - name: Brand colour contrast (WCAG 2.2 AA)
         run: python3 design/brand/tools/check_contrast.py
+      - name: Brand SVGs match their generator
+        run: python3 design/brand/tools/build_logo.py && git diff --exit-code -- design/brand

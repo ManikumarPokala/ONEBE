@@ -15,7 +15,7 @@ const jobs = [
   ["app-icon/onebe-app-icon.svg", "app-icon/png/onebe-app-icon-1024.png", 1024],
   ["app-icon/onebe-app-icon.svg", "app-icon/png/onebe-app-icon-512.png", 512],
   ["app-icon/onebe-app-icon.svg", "app-icon/png/onebe-app-icon-192.png", 192],
-  ["app-icon/onebe-app-icon.svg", "app-icon/png/apple-touch-icon-180.png", 180],
+  ["app-icon/onebe-app-icon-square.svg", "app-icon/png/apple-touch-icon-180.png", 180],
   ["favicon/favicon.svg", "favicon/png/favicon-48.png", 48],
   ["favicon/favicon.svg", "favicon/png/favicon-32.png", 32],
   ["favicon/favicon.svg", "favicon/png/favicon-16.png", 16],
