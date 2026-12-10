@@ -14,6 +14,7 @@ Every scope change needs PO approval, recorded under the release where it lands 
   - CI gates: lint, types, unit, integration, contract, end-to-end with axe, Compose, gitleaks, OSV-Scanner, pip-audit, pnpm audit, licence gate, no-paid-AI check, zizmor.
   - ADR 0011.
 - Contracts: `/ready` and `/api/v1/auth/dev-login` documented, and logout declares 403 (CSRF). Public operations are marked `x-onebe-public`.
+- Research: `docs/research/GG_LIFE.md` (public pages only, robots.txt respected) and `docs/research/GAME_IP_POLICY.md` (KRAFTON, Garena, Riot) with ONEBE guardrails; blocker B-006 (commercial use of game IP) and PO question Q-5 (VALORANT). The guardrail 3 map-layout checks were added to the acceptance criteria of E04-S01, E10-S01, E10-S02 and E11-S01.
 - Architecture ADRs 0001–0009 (frameworks, data, workflow engine, model serving, model candidates, renderer and subtitles, auth, cost model), `docs/ARCHITECTURE.md`, `docs/MODEL_EVALUATION.md`, `docs/THIRD_PARTY_LICENSES.md`; blockers B-007 to B-010.
 - Contracts v0.1.0: JSON Schemas (2020-12) for the seven inputs, course plan, course, lesson, assessment item, storyboard scene and QA report; OpenAPI 3.1 draft; valid/invalid examples and validation tests; ADR 0010 (contract conventions).
 - Requirements traceability (`docs/delivery/TRACEABILITY.md`): PRD sections → 20 epics → 102 stories with acceptance criteria; epic issues #2–#21 and `scripts/sync_epic_issues.py`.
