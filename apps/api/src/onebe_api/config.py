@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -21,13 +22,25 @@ class AuthMode(StrEnum):
     GOOGLE = "google"
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="ONEBE_", env_file=".env", extra="ignore")
+def _env_files() -> tuple[Path, ...]:
+    """The repository-root .env, when running from a checkout (README "Run it locally").
 
-    env: Environment = Environment.LOCAL
+    The marker file keeps an installed copy of the package (the container image) from picking
+    up an unrelated .env from whatever directory happens to sit four levels up.
+    """
+    root = Path(__file__).resolve().parents[4]
+    return (root / ".env",) if (root / "pnpm-workspace.yaml").is_file() else ()
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="ONEBE_", env_file=_env_files(), extra="ignore")
+
+    # Secure by default (ADR 0008): an unconfigured process is production with Google sign-in,
+    # so dev sign-in exists only where ONEBE_ENV and ONEBE_AUTH_MODE are both set on purpose.
+    env: Environment = Environment.PRODUCTION
     log_level: str = "INFO"
     web_origin: str = "http://localhost:5173"
-    auth_mode: AuthMode = AuthMode.DEV
+    auth_mode: AuthMode = AuthMode.GOOGLE
     database_url: str | None = None
     session_idle_seconds: int = Field(default=12 * 3600, gt=0)
     session_absolute_seconds: int = Field(default=7 * 24 * 3600, gt=0)
@@ -39,6 +52,18 @@ class Settings(BaseSettings):
             msg = f"ONEBE_AUTH_MODE=dev is not allowed when ONEBE_ENV={self.env.value}"
             raise ValueError(msg)
         return self
+
+    @model_validator(mode="after")
+    def _explicit_web_origin(self) -> Settings:
+        """Credentialed CORS must name one origin; a wildcard would trust every site."""
+        if "*" in self.web_origin or "," in self.web_origin:
+            msg = "ONEBE_WEB_ORIGIN must be a single origin such as https://onebe.example"
+            raise ValueError(msg)
+        return self
+
+    @property
+    def is_deployed(self) -> bool:
+        return self.env in {Environment.STAGING, Environment.PRODUCTION}
 
     @property
     def secure_cookies(self) -> bool:

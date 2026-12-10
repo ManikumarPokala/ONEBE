@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends
@@ -14,6 +15,7 @@ from onebe_api.db import ping
 from onebe_api.errors import problem
 
 router = APIRouter(tags=["system"])
+log = logging.getLogger(__name__)
 
 
 class Health(BaseModel):
@@ -33,8 +35,7 @@ def ready(settings: Annotated[Settings, Depends(get_settings)]) -> Health | JSON
     if settings.database_url:
         try:
             ping(settings.database_url)
-        except Exception as exc:
-            return problem(
-                503, "Service Unavailable", f"Database unreachable: {type(exc).__name__}"
-            )
+        except Exception:
+            log.exception("Readiness check: database unreachable")
+            return problem(503, "Service Unavailable", "Database unreachable")
     return Health(status="ok", version=__version__)

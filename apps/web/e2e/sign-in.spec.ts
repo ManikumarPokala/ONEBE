@@ -41,6 +41,7 @@ test("the API refuses the session endpoint without a cookie", async ({ request }
 test("unknown pages offer a way home", async ({ page }) => {
   await page.goto("/does-not-exist");
   await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await expectNoA11yViolations(page);
   await page.getByRole("link", { name: "Go to home" }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
 });

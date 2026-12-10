@@ -19,5 +19,6 @@ def verify_csrf(request: Request) -> None:
         return
     cookie = request.cookies.get(CSRF_COOKIE)
     header = request.headers.get(CSRF_HEADER)
-    if not cookie or not header or not secrets.compare_digest(cookie, header):
+    # Compare bytes: compare_digest raises TypeError on non-ASCII str, which would be a 500.
+    if not cookie or not header or not secrets.compare_digest(cookie.encode(), header.encode()):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Missing or invalid CSRF token")

@@ -13,10 +13,15 @@ from onebe_api.main import create_app
 pytestmark = pytest.mark.integration
 
 DATABASE_URL = os.environ.get("ONEBE_TEST_DATABASE_URL")
+# CI sets ONEBE_REQUIRE_INTEGRATION=1 so a dropped database variable fails instead of skipping.
+REQUIRED = os.environ.get("ONEBE_REQUIRE_INTEGRATION") == "1"
 
 
-@pytest.mark.skipif(not DATABASE_URL, reason="ONEBE_TEST_DATABASE_URL not set")
 def test_ready_with_database() -> None:
+    if not DATABASE_URL:
+        if REQUIRED:
+            pytest.fail("ONEBE_REQUIRE_INTEGRATION=1 but ONEBE_TEST_DATABASE_URL is not set")
+        pytest.skip("ONEBE_TEST_DATABASE_URL not set")
     settings = Settings(
         env=Environment.TEST, auth_mode=AuthMode.DEV, database_url=DATABASE_URL, _env_file=None
     )

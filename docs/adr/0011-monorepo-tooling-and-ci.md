@@ -36,7 +36,7 @@ Option A.
 | Web | ESLint, `tsc -b`, Vitest, production build |
 | End-to-end | Playwright journey (sign-in → home → sign-out, not-found → home) with axe checks |
 | Docker Compose | `docker compose config`, then `up --wait`; `/health`, `/ready` with Postgres, and the web app through its proxy |
-| Security and policy | gitleaks over the full history; OSV-Scanner on all lockfiles; pip-audit on the locked requirements, with hashes; `pnpm audit` at high and above; licence gate; no-paid-AI check; zizmor workflow lint |
+| Security and policy | gitleaks over the full history; OSV-Scanner on all lockfiles; pip-audit on the locked requirements, with hashes; `pnpm audit` at high and above; tests for the policy scripts; licence gate; no-paid-AI check; zizmor workflow lint |
 
 Scanner choices:
 - **gitleaks CLI**, MIT, checksum-verified. The `gitleaks-action` wrapper has a proprietary EULA and is not used.
@@ -44,17 +44,19 @@ Scanner choices:
 - **pip-audit**, Apache-2.0.
 - **zizmor**, MIT.
 - No paid SaaS scanners.
+- **Residual supply-chain risk, accepted for now:** the gitleaks and OSV-Scanner checksums come from the same GitHub release as the binaries, so they catch corrupted downloads but not a tampered release. zizmor is pinned by version through `uvx`, not by hash. pnpm is pinned by hash in `packageManager`. Revisit if the project gains signed-release verification for these tools.
 
 **Policy checks.**
-- `scripts/check_licences.py` fails on any installed package whose licence is not on the allow-list in `docs/THIRD_PARTY_LICENSES.md`. Copyleft, unknown or unrecognised licences pass only through a named exception that matches the exact licence string, so a licence change is caught.
-- `scripts/check_no_paid_ai.py` fails if a lockfile pulls in a hosted-AI vendor SDK, or if source references a paid AI API host. The backend reaches its own vLLM server over the OpenAI-compatible HTTP protocol with its own client (ADR 0005), so no vendor SDK is needed.
+- `scripts/check_licences.py` fails on any installed package whose licence is not on the allow-list in `docs/THIRD_PARTY_LICENSES.md`. Copyleft, unknown or unrecognised licences pass only through a named exception that matches the exact licence string, so a licence change is caught. Compound expressions are evaluated: every `AND` term (and every `;`-joined classifier) must pass, at least one `OR` term must pass, and `X WITH exception` is judged on `X`.
+- `scripts/check_no_paid_ai.py` fails if a lockfile pulls in a hosted-AI vendor SDK, or if any tracked text file (whatever its name: Dockerfiles, shell scripts, docs) names a paid AI API host, including cloud vendors' hosted-model and speech endpoints.
+- Both scripts have standard-library tests (`scripts/test_policy_checks.py`) that run in CI before them. The backend reaches its own vLLM server over the OpenAI-compatible HTTP protocol with its own client (ADR 0005), so no vendor SDK is needed.
 
 **Containers.**
 - The API image is multi-stage, from `python:3.12-slim` with uv. It runs as a non-root user, has a health check, and contains no dev dependencies.
 - The web image is for local development only, running the Vite dev server. How the production web build is served is decided in Phase 3 with the deployment work.
 - Compose binds every port to 127.0.0.1, and its database credential is a local-only throwaway.
 
-**Branch protection.** Once this CI has run on `main`, its jobs become required status checks (B-005).
+**Branch protection.** The six CI jobs are required status checks on `main` (strict, admins included, linear history, no force pushes), which resolves B-005.
 
 ## Consequences
 - Every gate can be run locally with the same commands, as listed in the README.

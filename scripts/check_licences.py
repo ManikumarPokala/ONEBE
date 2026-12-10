@@ -24,7 +24,7 @@ PYTHON_PROJECTS = ["apps/api", "contracts"]
 OWN_PACKAGES = {"onebe-api", "onebe-contracts", "@onebe/web", "onebe"}
 
 ALLOWED = re.compile(
-    r"\b(MIT|BSD|Apache|ISC|PSF|Python Software Foundation|Python-2\.0|MPL|Mozilla Public"
+    r"\b(MIT|BSD|Apache|ISC|PSFL?|Python Software Foundation|Python-2\.0|MPL|Mozilla Public"
     r"|CC0|BlueOak|Unlicense|0BSD|Zlib|Public Domain)\b",
     re.IGNORECASE,
 )
@@ -68,6 +68,65 @@ def npm_packages() -> list[tuple[str, str]]:
     return [(p["name"], licence) for licence, pkgs in json.loads(output).items() for p in pkgs]
 
 
+def _term_verdict(term: str) -> str | None:
+    if DENIED.search(term):
+        return "copyleft, restricted or unknown licence"
+    if not ALLOWED.search(term):
+        return "licence not on the allow-list"
+    return None
+
+
+def _split(expression: str, operator: str) -> list[str]:
+    """Split at a top-level SPDX operator (AND / OR), ignoring nested parentheses."""
+    parts, depth, start, position = [], 0, 0, 0
+    for token in re.split(r"(\(|\)|\s+)", expression):
+        if token == "(":
+            depth += 1
+        elif token == ")":
+            depth -= 1
+        elif depth == 0 and token and token.upper() == operator:
+            parts.append(expression[start:position])
+            start = position + len(token)
+        position += len(token)
+    parts.append(expression[start:])
+    return [p.strip() for p in parts if p.strip()]
+
+
+def _unwrap(text: str) -> str:
+    """Drop parentheses that enclose the whole expression."""
+    while text.startswith("(") and text.endswith(")"):
+        depth = 0
+        for index, char in enumerate(text):
+            depth += {"(": 1, ")": -1}.get(char, 0)
+            if depth == 0 and index < len(text) - 1:
+                return text  # the opening parenthesis closes before the end
+        text = text[1:-1].strip()
+    return text
+
+
+def expression_verdict(expression: str) -> str | None:
+    """SPDX-style expressions: every AND term must pass; at least one OR term must pass.
+
+    Free-text licences (pip-licenses joins classifiers with "; ") are treated as AND: each
+    stated licence has to be acceptable, so "MIT AND CC-BY-SA-4.0" cannot pass on its MIT half.
+    "X WITH exception" is judged on X, because an SPDX exception only adds permissions.
+    """
+    text = _unwrap(expression.strip())
+    alternatives = _split(text, "OR")
+    if len(alternatives) > 1:
+        reasons = [expression_verdict(a) for a in alternatives]
+        return None if any(r is None for r in reasons) else reasons[0]
+    terms = [t for part in _split(text, "AND") for t in re.split(r";\s*", part) if t.strip()]
+    if len(terms) > 1:
+        for term in terms:
+            reason = expression_verdict(term)
+            if reason:
+                return f"{reason} in {term.strip()!r}"
+        return None
+    base = re.split(r"\s+WITH\s+", text, maxsplit=1, flags=re.IGNORECASE)[0]
+    return _term_verdict(base)
+
+
 def verdict(ecosystem: str, name: str, licence: str) -> str | None:
     """None when allowed, else the reason it fails."""
     if name in OWN_PACKAGES:
@@ -76,11 +135,10 @@ def verdict(ecosystem: str, name: str, licence: str) -> str | None:
     if exception:
         expected, _reason = exception
         return None if licence == expected else f"exception expects {expected!r}"
-    if DENIED.search(licence):
-        return "copyleft, restricted or unknown licence"
-    if not ALLOWED.search(licence):
-        return "licence not on the allow-list"
-    return None
+    if "\n" in licence.strip():
+        # Some packages put the whole licence text in the metadata; judge it by its title line.
+        licence = next(line for line in licence.splitlines() if line.strip())
+    return expression_verdict(licence)
 
 
 def main() -> int:

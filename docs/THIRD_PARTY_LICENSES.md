@@ -58,6 +58,8 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | pytest, pytest-cov, coverage | 9.2.0, 7.1.0, 7.18.0 | MIT, MIT, Apache-2.0 | Tests (dev) |
 | httpx2 | 2.18.1 | BSD-3-Clause | Test client transport; Starlette 1.10 deprecates `httpx` for this (dev) |
 | ruff, mypy | 0.17.6, 2.4.1 | MIT | Lint, format, type-check (dev) |
+| certifi | 2026.11.20 | **MPL-2.0** | CA bundle for the test client transport, used unmodified (dev, transitive via httpx2) |
+| pathspec | 1.1.1 | **MPL-2.0** | Path matching for mypy, used unmodified (dev, transitive) |
 | jsonschema, referencing, PyYAML, types-jsonschema, types-PyYAML | see contracts/ | MIT / Apache-2.0 | Contract tests, type stubs (dev) |
 | pip-audit, pip-licenses | 2.10.1, 6.0.1 | Apache-2.0, MIT | Vulnerability and licence checks (dev; pip-licenses also in contracts/) |
 

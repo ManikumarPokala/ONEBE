@@ -51,6 +51,7 @@ jobs:
       - name: Tests (unit, API, contract, integration)
         env:
           ONEBE_TEST_DATABASE_URL: postgresql+psycopg://onebe:ci-only@localhost:5432/onebe_test
+          ONEBE_REQUIRE_INTEGRATION: "1"
         run: uv run pytest -ra --cov=onebe_api --cov-report=term-missing --cov-fail-under=85
 
   contracts:
@@ -194,6 +195,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: npm vulnerabilities (pnpm audit, high and critical)
         run: pnpm audit --audit-level high
+      - name: Policy check tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py"
       - name: Licence gate
         run: python3 scripts/check_licences.py
       - name: Workflow security lint (zizmor, MIT)

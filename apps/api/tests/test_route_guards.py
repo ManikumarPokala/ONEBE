@@ -1,61 +1,75 @@
-"""Every /api route must declare its roles or be explicitly public (PRD §3, §12; ADR 0008)."""
+"""Every route declares its roles or is explicitly public (PRD §3, §12; ADR 0008)."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from typing import Annotated
 
-from fastapi.dependencies.models import Dependant
-from fastapi.routing import APIRoute
-from starlette.routing import BaseRoute
+from fastapi import Depends, FastAPI, WebSocket
+from fastapi.testclient import TestClient
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse
 
 from onebe_api.config import Settings
 from onebe_api.csrf import verify_csrf
 from onebe_api.main import create_app
+from onebe_api.security import Role, User, require_roles
+
+from .conftest import sign_in
+from .routes import inventory, violations
 
 
-def _api_routes(routes: Iterable[BaseRoute]) -> Iterator[APIRoute]:
-    """Walk the route tree. FastAPI >= 0.16x wraps included routers; descend into them."""
-    for route in routes:
-        if isinstance(route, APIRoute):
-            if route.path.startswith("/api/"):
-                yield route
-            continue
-        nested = getattr(route, "original_router", None) or getattr(route, "app", None)
-        if nested is not None and hasattr(nested, "routes"):
-            yield from _api_routes(nested.routes)
-
-
-def _calls(dependant: Dependant) -> list[object]:
-    found: list[object] = [dependant.call]
-    for sub in dependant.dependencies:
-        found += _calls(sub)
-    return found
-
-
-def _collect(settings: Settings) -> list[APIRoute]:
+def test_every_route_follows_the_access_rules(settings: Settings) -> None:
     app = create_app(settings)
-    routes = list(_api_routes(app.routes))
-    documented = {p for p in app.openapi()["paths"] if p.startswith("/api/")}
-    # Guard against the walker silently missing routes after a framework change.
-    assert {r.path for r in routes} == documented
-    return routes
+    infos, _ = inventory(app)
+    assert any(i.path.startswith("/api/") for i in infos), "no /api routes found"
+    # Cross-check the walker against FastAPI's own view, so a framework change cannot hide routes.
+    assert {i.path for i in infos if i.path != "/openapi.json"} >= set(app.openapi()["paths"])
+    assert violations(app) == []
 
 
-def test_every_api_route_is_guarded(settings: Settings) -> None:
-    routes = _collect(settings)
-    assert routes, "no /api routes found"
-    for route in routes:
-        calls = _calls(route.dependant)
-        guarded = any(getattr(c, "onebe_allowed_roles", None) for c in calls)
-        public = any(getattr(c, "onebe_public", False) for c in calls)
-        assert guarded or public, f"{route.methods} {route.path} has no role guard"
-        assert not (guarded and public), f"{route.path} is both public and guarded"
+def test_the_check_catches_routes_that_escape_it(settings: Settings) -> None:
+    """The guard test must fail for each way a route can be added without a guard."""
+    app: FastAPI = create_app(settings)
+
+    @app.get("/api/v1/unguarded")
+    def unguarded() -> dict[str, str]:
+        return {}
+
+    @app.get("/admin-panel")
+    def outside_api() -> dict[str, str]:
+        return {}
+
+    @app.post("/api/v1/no-csrf")
+    def no_csrf(_: Annotated[User, Depends(require_roles(Role.ADMIN))]) -> None:
+        return None
+
+    def plain(_: Request) -> PlainTextResponse:
+        return PlainTextResponse("")
+
+    app.add_route("/raw", plain)
+
+    @app.websocket("/ws")
+    async def socket(websocket: WebSocket) -> None:
+        await websocket.close()
+
+    found = "\n".join(violations(app))
+    for path in ("/api/v1/unguarded", "/admin-panel", "/api/v1/no-csrf", "/raw", "/ws"):
+        assert path in found, f"{path} slipped past the check:\n{found}"
 
 
-def test_unsafe_authenticated_routes_check_csrf(settings: Settings) -> None:
-    for route in _collect(settings):
-        calls = _calls(route.dependant)
-        unsafe = bool((route.methods or set()) - {"GET", "HEAD", "OPTIONS"})
-        public = any(getattr(c, "onebe_public", False) for c in calls)
-        if unsafe and not public:
-            assert verify_csrf in calls, f"{route.methods} {route.path} lacks CSRF protection"
+def test_role_guard_refuses_other_roles(settings: Settings) -> None:
+    app = create_app(settings)
+
+    @app.post("/api/v1/admin-only", dependencies=[Depends(verify_csrf)])
+    def admin_only(_: Annotated[User, Depends(require_roles(Role.ADMIN))]) -> dict[str, bool]:
+        return {"ok": True}
+
+    with TestClient(app) as client:
+        headers = sign_in(client, "viewer")
+        denied = client.post("/api/v1/admin-only", headers=headers)
+        assert denied.status_code == 403
+        assert denied.headers["content-type"] == "application/problem+json"
+        assert denied.json()["title"] == "Forbidden"
+
+        headers = sign_in(client, "admin")
+        assert client.post("/api/v1/admin-only", headers=headers).json() == {"ok": True}

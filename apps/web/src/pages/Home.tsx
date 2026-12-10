@@ -2,17 +2,23 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
 import { useNavigate } from "react-router";
 
-import { api, type User } from "../api";
+import { api, ApiError, type User } from "../api";
 import { SESSION_KEY } from "../session";
 
 export function Home({ user }: { user: User }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const signedOut = () => {
+    queryClient.setQueryData(SESSION_KEY, null);
+    void navigate("/sign-in", { replace: true });
+  };
   const signOut = useMutation({
     mutationFn: api.logout,
-    onSuccess: () => {
-      queryClient.setQueryData(SESSION_KEY, null);
-      void navigate("/sign-in", { replace: true });
+    onSuccess: signedOut,
+    onError: (error) => {
+      // The server no longer knows this session (restart, expiry): the user is signed out
+      // already, so finish the journey instead of leaving them on a page they cannot use.
+      if (error instanceof ApiError && error.status === 401) signedOut();
     },
   });
 

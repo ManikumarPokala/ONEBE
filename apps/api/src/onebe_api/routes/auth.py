@@ -66,6 +66,7 @@ def get_session(user: Annotated[User, Depends(require_roles(*ALL_ROLES))]) -> Us
 @router.post("/dev-login", response_model=UserOut, dependencies=[Depends(public_route)])
 def dev_login(
     body: DevLoginIn,
+    request: Request,
     response: Response,
     settings: Annotated[Settings, Depends(get_settings)],
     store: Annotated[SessionStore, Depends(get_session_store)],
@@ -74,6 +75,10 @@ def dev_login(
     if settings.auth_mode is not AuthMode.DEV:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     user = DEV_USERS[body.role]
+    # Rotate at sign-in (ADR 0008): the session the browser held before stops working.
+    previous = request.cookies.get(SESSION_COOKIE)
+    if previous:
+        store.delete(previous)
     session_id = store.create(user)
     secure = settings.secure_cookies
     response.set_cookie(

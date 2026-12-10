@@ -77,6 +77,17 @@ describe("ONEBE skeleton journey", () => {
     expect((logoutCall?.[1]?.headers as Record<string, string>)["X-CSRF-Token"]).toBe("test-token");
   });
 
+  it("finishes signing out when the server has already lost the session", async () => {
+    const user = userEvent.setup();
+    fetchMock
+      .mockResolvedValueOnce(json(200, designer)) // session check on /
+      .mockResolvedValueOnce(unauthorized()); // logout: session unknown after an API restart
+    renderAt("/");
+
+    await user.click(await screen.findByRole("button", { name: "Sign out" }));
+    expect(await screen.findByRole("heading", { name: "Sign in to ONEBE" })).toBeInTheDocument();
+  });
+
   it("shows an error, not a blank page, when the API is down", async () => {
     fetchMock.mockResolvedValue(json(503, { type: "about:blank", title: "Unavailable", status: 503 }));
     renderAt("/");

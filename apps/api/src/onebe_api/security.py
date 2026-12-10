@@ -53,12 +53,22 @@ class SessionStore:
         self._sessions: dict[str, _Session] = {}
         self._lock = threading.Lock()
 
+    def _expired(self, session: _Session, now: float) -> bool:
+        return now - session.last_seen > self._idle or now - session.created > self._absolute
+
     def create(self, user: User) -> str:
         session_id = secrets.token_urlsafe(32)
         now = time.monotonic()
         with self._lock:
+            # Sweep abandoned sessions so memory stays bounded between restarts.
+            for stale in [k for k, s in self._sessions.items() if self._expired(s, now)]:
+                del self._sessions[stale]
             self._sessions[session_id] = _Session(user=user, created=now, last_seen=now)
         return session_id
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._sessions)
 
     def get(self, session_id: str) -> User | None:
         now = time.monotonic()
@@ -66,7 +76,7 @@ class SessionStore:
             session = self._sessions.get(session_id)
             if session is None:
                 return None
-            if now - session.last_seen > self._idle or now - session.created > self._absolute:
+            if self._expired(session, now):
                 del self._sessions[session_id]
                 return None
             session.last_seen = now

@@ -16,6 +16,7 @@ from onebe_api.config import Settings
 from onebe_api.main import create_app
 
 from .conftest import sign_in
+from .routes import FRAMEWORK_ROUTES, inventory
 
 CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
 
@@ -60,13 +61,19 @@ def test_errors_are_problem_details(client: TestClient) -> None:
 def test_implemented_routes_are_in_the_contract(settings: Settings) -> None:
     """Every route the API serves is documented in openapi.yaml with the same access rule."""
     spec = yaml.safe_load((CONTRACTS / "openapi.yaml").read_text(encoding="utf-8"))
-    app = create_app(settings)
-    served = app.openapi()["paths"]
-    for path, item in served.items():
-        assert path in spec["paths"], f"{path} is served but not in the contract"
-        for method in item:
-            op = spec["paths"][path].get(method)
-            assert op is not None, f"{method.upper()} {path} is served but not in the contract"
-            if path.startswith("/api/"):
-                public = op.get("x-onebe-public") is True
-                assert public == (path == "/api/v1/auth/dev-login"), f"{path}: access rule differs"
+    infos, _ = inventory(create_app(settings))
+    for info in infos:
+        if info.path in FRAMEWORK_ROUTES:
+            continue
+        assert info.path in spec["paths"], f"{info.path} is served but not in the contract"
+        for method in info.methods - {"HEAD", "OPTIONS"}:
+            label = f"{method} {info.path}"
+            op = spec["paths"][info.path].get(method.lower())
+            assert op is not None, f"{label} is served but not in the contract"
+            if not info.path.startswith("/api/"):
+                continue
+            assert info.public == (op.get("x-onebe-public") is True), f"{label}: public differs"
+            # The guard's roles are exactly the roles the contract grants (ADR 0008).
+            assert info.roles == frozenset(op.get("x-onebe-roles", [])) or (
+                info.public and "x-onebe-roles" not in op
+            ), f"{label}: guard allows {info.roles}, contract {op.get('x-onebe-roles')}"
