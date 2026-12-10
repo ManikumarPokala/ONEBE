@@ -23,7 +23,7 @@ Every v1 screen in PRD §10 has an ID used across the designs, tests and code. R
 | S10 | Video workspace (storyboard and scenes) | `/courses/:id/lessons/:lessonId/video` | designer edits; others read | `listScenes`, `updateScene`, `requestRegeneration` | E11, E12 |
 | S11 | Asset library | `/assets` and `/courses/:id/assets` | all | planned (Phase 5) | E16-S06, E13 |
 | S12 | QA and review | `/courses/:id/review` | reviewer decides; designer responds; others read | `getQaReport`, `submitReview` | E10-S01, E10-S02, E10-S04 |
-| S13 | Course preview (lessons, slides, images, diagrams, videos) | `/courses/:id/preview` | all | `getCourse`, `getLesson`, `listScenes`; media files need gap G11 | E16-S06, E13-S06 |
+| S13 | Course preview (lessons, slides, images, diagrams, videos) | `/courses/:id/preview` | all | `getCourse`, `getLesson`, `listAssessmentItems`, `listScenes`; media files need gap G11 | E16-S06, E13-S06 |
 | S14 | Export (package contents, start, download) | `/courses/:id/export` | designer starts; reviewer, admin and viewer download | `startExport`, `getExport` | E14-S01, E14-S02 |
 | S15 | Generation history | `/courses/:id/history` and `/history` | all | `listRuns`, `getRun` | E16-S06, E06-S05 |
 | S16 | Settings: users and audit log | `/settings/users` | admin | planned (Phase 3) | E20-S01, E03-S03 |
@@ -50,7 +50,7 @@ Notes:
 | Curriculum (modules, lessons, objectives) | S07, S13 | S07 |
 | Lesson text with sources | S08, S13 | S08 |
 | Assessments mapped to objectives | S09, S13 | S09 |
-| Slide decks (per module) and handouts (per lesson) | S13 (slide and page preview), S11 | Regenerated with their module (S07, **Regenerate module**). Regenerating only the media needs gap G12. Final files are in the S14 package |
+| Slide decks (per module) and handouts (per lesson) | S13 (slide and page preview), S11 | A deck is regenerated with its module (S07, **Regenerate module**); a handout with its lesson (S08, **Regenerate lesson**). Regenerating only the media needs gap G12. Final files are in the S14 package |
 | Diagrams and images | S10, S11, S13 | S10 (scene spec) |
 | Narration and subtitles | S10 (per scene, with timing), S13 (player with captions) | S10: edit the script, then regenerate the scene |
 | Videos and thumbnails | S10, S11, S13 | S10 |

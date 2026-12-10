@@ -15,6 +15,10 @@
   --onebe-base-success: #1E7A3C;
   --onebe-base-info: #1F5EA8;
   --onebe-base-warning_text: #875400;
+  --onebe-base-warning_tint: #FBEFD6;
+  --onebe-base-danger_tint: #FBE9E7;
+  --onebe-base-success_tint: #E5F2E9;
+  --onebe-base-info_tint: #E6EEF8;
   --onebe-color-text-default: #17212B;
   --onebe-color-text-muted: #4D5B66;
   --onebe-color-text-inverse: #FFFFFF;

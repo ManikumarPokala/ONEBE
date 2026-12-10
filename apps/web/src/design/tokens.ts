@@ -15,7 +15,11 @@ export const tokens = {
     "danger": "#B3261E",
     "success": "#1E7A3C",
     "info": "#1F5EA8",
-    "warning_text": "#875400"
+    "warning_text": "#875400",
+    "warning_tint": "#FBEFD6",
+    "danger_tint": "#FBE9E7",
+    "success_tint": "#E5F2E9",
+    "info_tint": "#E6EEF8"
   },
   "color": {
     "text": {
