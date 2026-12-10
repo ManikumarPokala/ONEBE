@@ -10,7 +10,7 @@ ONEBE is not a learning management system, a student enrolment or payment system
 
 | Phase | Scope | State |
 | --- | --- | --- |
-| 1 Foundation | Architecture decisions, contracts, empty skeleton, CI | In progress |
+| 1 Foundation | Architecture decisions, contracts, skeleton (sign-in and one blank page), CI | In progress |
 | 2 Design | Brand, design system, journey map, screens | Not started |
 | 3–7 | Generation, editing, media, export, deployment | Not started |
 
@@ -25,10 +25,47 @@ This table shows only what exists in the repository today. A phase report with e
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture overview |
 | [docs/adr/](docs/adr/README.md) | Architecture Decision Records |
 | [docs/MODEL_EVALUATION.md](docs/MODEL_EVALUATION.md), [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md) | Licence registers for models and third-party components |
-| [docs/delivery/](docs/delivery/) | Review checklist, blockers log and, later, traceability and phase reports |
+| [docs/delivery/](docs/delivery/) | Review checklist, blockers log, traceability and phase reports |
+| [contracts/](contracts/README.md) | Shared JSON Schemas and the OpenAPI contract, with their tests |
+| [apps/api/](apps/api/) | FastAPI service (Python 3.12, uv) |
+| [apps/web/](apps/web/) | Web app (React, TypeScript, Vite; pnpm workspace) |
+| [scripts/](scripts/) | Policy checks run in CI (licences, no paid AI) and repository tooling |
+| [.github/workflows/ci.yml](.github/workflows/ci.yml) | CI gates ([ADR 0011](docs/adr/0011-monorepo-tooling-and-ci.md)) |
 | [CHANGELOG.md](CHANGELOG.md) | Notable changes, including approved scope changes |
 
-As each part is built, more folders are added here (`contracts/`, application code and `design/`), with run instructions.
+`design/` is added in Phase 2.
+
+## Run it locally
+
+Prerequisites: [uv](https://docs.astral.sh/uv/) 0.11+, Node.js 22 and pnpm 10 (`corepack enable`). Docker is optional.
+
+**Without Docker** (the API runs without a database until Phase 3 adds one):
+
+```sh
+cp .env.example .env                                       # local settings: dev sign-in, local environment
+(cd apps/api && uv sync && uv run uvicorn onebe_api.main:app_factory --factory --reload)   # http://localhost:8000
+pnpm install && pnpm --filter @onebe/web dev               # http://localhost:5173 (proxies /api to :8000)
+```
+
+Open http://localhost:5173, pick a role and sign in. The API and the Vite dev server read the root `.env`; variables set in the shell take precedence. Without any settings the API assumes production with Google sign-in, so the `.env` step is what turns on local sign-in. Local sign-in exists only when `ONEBE_ENV` is `local` or `test`, and the API refuses to start with it anywhere else ([ADR 0008](docs/adr/0008-authentication.md)). The dev server listens on localhost only.
+
+**With Docker Compose** (API, web and PostgreSQL 16; add `--profile storage` for the GCS emulator):
+
+```sh
+docker compose up --build
+```
+
+**Checks** (the same commands CI runs):
+
+```sh
+(cd apps/api && uv run ruff check . && uv run ruff format --check . && uv run mypy src tests && uv run pytest)
+(cd contracts && uv run pytest)
+pnpm --filter @onebe/web lint && pnpm --filter @onebe/web typecheck && pnpm --filter @onebe/web test && pnpm --filter @onebe/web build
+pnpm --filter @onebe/web exec playwright install chromium && pnpm --filter @onebe/web e2e   # starts the API and web servers
+python3 -m unittest discover -s scripts -p "test_*.py" && python3 scripts/check_licences.py && python3 scripts/check_no_paid_ai.py
+```
+
+The integration test for `/ready` with a real database runs when `ONEBE_TEST_DATABASE_URL` is set, for example with the Compose database: `ONEBE_TEST_DATABASE_URL=postgresql+psycopg://onebe:onebe-local-only@localhost:5432/onebe`.
 
 ## Ways of working
 
