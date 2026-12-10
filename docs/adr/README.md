@@ -18,3 +18,4 @@ Big technical choices and disagreements are recorded here (CLAUDE.md). Each ADR 
 | [0007](0007-video-renderer-and-subtitles.md) | Deterministic video renderer and subtitle timing | Accepted |
 | [0008](0008-authentication.md) | Authentication for allow-listed Google accounts | Accepted |
 | [0009](0009-cost-model.md) | Monthly cost model | Proposed (needs PO review of assumptions) |
+| [0010](0010-contract-conventions.md) | Contract format and conventions (added by PR #24) | Accepted |

@@ -21,7 +21,7 @@ CLAUDE.md gives Motion Canvas as a preferred example, but on 2026-12-10 it has h
 ## Assembly and encoding
 **FFmpeg** (CLI, called as a subprocess) concatenates scene clips, muxes narration, normalises loudness (EBU R128 `loudnorm`) and encodes H.264 with libx264 (`-pix_fmt yuv420p -r 30 -s 1920x1080`).
 
-- Licensing: FFmpeg built with libx264 is GPL-2.0-or-later. ONEBE runs it internally on its own servers and never distributes the binary, so no source obligation arises.
+- Licensing: FFmpeg built with libx264 is GPL-2.0-or-later. Manim also loads FFmpeg in-process through PyAV, whose PyPI wheels bundle a GPL build. ONEBE runs both only on its own servers and never distributes them, so no source obligation arises. The distribution trigger in `docs/THIRD_PARTY_LICENSES.md` applies.
 - **Patent note:** H.264 is patent-encumbered. Cisco's free patent coverage applies only to Cisco's prebuilt OpenH264 binary. The PRD requires H.264, so this is recorded as a risk for the PO (B-008), not a legal opinion.
 
 ## Subtitle timing options
@@ -37,7 +37,7 @@ CLAUDE.md gives Motion Canvas as a preferred example, but on 2026-12-10 it has h
 - **Scene-level regeneration** re-renders only the changed scene, then re-runs the cheap concat and mux (E11-S04).
 - **FFmpeg CLI** assembles, normalises loudness and encodes to the PRD format. Media QA uses `ffprobe` and `ebur128` (E11-S07).
 - **Subtitles:** WebVTT generated from per-segment narration durations. No alignment model.
-- **Rendering runs on CPU** in Cloud Run Jobs (ADR 0009). Cloud Batch Spot VMs are the fallback if measured render time or cost misses the targets.
+- **Rendering runs on CPU** in Cloud Run Jobs (ADR 0009), with **one task per scene in parallel** (Cloud Run Jobs task parallelism), so wall time is about the slowest scene plus the concat and mux, not the sum of all scenes. Narration segments are also synthesised in parallel. This parallelism is what makes the under-15-minute video target reachable: rendered serially at the assumed 4× real time, a 3.5-minute video would take about 14 minutes before narration. Cloud Batch Spot VMs are the fallback if measured render time or cost misses the targets.
 
 ## Consequences
 - Rendering stays inside the Python worker image. No Node or browser runtime is needed on the media path.

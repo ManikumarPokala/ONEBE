@@ -44,7 +44,7 @@ flowchart LR
 | Models | LLM: Gemma 4 12B QAT (primary) or Qwen3-14B-AWQ (fallback). TTS: Kokoro-82M with lexicon. Both pending evaluation. | [0006](adr/0006-open-weight-model-selection.md) |
 | Video | Manim CE scenes, FFmpeg assembly, subtitles from per-segment narration timings | [0007](adr/0007-video-renderer-and-subtitles.md) |
 | Auth | Google OIDC (Authlib), allow-list and roles in DB, server-side sessions, role guard on every route | [0008](adr/0008-authentication.md) |
-| Cost | us-central1. About $171/month estimated for staging plus production at 40 courses/month. | [0009](adr/0009-cost-model.md) |
+| Cost | us-central1. About $175/month estimated for staging plus production at 40 courses/month. | [0009](adr/0009-cost-model.md) |
 
 ## Principles
 1. **Code first, models last** (Rule 1). Only lesson and assessment writing (LLM) and narration (TTS) use models.

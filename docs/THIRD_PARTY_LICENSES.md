@@ -4,7 +4,8 @@ Every third-party library, tool, asset, font and template ONEBE uses is recorded
 
 Rules:
 - Only licences that allow commercial use at zero cost. Allowed by default: MIT, ISC, BSD-2/3-Clause, Apache-2.0, PSF-2.0, Python-2.0, OFL-1.1, CC0-1.0, public domain.
-- Allowed with care: MPL-2.0 (file-level copyleft, used unmodified), LGPL (used unmodified as a library), and GPL tools run as separate processes and never distributed. Each must be listed here with how it is used.
+- Allowed with care: MPL-2.0 (file-level copyleft, used unmodified), and LGPL and GPL components used unmodified **inside ONEBE's internal server-side services, which are never distributed** outside GG Life. GPL obligations attach to distribution, and running software on our own servers is not distribution. Each such component is listed here with how it is used.
+- **Distribution trigger.** If ONEBE (or a container image of it) is ever distributed to a third party, or the repo is given an open-source licence (B-001), every GPL and LGPL item below must be reviewed first. Planned mitigations: build PyAV against an LGPL FFmpeg, run FFmpeg only as a CLI, and run Kokoro without the GPL G2P extras.
 - Not allowed: AGPL in anything we run as a network service, non-commercial (NC) licences, share-alike assets in shipped UI, source-available licences with paid tiers (for example Remotion), and proprietary EULAs.
 - A dependency is listed here **in the same PR that adds it**. From the skeleton PR onwards, CI checks dependency licences (E18-S04).
 - Licences were verified on 2026-12-10 from each project's LICENSE file or its package metadata.
@@ -37,6 +38,7 @@ Generated with `pip-licenses` from the locked environment.
 | pydantic / pydantic_core / pydantic-settings | 2.14.4 / 2.50.5 / 2.16.4 | MIT |
 | annotated-types / typing-inspection | 0.8.0 / 0.4.5 | MIT |
 | typing_extensions | 4.16.0 | PSF-2.0 |
+| colorama | 0.4.6 | BSD-3-Clause (pytest dependency on Windows) |
 | python-dotenv | 1.2.4 | BSD-3-Clause |
 | Format checkers (`jsonschema[format-nongpl]`): rfc3339-validator, rfc3986-validator, rfc3987-syntax, lark, uri-template, jsonpointer, isoduration, arrow, python-dateutil, six, tzdata, idna, webcolors | various | MIT / BSD-3-Clause / ISC / Apache-2.0 |
 | fqdn | 1.6.0 | **MPL-2.0** (used unmodified, transitive via the format checkers) |
@@ -62,6 +64,12 @@ Generated with `pip-licenses` from the locked environment.
 | vLLM | Apache-2.0 | Model server | 0005 |
 | llama.cpp / Ollama | MIT | Optional local model runner | 0005 |
 | Manim Community Edition | MIT | Scene renderer | 0007 |
+| PyAV (`av`, required by Manim) | BSD-3-Clause. **Its PyPI wheels bundle an FFmpeg built with libx264 and libx265, so the bundled FFmpeg is GPL** (inferred from FFmpeg's licence rules; verify at runtime). | In-process in the internal render worker. Never distributed. | 0007 |
+| ManimPango | MIT | Text rendering for Manim (wraps Pango, LGPL) | 0007 |
+| pycairo | LGPL-2.1-only OR MPL-1.1 (PyPI metadata) | Drawing backend for Manim, used unmodified | 0007 |
+| Pillow | MIT-CMU (PyPI metadata) | Image handling | 0007 |
+| Kokoro (`kokoro`, `misaki`) | Apache-2.0 | TTS. Model licence in MODEL_EVALUATION. | 0006 |
+| `phonemizer-fork`, `espeakng-loader` (via `misaki[en]`) | **GPL-3.0-or-later** / bundles libespeak-ng (GPL-3.0) | In-process G2P fallback in the internal media worker. Never distributed. | 0006 |
 | FFmpeg (with libx264) | **GPL-2.0-or-later** build | CLI subprocess on our servers, never distributed. H.264 patent note: B-008. | 0007 |
 | WeasyPrint | BSD-3-Clause | PDF handouts (Phase 5) | — |
 | python-pptx | MIT | PPTX slides (Phase 5). Upstream stale, so pin it. | — |

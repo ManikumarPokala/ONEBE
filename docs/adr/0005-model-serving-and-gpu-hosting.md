@@ -29,7 +29,7 @@ One shared model server must serve all agent roles (PRD §9). It must support JS
   - `min-instances=0`, `max-instances=1` (raised only with PO approval)
   - **zonal redundancy explicitly off**
   - model weights loaded from Cloud Storage at startup, per Google's GPU best practices
-  - region us-central1, matching ADR 0009
+  - region as decided in ADR 0009. It proposes us-central1, pending PO confirmation (B-009).
 - **One client in the backend** (`LLMClient`) with two providers:
   - `openai_compatible`: vLLM in GCP. Locally it can point at llama.cpp or Ollama on a laptop.
   - `fake`: deterministic canned responses validated against the contracts, used in unit, integration and CI tests.
