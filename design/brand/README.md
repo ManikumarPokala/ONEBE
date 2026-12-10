@@ -39,9 +39,9 @@ Generated from one set of geometry by [tools/build_logo.py](tools/build_logo.py)
 | --- | --- | --- | --- |
 | Horizontal lockup | all of it (48 of 48 units) | 24 px tall | 7 mm tall |
 | Stacked lockup | about half (64 of 122 units) | 46 px tall | 14 mm tall |
-| Mark alone | all of it | 24 px | 7 mm |
+| Mark alone (`onebe-mark-*.svg`) | 35 of 48 units (the asset is the mark's 48-unit board) | 33 px | 10 mm |
 
-Below 24 px, use the favicon. It is a reduced mark drawn on a 16-pixel grid with a solid target disc, because the ring's centre fills in with blended colour at that size.
+When the drawn mark would be shorter than 24 px, use the favicon instead. It is a reduced mark drawn on a 16-pixel grid with a solid target disc, because the ring's centre fills in with blended colour at that size.
 
 **Do not:**
 - recolour the logo outside its four variants (full colour; white, which is reversed with the amber target; white-mono; ink), or put the full-colour version on route green or ink;

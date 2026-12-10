@@ -1,12 +1,12 @@
 # ONEBE design system
 
-- Owner: ws:experience. Stories: E15-S03 (tokens), E15-S04 (component specs), E15-S05 (icon guide), E15-S06 (accessibility rules).
+- Owner: ws:experience. Story: E15-S02 (tokens, component specs, Lucide usage guide and WCAG 2.2 AA rules). The component library in code is E15-S03, and icon and illustration usage in the product is E15-S05. Decisions: [ADR 0012](adr/0012-design-tokens-and-brand-font.md).
 - Status: **proposed with the brand, awaiting PO approval** (Phase 2, hard stop 1).
 - Brand and the reasoning behind it: [design/brand/README.md](../design/brand/README.md). Structure, flow and wording: [UI_UX_GUIDELINES.md](UI_UX_GUIDELINES.md).
 
 ## 1. Tokens
 
-**Source of truth:** [design/tokens/tokens.json](../design/tokens/tokens.json), in the W3C Design Tokens format. Every colour, size, radius, shadow, duration and breakpoint in the product comes from it. Hard-coded values in CSS are a review finding.
+**Source of truth:** [design/tokens/tokens.json](../design/tokens/tokens.json), in the W3C Design Tokens format, with two recorded extensions: `fontStretch` in typography, and `ch` for `layout.measure` (ADR 0012). Every colour, size, weight, radius, shadow and duration in the web app's CSS comes from it. The only allowed literals are 0, 1px hairlines, percentages, viewport units and media-query breakpoints. CSS custom properties cannot be used in media queries, so breakpoints mirror `layout.breakpoint.*`. Any other hard-coded value is a review finding.
 
 `python3 design/tokens/build.py` generates:
 
@@ -16,47 +16,50 @@
 | `design/tokens/dist/tokens.ts` and `apps/web/src/design/tokens.ts` | TypeScript (charts, canvas, tests) |
 | `apps/web/public/favicon.*`, `apple-touch-icon.png`, `apps/web/src/assets/onebe-*.svg` | Copied from `design/brand/` so the web app builds from `apps/web` alone |
 
-The video and slide templates (deliverable 6) read `tokens.json` directly from Python.
+The video and slide templates (deliverable 6, in progress) are to read `tokens.json` directly from Python.
 
 The build fails, and CI runs it with `--check`, when:
 - a generated or copied file is stale;
-- a base colour differs from `design/brand/palette.json`;
+- a base colour differs from `design/brand/palette.json`, or a `base.*` token is not in the palette;
+- the theme colour in `apps/web/index.html` differs from `color.action.primary`;
 - any of the 26 contrast rules fails: semantic text on its intended backgrounds at 4.5:1, borders, focus ring and diagram marks at 3:1.
 
 ### Token groups
 
 | Group | Tokens | Notes |
 | --- | --- | --- |
-| `base.*` | The 15 brand colours | Never used directly in components. Use the semantic tokens |
+| `base.*` | The 19 brand colours (15 core colours and 4 message tints) | Never used directly in components. Use the semantic tokens |
 | `color.text.*` | default, muted, inverse, link, danger, success, info, warning | |
 | `color.bg.*` | app, surface, inverse, selected, danger, success, info, warning | Tinted backgrounds pair only with their own text colour |
 | `color.border.*` | default (muted, 3:1 and up), subtle (grid, decorative only), focus | Inputs use `default`; dividers use `subtle` |
 | `color.action.*` | primary, primary-hover, on-primary, danger | |
 | `color.diagram.*` | side-a, side-b, target, grid, board | Always paired with shape or label |
 | `font.style.*` | display, heading-1/2/3, body, small, caption | Size, line height, weight and width per style |
+| `font.weight.*` | regular 400, semibold 600 | Labels, buttons and table headers use semibold |
+| `opacity.disabled` | 0.7 | Disabled and pending controls |
 | `space.*` | 0, 2, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80 px | 4-pixel rhythm. 2 is for hairline adjustments only |
 | `radius.*` | sm 4 (inputs, chips), md 6 (panels, buttons), pill (status badges only) | |
 | `shadow.overlay` | Menus, dialogs, toasts | Nothing else has a shadow |
 | `motion.*` | fast 120 ms, base 200 ms, route 400 ms; one standard easing | |
 | `icon.*` | sm 16, md 20, lg 24; stroke 2 | |
-| `layout.*` | breakpoints (tablet 768, desktop 1024, wide 1440), nav width 240, content max 1280, measure 72ch, control height 40, minimum target 24 | |
+| `layout.*` | breakpoints (compact 480, tablet 768, desktop 1024, wide 1440), nav width 240, content max 1280, measure 72ch, control height 40, minimum target 24, top bar height 64, form width 360, panel width 440, illustration max 560, board grid 40, logo heights (lockup 28, large lockup 40, mark 33) | |
 | `z.*` | nav 10, overlay 100, toast 200 | |
 
 ## 2. Layout
 
 - **App shell:**
-  - a 64-pixel top bar: the wordmark (home), **New course** for designers, and the account menu;
+  - a 64-pixel top bar: the horizontal lockup (home link; the mark replaces it below 480 px), **New course** for designers, and the account menu. Its content shares the page's width and padding, so the logo lines up with the page;
   - a left global nav, 240 px wide from desktop up, collapsing to a menu button below 1024 px;
   - content up to 1280 px wide.
   - See UI_UX_GUIDELINES §2.
-- **Responsive targets:** desktop first, fully usable on tablet (768 px and up), as PRD §10 requires. Phone is not a v1 target, but nothing breaks: sign-in, review comments and downloads stay usable.
+- **Responsive targets:** desktop first, fully usable on tablet (768 px and up), as PRD §10 requires. Phone is not a v1 target, but the screens built so far reflow without horizontal scrolling down to 320 px (checked at 1440, 768, 375 and 320 px), and later screens keep sign-in, review comments and downloads usable on a phone.
 - **Alignment:** content is left-aligned. Only empty states and the not-found panel are centred.
 - **Reading width:** lesson text, comments and source excerpts stop at 72 characters (`layout.measure`).
 - **Density:** tables and lists use 12 px vertical cell padding, and controls are 40 px tall. Wizard steps and review pages get more space (24–32 px between groups).
 
 ## 3. Components
 
-Each component lists its anatomy, variants and states. Every interactive component has hover, focus-visible, active, disabled and (where relevant) loading and error states. Storybook (Phase 2, deliverable 7) documents each one with these states and runs visual regression on them.
+Each component lists its anatomy, variants and states. Every interactive component has hover, focus-visible, active, disabled and (where relevant) loading and error states. The component library (Phase 2, deliverable 7, E15-S03) is to document each one with these states in a visual catalogue, with visual regression tests.
 
 | Component | Anatomy and variants | States and rules |
 | --- | --- | --- |
@@ -120,7 +123,7 @@ These rules apply to every screen and are checked in review and by automated tes
 1. **Contrast:** text 4.5:1, large text and non-text marks 3:1. Enforced for the token pairs by `design/tokens/build.py`, and on rendered pages by axe in the end-to-end tests.
 2. **Never colour alone** (1.4.1): status badges carry text, diagram sides differ by shape, and errors have an icon and words.
 3. **Keyboard:** everything works with a keyboard alone, in a logical order. No keyboard traps except in open dialogs, where Esc closes.
-4. **Focus visible and not obscured** (2.4.7, 2.4.11): a 3-pixel focus ring in route dark, offset 2 px. The sticky top bar never covers the focused element (`scroll-padding-top` matches its height).
+4. **Focus visible and not obscured** (2.4.7, 2.4.11): a 3-pixel focus ring in route dark, offset 2 px. The sticky top bar never covers the focused element: `scroll-padding-top` on the root is the top bar height plus 16 px (`styles.css`).
 5. **Target size** (2.5.8): 24 × 24 px minimum; controls are 40 px.
 6. **Names, roles, values:** native elements first. Every input has a visible label, every icon-only control an accessible name, and custom widgets follow the WAI-ARIA Authoring Practices.
 7. **Errors** (3.3.1, 3.3.3): messages say what is wrong and how to fix it, are linked to the field, and are announced. Inputs are not cleared on error.

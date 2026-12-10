@@ -155,6 +155,10 @@ export const tokens = {
         "fontWeight": 500,
         "fontStretch": "100%"
       }
+    },
+    "weight": {
+      "regular": 400,
+      "semibold": 600
     }
   },
   "space": {
@@ -224,6 +228,7 @@ export const tokens = {
   },
   "layout": {
     "breakpoint": {
+      "compact": "480px",
       "tablet": "768px",
       "desktop": "1024px",
       "wide": "1440px"
@@ -232,12 +237,25 @@ export const tokens = {
     "content-max": "1280px",
     "measure": "72ch",
     "target-min": "24px",
-    "control-height": "40px"
+    "control-height": "40px",
+    "topbar-height": "64px",
+    "form-width": "360px",
+    "panel-width": "440px",
+    "illustration-max": "560px",
+    "board-grid": "40px",
+    "logo-height": {
+      "lockup": "28px",
+      "lockup-large": "40px",
+      "mark": "33px"
+    }
   },
   "z": {
     "nav": 10,
     "overlay": 100,
     "toast": 200
+  },
+  "opacity": {
+    "disabled": 0.7
   }
 } as const;
 
