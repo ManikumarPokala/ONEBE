@@ -6,7 +6,7 @@ Each PRD section maps to one or more epics. Each epic breaks into stories with t
 
 Story IDs are stable: `E<epic>-S<story>`. A PRD scope change needs PO approval and a CHANGELOG entry (PRD header). When that happens, update this file in the same PR.
 
-Performance criteria are measured on the reference environment: the GCP staging configuration chosen in the Phase 1 ADRs (one L4 GPU for the model server). Local runs are reported but do not count.
+Performance criteria are formally accepted only on the reference environment: GCP staging, configured as the Phase 1 model-serving ADR decides. Staging needs GCP access (BLOCKERS B-003), so formal measurement happens in Phase 7. Phases 3 to 6 record clearly labelled local measurements as progress evidence, and these do not count as acceptance.
 
 ## 1. PRD section → epics
 
@@ -29,7 +29,11 @@ Performance criteria are measured on the reference environment: the GCP staging 
 
 **Out of scope for v1** (PRD §5, §10), so no stories: SCORM export, an infrastructure monitoring UI (the GCP console is used), advanced project management, and languages other than English.
 
-**Interpretations to confirm with the PO:** PRD §5 lists a single "thumbnail". E13-S04 reads this as one course thumbnail plus one thumbnail per lesson video.
+**Interpretations to confirm with the PO.** These criteria add details the PRD does not state:
+- E13-S04: PRD §5 lists a single "thumbnail". This reads it as one course thumbnail plus one thumbnail per lesson video.
+- E11-S07: loudness target of −16 LUFS integrated and −1 dBTP true peak. These are common targets for online video; the PRD only says "audio levels".
+- E12-S03: subtitle cues of at most 2 lines of 42 characters. This is common broadcast subtitle guidance; the PRD only says subtitles are timed from narration.
+- E17-S04: a non-affiliation notice in exports. This follows the publisher research in `docs/research/GAME_IP_POLICY.md` (Phase 1, deliverable 6).
 
 ## 2. Epics and stories
 
@@ -48,9 +52,9 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | --- | --- | --- | --- |
 | E02-S01 | Architecture ADRs | ADRs for backend/frontend, database/storage, workflow engine, model serving, model candidates, video renderer and subtitles, auth, and cost model. Each compares at least 2 options on quality, licence, cost and maintainability | |
 | E02-S02 | Model evaluation | `docs/MODEL_EVALUATION.md` records each candidate model's licence from its official source, with commercial use verified, before adoption | |
-| E02-S03 | Contracts | JSON Schemas for the 7 inputs, course, lesson, assessment item, storyboard scene and QA report, plus an OpenAPI draft, in `contracts/`. CI validates the schemas and their examples | |
+| E02-S03 | Contracts | JSON Schemas for the 7 inputs, course plan (inferences), course, lesson, assessment item, storyboard scene and QA report, plus an OpenAPI draft, in `contracts/`. CI validates the schemas and their examples | |
 | E02-S04 | Skeleton and CI | Monorepo runs locally. `GET /health` returns 200. One authenticated blank page. Docker Compose for local services. CI runs lint, type-check, tests, secret scan and dependency scan, and is green | |
-| E02-S05 | Local development without GCP | The full stack runs locally with no GCP credentials, using the fake model provider and local storage. CI runs with no cloud credentials | |
+| E02-S05 | Local development without GCP | The full stack runs locally with no GCP credentials, using local stand-ins for the model server and object storage (as decided in the Phase 1 ADRs). CI runs with no cloud credentials | |
 
 ### E03 Authentication, roles and audit [ws:platform] — Phases 3, 6 — §3, §12
 | ID | Story | Acceptance criteria | Evidence |
@@ -227,7 +231,7 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | 4 | Every model in use has a recorded commercial-use licence check | E02-S02, E12-S01, E13-S05, E18-S04 |
 | 5 | CI green. Scans clean of criticals | E02-S04, E03-S04, E03-S06 |
 | 6 | Staging on GCP. Production config verified. Rollback tested. Cost projection within budget | E19-S01…S04, E18-S01 |
-| 7 | Docs describe what was actually built | Review checklist "Scope and truth", every PR |
+| 7 | Docs describe what was actually built | E01-S04; review checklist "Scope and truth", every PR |
 | 8 | PO signs off a written release report with evidence links | E19-S05 |
 
 ## 4. Screen coverage (PRD §10) → stories
