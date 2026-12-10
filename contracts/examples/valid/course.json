@@ -1,0 +1,73 @@
+{
+  "id": "crs_01JF3Q8Z9X4K2M7N5P6R8S0T1V",
+  "input": {
+    "game": "valorant",
+    "topic": "Retake fundamentals",
+    "target_audience": "New ranked players",
+    "skill_level": "beginner",
+    "region": "South Asia",
+    "language": "en",
+    "learning_objectives": [
+      "Explain the stages of a coordinated retake"
+    ]
+  },
+  "game_patch_version": "11.04",
+  "status": "in_review",
+  "frame": {
+    "title": "Retake Fundamentals",
+    "description": "A short course on how a team regains a contested site **together** instead of one by one.",
+    "audience": "New ranked players",
+    "prerequisites": [
+      "Knows basic movement and the buy phase"
+    ],
+    "objectives": [
+      {
+        "id": "obj-1",
+        "text": "Explain the stages of a coordinated retake"
+      }
+    ],
+    "outcomes": [
+      "Can call a three-stage retake with teammates"
+    ],
+    "duration_minutes": 45,
+    "pathway": [
+      {
+        "stage": "Foundations",
+        "summary": "Why trading and timing win retakes",
+        "module_ids": [
+          "mod_01JF3Q8Z9X4K2M7N5P6R8S0T2A"
+        ]
+      }
+    ]
+  },
+  "modules": [
+    {
+      "id": "mod_01JF3Q8Z9X4K2M7N5P6R8S0T2A",
+      "order": 1,
+      "title": "Retake Foundations",
+      "summary": "Stages, information and trading.",
+      "lessons": [
+        {
+          "id": "les_01JF3Q8Z9X4K2M7N5P6R8S0T3B",
+          "order": 1,
+          "title": "The three stages of a retake",
+          "topics": [
+            "Gather",
+            "Clear with utility",
+            "Trade and plant control"
+          ],
+          "objective_ids": [
+            "obj-1"
+          ],
+          "estimated_minutes": 15
+        }
+      ]
+    }
+  ],
+  "meta": {
+    "run_id": "run_01JF3Q8Z9X4K2M7N5P6R8S0T4C",
+    "version": 1,
+    "generated_at": "2026-12-10T10:00:00Z",
+    "model_id": "example-model"
+  }
+}

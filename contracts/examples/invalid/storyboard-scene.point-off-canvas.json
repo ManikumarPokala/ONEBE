@@ -1,0 +1,149 @@
+{
+  "id": "scn_01JF3Q8Z9X4K2M7N5P6R8S0T7F",
+  "lesson_id": "les_01JF3Q8Z9X4K2M7N5P6R8S0T3B",
+  "order": 2,
+  "purpose": "Show why the team gathers at a choke before entering.",
+  "template_version": "0.1.0",
+  "target_seconds": 18,
+  "narration": {
+    "segments": [
+      {
+        "id": "n1",
+        "text": "The site is lost, so the team regroups at a safe choke."
+      },
+      {
+        "id": "n2",
+        "text": "Then everyone enters together on the caller's count.",
+        "pause_after_ms": 400
+      }
+    ]
+  },
+  "visual": {
+    "kind": "tactical_map",
+    "title": "Schematic: gather, then enter",
+    "zones": [
+      {
+        "id": "site",
+        "label": "Site",
+        "polygon": [
+          [
+            0.6,
+            0.2
+          ],
+          [
+            0.9,
+            0.2
+          ],
+          [
+            0.9,
+            0.6
+          ],
+          [
+            0.6,
+            0.6
+          ]
+        ],
+        "style": "objective"
+      },
+      {
+        "id": "choke",
+        "label": "Choke",
+        "polygon": [
+          [
+            0.35,
+            0.35
+          ],
+          [
+            0.45,
+            0.35
+          ],
+          [
+            0.45,
+            0.5
+          ],
+          [
+            0.35,
+            0.5
+          ]
+        ],
+        "style": "cover"
+      }
+    ],
+    "markers": [
+      {
+        "id": "ally_1",
+        "at": [
+          1.4,
+          0.2
+        ],
+        "role": "ally"
+      },
+      {
+        "id": "ally_2",
+        "at": [
+          0.2,
+          0.5
+        ],
+        "role": "ally"
+      },
+      {
+        "id": "enemy_1",
+        "at": [
+          0.75,
+          0.4
+        ],
+        "role": "enemy"
+      }
+    ],
+    "paths": [
+      {
+        "id": "gather",
+        "points": [
+          [
+            0.2,
+            0.45
+          ],
+          [
+            0.4,
+            0.42
+          ]
+        ],
+        "style": "movement",
+        "label": "Gather"
+      },
+      {
+        "id": "enter",
+        "points": [
+          [
+            0.4,
+            0.42
+          ],
+          [
+            0.7,
+            0.4
+          ]
+        ],
+        "style": "movement",
+        "label": "Enter together"
+      }
+    ]
+  },
+  "beats": [
+    {
+      "at_segment": "n1",
+      "element_id": "gather",
+      "action": "draw"
+    },
+    {
+      "at_segment": "n2",
+      "element_id": "enter",
+      "action": "draw",
+      "offset_ms": 300
+    }
+  ],
+  "meta": {
+    "run_id": "run_01JF3Q8Z9X4K2M7N5P6R8S0T4C",
+    "version": 1,
+    "generated_at": "2026-12-10T10:08:00Z"
+  }
+}

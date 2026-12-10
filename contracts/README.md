@@ -1,0 +1,66 @@
+# ONEBE contracts
+
+Shared interfaces between workstreams. Producers and consumers both validate against these files, so frontend, backend, the runtime agents and the media pipeline agree on one shape.
+
+| File | What it defines | PRD |
+| --- | --- | --- |
+| [schemas/common.schema.json](schemas/common.schema.json) | IDs, skill level, language, objective IDs, verification status, claims, generation metadata | §4, §8, §9 |
+| [schemas/course-input.schema.json](schemas/course-input.schema.json) | The seven mandatory inputs, exactly | §4 |
+| [schemas/course-plan.schema.json](schemas/course-plan.schema.json) | Inferences (duration, module count, formats, assessment types, media plan) shown for editing before full generation | §4 |
+| [schemas/course.schema.json](schemas/course.schema.json) | Course frame and curriculum (modules → lessons → topics) | §5 |
+| [schemas/lesson.schema.json](schemas/lesson.schema.json) | Lesson content: explanation, examples, tactical breakdowns, drills, routines, scenarios, claims | §5, §8 |
+| [schemas/assessment-item.schema.json](schemas/assessment-item.schema.json) | Quiz items with explanations, and assignments with rubrics. Each maps to at least one objective | §5 |
+| [schemas/storyboard-scene.schema.json](schemas/storyboard-scene.schema.json) | One declarative video scene: narration segments, a code-rendered visual and timed beats | §6, §7 |
+| [schemas/qa-report.schema.json](schemas/qa-report.schema.json) | Automated QA checks, objective coverage, domain-review status | §5, §8 |
+| [openapi.yaml](openapi.yaml) | HTTP API **draft** (OpenAPI 3.1), reusing the schemas above | §3, §9, §10, §12 |
+
+## Conventions
+
+- JSON Schema draft 2020-12. Objects are closed (`additionalProperties: false` or `unevaluatedProperties: false`), so unknown fields are rejected, not ignored.
+- `snake_case` field names. IDs are a prefix plus a ULID (`crs_…`, `mod_…`, `les_…`, `itm_…`, `scn_…`, `run_…`).
+- Schemas reference each other by relative file name (`common.schema.json#/$defs/id`). They carry no `$id`, so file-based tools resolve references correctly.
+- Long text is Markdown (CommonMark), rendered sanitised. Raw HTML is not allowed. Every text field, optional ones included, must contain a non-whitespace character when present (a test checks every string in the schemas and in `openapi.yaml`).
+- Server-owned fields are never accepted from clients. Create and edit requests have their own schemas in `openapi.yaml` (`CourseEdit`, `LessonEdit`, `SceneEdit`, `AssessmentItemCreate`, `AssessmentItemEdit`). Claims arrive as `claimEdit` (text plus proposed sources). The server computes `verification` (PRD §8).
+- `format` (for example `date-time`, `email`) is only an annotation in JSON Schema 2020-12. Validators must enable format checking, as the tests do (`FormatChecker` with `jsonschema[format-nongpl]`).
+- Discriminated documents (assessment items by `type`, scene visuals by `kind`) use `if`/`then` instead of `oneOf`. Errors then point at the exact field, which the agents' repair loop needs.
+- These schemas validate. Generation uses simplified per-type schemas derived from them, because model grammar backends support only part of JSON Schema (ADR 0010).
+- Roles in `openapi.yaml` follow PRD §3. Writes to course content belong to `designer`, review decisions to `reviewer`, user and pack management to `admin`. A person can hold several roles.
+- The course plan always includes the PRD §5 outputs (text, one video per lesson, slides per module, handouts). Only diagrams and infographics are optional.
+- Storyboard coordinates are normalised to a 16:9 canvas (0 to 1, origin top-left). Maps are original schematics only (PRD §7).
+- **Rules JSON Schema cannot express.** The producing service enforces these, with tests, in Phases 3 to 5:
+  - Every `objective_id` used by a lesson, assessment item or rubric criterion exists in the course's `frame.objectives`.
+  - Every `module_id` in `frame.pathway` exists in `modules`. Every module appears in the pathway.
+  - IDs are unique within their scope: modules, lessons, option ids within an item, rubric level ids, scene element ids, narration segment ids.
+  - Module and lesson `order` values are 1..n with no gaps.
+  - Rubric `descriptors` keys equal the rubric's level ids.
+  - Storyboard beats: `at_segment` names an existing narration segment and `element_id` an existing element. A title card exposes `title` and `subtitle`; a callout exposes `callout`.
+  - Chart series have one value per category.
+  - `course.status` agrees with the QA report's `review.status`: `approved` only after a Domain Reviewer approval, and `changes_requested` when the reviewer asks for changes. Status changes only through runs, reviews and exports, never through an edit.
+  - Claim verification: on every save, new or changed claims are re-checked against the course's game pack knowledge base at its patch version. Unknown `source_ids` return 400. Client-proposed sources never make a claim verified on their own.
+  - QA report: `summary` counts equal the counts of `checks` by status. `covered` is true exactly when both `lesson_ids` and `assessment_item_ids` are non-empty. `unverified_claims` equals the number of claims with status `unverified`.
+
+## Examples and tests
+
+- `examples/valid/<schema>.<case>.json` must validate. `examples/invalid/<schema>.<case>.json` must not, and each fails for one stated reason.
+- Run: `cd contracts && uv run pytest`. The tests check:
+  - every schema against the 2020-12 metaschema
+  - every valid example passes
+  - every invalid example fails with exactly the expected `(keyword, JSON path)`, listed in `EXPECTED_FAILURES`
+  - the OpenAPI 3.1 document is valid
+  - every `$ref` in the OpenAPI file and the schemas resolves (`openapi-spec-validator` alone misses some, such as request bodies)
+  - every document schema is used by the API
+  - every `/api` operation declares `x-onebe-roles`, and no course, run or export write is granted to `admin` or `viewer`
+  - create and edit schemas (including `AssessmentItemCreate` and `AssessmentItemEdit`) reject every server-owned field (for example, a designer cannot send `status: approved`)
+  - edit schemas require `base_version`, and hand-made assessment items need no server fields
+  - clients cannot send a claim's verification status, only text and proposed sources
+  - the assessment item's closed objects list every `itemBody` field
+  - every string in the schemas and `openapi.yaml` rejects blank text (one listed exception: the whole-body error path in `Problem`)
+- Example content uses game names descriptively and contains no real map or location names (PRD §7).
+
+## Changing a contract
+
+Conventions are decided in [ADR 0010](../docs/adr/0010-contract-conventions.md). A change to anything in this folder needs an ADR in `docs/adr/`, or a PR labelled `contract-change` that names every affected workstream (CLAUDE.md). Bump the version below and record the change in `CHANGELOG.md`.
+
+| Version | Date | Change |
+| --- | --- | --- |
+| 0.1.0 | 2026-12-10 | First draft (Phase 1) |
