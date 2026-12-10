@@ -33,7 +33,7 @@ Performance criteria are formally accepted only on the reference environment: GC
 - E13-S04: PRD §5 lists a single "thumbnail". This reads it as one course thumbnail plus one thumbnail per lesson video.
 - E11-S07: loudness target of −16 LUFS integrated and −1 dBTP true peak. These are common targets for online video; the PRD only says "audio levels".
 - E12-S03: subtitle cues of at most 2 lines of 42 characters. This is common broadcast subtitle guidance; the PRD only says subtitles are timed from narration.
-- E17-S04: a non-affiliation notice in exports. This is to be confirmed by the publisher research (Phase 1, deliverable 6).
+- E17-S04: a non-affiliation notice in exports. Recommended by the publisher research: guardrail 2 in [GAME_IP_POLICY.md](../research/GAME_IP_POLICY.md).
 
 ## 2. Epics and stories
 
