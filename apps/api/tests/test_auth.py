@@ -139,7 +139,19 @@ def test_non_ascii_csrf_header_is_refused_not_a_server_error(client: TestClient)
     assert response.status_code == 403
 
 
-@pytest.mark.parametrize("origin", ["*", "https://a.example,https://b.example"])
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "*",
+        "https://a.example,https://b.example",
+        "null",
+        "http://localhost:5173 ",
+        "https://a.example/path",
+        "ftp://a.example",
+        "https://*.example",
+        "https://user@a.example",
+    ],
+)
 def test_web_origin_must_be_a_single_origin(origin: str) -> None:
     with pytest.raises(ValidationError):
         Settings(env=Environment.TEST, auth_mode=AuthMode.DEV, web_origin=origin, _env_file=None)

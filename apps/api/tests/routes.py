@@ -2,7 +2,8 @@
 
 Walks every route the application serves, of every type, so nothing can be added outside the
 checks: APIRoutes anywhere (not only under /api), plain Starlette routes from add_route,
-WebSocket routes and mounts.
+WebSocket routes, mounted routers and mounted bare ASGI apps (which have no routes to inspect,
+so they always count as unguarded).
 """
 
 from __future__ import annotations
@@ -45,7 +46,7 @@ def _leaves(routes: Iterable[BaseRoute], prefix: str = "") -> Iterator[tuple[str
         nested = getattr(route, "original_router", None)
         if nested is not None:
             yield from _leaves(nested.routes, prefix)
-        elif isinstance(route, Mount):
+        elif isinstance(route, Mount) and route.routes:
             yield from _leaves(route.routes, prefix + route.path)
         else:
             yield prefix + str(getattr(route, "path", "?")), route
@@ -72,7 +73,8 @@ def inventory(app: FastAPI) -> tuple[list[RouteInfo], list[str]]:
         elif isinstance(route, Route) and path in FRAMEWORK_ROUTES:
             continue
         else:
-            kind = "WebSocket route" if isinstance(route, WebSocketRoute) else type(route).__name__
+            kinds = {WebSocketRoute: "WebSocket route", Mount: "Mounted app"}
+            kind = kinds.get(type(route), type(route).__name__)
             unknown.append(f"{kind} {path}")
     return infos, unknown
 

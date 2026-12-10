@@ -29,10 +29,17 @@ ALLOWED = re.compile(
     re.IGNORECASE,
 )
 DENIED = re.compile(
-    r"(\bA?GPL|\bLGPL|General Public License|\bSSPL|\bBUSL|Business Source|Commons Clause"
-    r"|Elastic License|Proprietary|Non-?Commercial|\bNC\b|UNKNOWN|UNLICENSED)",
+    r"(\bA?GPL|\bLGPL|General Public License|\bSSPL|\bBUSL|Business Source|Commons[- ]Clause"
+    r"|Elastic License|Proprietary|Non-?Commercial|\bNC\b|UNKNOWN|UNLICENSED"
+    r"|\bcustom\b|[-\s]style\b|[-\s]like\b|\bpaid\b|\bfee\b)",
     re.IGNORECASE,
 )
+# SPDX licence exceptions that only add permissions. Anything else after WITH fails.
+KNOWN_EXCEPTIONS = {
+    "llvm-exception", "classpath-exception-2.0", "gcc-exception-3.1", "gcc-exception-2.0",
+    "autoconf-exception-3.0", "bison-exception-2.2", "font-exception-2.0", "swift-exception",
+    "openjdk-assembly-exception-1.0", "libtool-exception", "linux-syscall-note",
+}
 
 # (ecosystem, package) -> (exact licence string, reason). Keep in step with THIRD_PARTY_LICENSES.md.
 EXCEPTIONS: dict[tuple[str, str], tuple[str, str]] = {
@@ -112,18 +119,25 @@ def expression_verdict(expression: str) -> str | None:
     "X WITH exception" is judged on X, because an SPDX exception only adds permissions.
     """
     text = _unwrap(expression.strip())
+    if text.count("(") != text.count(")"):
+        return "malformed licence expression"
     alternatives = _split(text, "OR")
     if len(alternatives) > 1:
         reasons = [expression_verdict(a) for a in alternatives]
         return None if any(r is None for r in reasons) else reasons[0]
-    terms = [t for part in _split(text, "AND") for t in re.split(r";\s*", part) if t.strip()]
+    # pip-licenses joins classifiers with "; "; free text also uses commas and slashes.
+    terms = [
+        t for part in _split(text, "AND") for t in re.split(r";\s*|,\s*|\s+/\s+", part) if t.strip()
+    ]
     if len(terms) > 1:
         for term in terms:
             reason = expression_verdict(term)
             if reason:
                 return f"{reason} in {term.strip()!r}"
         return None
-    base = re.split(r"\s+WITH\s+", text, maxsplit=1, flags=re.IGNORECASE)[0]
+    base, *exception = re.split(r"\s+WITH\s+", text, maxsplit=1, flags=re.IGNORECASE)
+    if exception and exception[0].strip().lower() not in KNOWN_EXCEPTIONS:
+        return f"unrecognised licence exception {exception[0].strip()!r}"
     return _term_verdict(base)
 
 

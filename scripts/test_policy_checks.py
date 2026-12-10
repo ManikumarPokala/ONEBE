@@ -39,6 +39,13 @@ class LicenceExpressions(unittest.TestCase):
         "MIT; GPL-2.0",
         "(BSD-2-Clause OR MIT) AND CC-BY-NC-4.0",
         "(GPL-3.0) AND (MIT)",
+        "Apache-2.0 WITH Commons-Clause",
+        "MIT WITH Some-Custom-Exception",
+        "Custom MIT-style, commercial use requires paid licence",
+        "MIT, CC-BY-SA-4.0",
+        "MIT / CC-BY-SA-4.0",
+        "BSD-like",
+        "(MIT",
         "UNKNOWN",
         "",
     ]

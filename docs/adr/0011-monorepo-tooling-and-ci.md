@@ -47,7 +47,7 @@ Scanner choices:
 - **Residual supply-chain risk, accepted for now:** the gitleaks and OSV-Scanner checksums come from the same GitHub release as the binaries, so they catch corrupted downloads but not a tampered release. zizmor is pinned by version through `uvx`, not by hash. pnpm is pinned by hash in `packageManager`. Revisit if the project gains signed-release verification for these tools.
 
 **Policy checks.**
-- `scripts/check_licences.py` fails on any installed package whose licence is not on the allow-list in `docs/THIRD_PARTY_LICENSES.md`. Copyleft, unknown or unrecognised licences pass only through a named exception that matches the exact licence string, so a licence change is caught. Compound expressions are evaluated: every `AND` term (and every `;`-joined classifier) must pass, at least one `OR` term must pass, and `X WITH exception` is judged on `X`.
+- `scripts/check_licences.py` fails on any installed package whose licence is not on the allow-list in `docs/THIRD_PARTY_LICENSES.md`. Copyleft, unknown or unrecognised licences pass only through a named exception that matches the exact licence string, so a licence change is caught. Compound expressions are evaluated: every `AND` term (and every `;`-joined classifier) must pass, at least one `OR` term must pass, and `X WITH exception` passes only when `X` passes and the exception is a recognised SPDX exception (these only add permissions). Free text is split at commas and slashes, unbalanced parentheses fail, and "custom", "-style" or "-like" licences fail until reviewed.
 - `scripts/check_no_paid_ai.py` fails if a lockfile pulls in a hosted-AI vendor SDK, or if any tracked text file (whatever its name: Dockerfiles, shell scripts, docs) names a paid AI API host, including cloud vendors' hosted-model and speech endpoints.
 - Both scripts have standard-library tests (`scripts/test_policy_checks.py`) that run in CI before them. The backend reaches its own vLLM server over the OpenAI-compatible HTTP protocol with its own client (ADR 0005), so no vendor SDK is needed.
 
@@ -61,6 +61,6 @@ Scanner choices:
 ## Consequences
 - Every gate can be run locally with the same commands, as listed in the README.
 - Images are pinned by tag, not digest. Digest pinning and automated update PRs are added with the Phase 3 deployment work, when images are first pushed to Artifact Registry.
-- The licence gate is conservative: a dual licence that offers GPL as one option also needs an exception. That is deliberate.
+- The licence gate is conservative where it matters: every part of an `AND` must pass, unrecognised `WITH` exceptions fail, free-text licences are split at commas and slashes, and "custom" or "-style" licences fail until reviewed. A dual licence (`X OR Y`) passes on its allowed option, because ONEBE can elect that option.
 - TypeScript 6 is a temporary pin, revisited when typescript-eslint supports TypeScript 7.
 - GitHub-hosted runner minutes are free for this repository today. If the repository becomes private and exceeds the free minutes, that is a cost change for the PO (CLAUDE.md hard stop 2).

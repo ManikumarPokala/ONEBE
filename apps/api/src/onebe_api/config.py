@@ -5,6 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -55,8 +56,17 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _explicit_web_origin(self) -> Settings:
-        """Credentialed CORS must name one origin; a wildcard would trust every site."""
-        if "*" in self.web_origin or "," in self.web_origin:
+        """Credentialed CORS must name exactly one origin: scheme, host and optional port."""
+        parts = urlsplit(self.web_origin)
+        valid = (
+            parts.scheme in {"http", "https"}
+            and bool(parts.hostname)
+            and "*" not in self.web_origin
+            and self.web_origin == f"{parts.scheme}://{parts.netloc}"
+            and not parts.username
+            and not any(c.isspace() for c in self.web_origin)
+        )
+        if not valid:
             msg = "ONEBE_WEB_ORIGIN must be a single origin such as https://onebe.example"
             raise ValueError(msg)
         return self
