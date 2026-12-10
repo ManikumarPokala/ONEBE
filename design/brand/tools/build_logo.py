@@ -117,12 +117,14 @@ def main() -> None:
             + mark(WHITE, MARKER, WHITE, 128, 128, 16))
     write("app-icon/onebe-app-icon.svg", svg(1024, 1024, icon, "ONEBE"))
 
-    # Favicon: same board, no grid, thicker strokes for 16-32 px
-    fav = (f'<rect width="48" height="48" rx="11" fill="{ROUTE}"/>'
-           f'<path d="M13 36V24C13 19.6 16.6 16 21 16H27" fill="none" stroke="{WHITE}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>'
-           f'<circle cx="13" cy="36" r="5" fill="{WHITE}"/>'
-           f'<circle cx="35" cy="16" r="6.5" fill="none" stroke="{MARKER}" stroke-width="5"/>')
-    write("favicon/favicon.svg", svg(48, 48, fav, "ONEBE"))
+    # Favicon: the reduced mark, drawn on a 16-unit pixel grid so 16, 32 and 48 px renders stay
+    # crisp. At this size the target ring's hole fills with blended colour, so the target is a
+    # solid disc and the strokes sit on whole pixels.
+    fav = (f'<rect width="16" height="16" rx="3.5" fill="{ROUTE}"/>'
+           f'<path d="M4.5 12V8C4.5 6.6 5.6 5.5 7 5.5H9" fill="none" stroke="{WHITE}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+           f'<circle cx="4.5" cy="12" r="1.75" fill="{WHITE}"/>'
+           f'<circle cx="11.5" cy="5.5" r="2.5" fill="{MARKER}"/>')
+    write("favicon/favicon.svg", svg(16, 16, fav, "ONEBE"))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,173 @@
+<!doctype html>
+<!-- ONEBE brand board. Rendered to design/brand/preview/brand-board.png by export_png.mjs. -->
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<title>ONEBE brand board</title>
+<style>
+  @font-face {
+    font-family: "Archivo";
+    src: url(../fonts/archivo/archivo-latin-wdth-normal.woff2) format("woff2-variations");
+    font-weight: 100 900; font-stretch: 62% 125%; font-style: normal;
+  }
+  :root {
+    --ink: #17212B; --muted: #4D5B66; --board: #F2F5F4; --surface: #FFFFFF; --grid: #D3DCD9;
+    --route: #0D6A57; --route-dark: #094F41; --route-tint: #E1F0EC; --teal: #0F7F7A;
+    --ember: #B8461B; --marker: #F0B23A; --danger: #B3261E; --success: #1E7A3C;
+    --info: #1F5EA8; --warning: #875400;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; width: 1600px; padding: 64px; color: var(--ink); font-family: "Archivo", sans-serif;
+    background-color: var(--board);
+    background-image: linear-gradient(var(--grid) 1px, transparent 1px),
+                      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 32px 32px; background-position: -1px -1px;
+  }
+  h1, h2, h3, p { margin: 0; }
+  .intro { display: grid; grid-template-columns: 560px 1fr; gap: 64px; align-items: end; margin-bottom: 48px; }
+  .intro h1 { font-size: 20px; font-weight: 600; color: var(--muted); margin-bottom: 20px; }
+  .intro p { font-size: 18px; line-height: 28px; max-width: 60ch; color: var(--ink); }
+  .sheet { background: var(--surface); border: 1px solid var(--grid); border-radius: 6px; padding: 32px; }
+  h2 { font-size: 22px; font-weight: 650; font-stretch: 106%; margin-bottom: 4px; }
+  .note { font-size: 14px; line-height: 20px; color: var(--muted); margin-bottom: 24px; max-width: 72ch; }
+  .row { display: grid; gap: 24px; margin-bottom: 24px; }
+  .logos { grid-template-columns: repeat(3, 1fr); }
+  .tile { border-radius: 4px; padding: 40px 32px; display: flex; align-items: center; min-height: 128px; }
+  .tile img { height: 48px; }
+  .two { grid-template-columns: 1fr 1fr; }
+  .icons { display: flex; align-items: flex-end; gap: 28px; }
+  .icons figure { margin: 0; display: grid; gap: 8px; justify-items: start; font-size: 13px; color: var(--muted); }
+  .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  .sw { border: 1px solid var(--grid); border-radius: 4px; overflow: hidden; font-size: 13px; line-height: 18px; }
+  .sw .chip { height: 64px; display: flex; align-items: flex-end; padding: 8px 10px; font-weight: 600; }
+  .sw .meta { padding: 8px 10px; color: var(--muted); }
+  .sw .meta b { color: var(--ink); font-weight: 600; display: block; }
+  .type .sample { display: grid; grid-template-columns: 180px 1fr; align-items: baseline; gap: 24px;
+    padding: 12px 0; border-top: 1px solid var(--grid); }
+  .type .sample span { font-size: 13px; color: var(--muted); }
+  .widths { display: flex; gap: 32px; font-size: 40px; font-weight: 700; margin-top: 16px; }
+  .widths div { display: grid; gap: 4px; }
+  .widths small { font-size: 13px; font-weight: 400; font-stretch: 100%; color: var(--muted); }
+  .diagram { display: grid; grid-template-columns: 1fr 300px; gap: 24px; align-items: start; }
+  .legend { display: grid; gap: 14px; font-size: 14px; line-height: 20px; }
+  .legend > div:not(.ui) { display: grid; grid-template-columns: 36px 1fr; gap: 10px; align-items: center; }
+  .ui { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; padding-top: 16px; border-top: 1px solid var(--grid); }
+  .btn { font: inherit; font-size: 15px; font-weight: 600; border-radius: 6px; padding: 10px 18px; border: 1px solid transparent; }
+  .btn.primary { background: var(--route); color: #fff; }
+  .btn.secondary { background: var(--surface); color: var(--ink); border-color: var(--muted); }
+  .status { font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--route-tint); color: var(--route-dark); }
+</style>
+</head>
+<body>
+  <section class="intro">
+    <img src="../logo/onebe-lockup-horizontal-full.svg" alt="ONEBE" style="height:72px">
+    <div>
+      <h1>Brand direction for PO review</h1>
+      <p>ONEBE turns a coach's knowledge into courses. The identity borrows from the coaching
+      tactics board: a quiet gridded surface, a route drawn from where a player starts to the
+      target they should reach, and plain labels. The mark is that route: origin node, a turn,
+      and the target ring.</p>
+    </div>
+  </section>
+
+  <div class="row" style="grid-template-columns: 1fr">
+    <div class="sheet">
+      <h2>Logo</h2>
+      <p class="note">Full colour on white and board. White on route green and on ink. Ink only for single-colour print.
+      The wordmark is drawn, not typeset, so it renders identically everywhere.</p>
+      <div class="row logos" style="margin-bottom:0">
+        <div class="tile" style="background:var(--surface);border:1px solid var(--grid)"><img src="../logo/onebe-lockup-horizontal-full.svg" alt=""></div>
+        <div class="tile" style="background:var(--route)"><img src="../logo/onebe-lockup-horizontal-white.svg" alt=""></div>
+        <div class="tile" style="background:var(--ink)"><img src="../logo/onebe-lockup-horizontal-white.svg" alt=""></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row two">
+    <div class="sheet">
+      <h2>App icon and favicon</h2>
+      <p class="note">The favicon is a reduced mark on a 16-pixel grid: at that size the target is a solid disc.</p>
+      <div class="icons">
+        <figure><img src="../app-icon/onebe-app-icon.svg" width="160" alt="">App icon</figure>
+        <figure><img src="../app-icon/onebe-app-icon.svg" width="64" alt="">64</figure>
+        <figure><img src="../favicon/favicon.svg" width="32" alt="">32</figure>
+        <figure><img src="../favicon/favicon.svg" width="16" alt="">16</figure>
+        <figure><img src="../logo/onebe-lockup-stacked-full.svg" height="122" alt="">Stacked</figure>
+      </div>
+    </div>
+    <div class="sheet type">
+      <h2>Typography: Archivo</h2>
+      <p class="note">One variable family (OFL-1.1) with width and weight axes. Wider and heavier for headings, normal width for reading.</p>
+      <div class="sample"><span>Display 40/48, 700, width 112</span><div style="font-size:40px;line-height:48px;font-weight:700;font-stretch:112%">Rotations that win rounds</div></div>
+      <div class="sample"><span>Heading 24/32, 650, width 106</span><div style="font-size:24px;line-height:32px;font-weight:650;font-stretch:106%">Lesson 3: Holding a site after the plant</div></div>
+      <div class="sample"><span>Body 16/24, 400</span><div style="font-size:16px;line-height:24px">Watch the minimap before you commit. If two teammates are already covering the long route, take the short one and trade.</div></div>
+      <div class="sample"><span>Small 14/20, 450</span><div style="font-size:14px;line-height:20px;font-weight:450;color:var(--muted)">Generated 4 minutes ago from 6 sources. 2 claims need review.</div></div>
+    </div>
+  </div>
+
+  <div class="row" style="grid-template-columns: 1fr">
+    <div class="sheet">
+      <h2>Colour</h2>
+      <p class="note">Every text pair meets WCAG 2.2 AA (4.5:1), checked by tools/check_contrast.py. Marker amber is for graphics only and needs an ink outline or label on light surfaces (1.89:1 on white).
+      Teal and ember are 1.1:1 against each other, so diagrams always pair them with a shape or label.</p>
+      <div class="swatches">
+        <div class="sw"><div class="chip" style="background:var(--ink);color:#fff">Ink</div><div class="meta"><b>#17212B</b>Text 16.3:1 on white</div></div>
+        <div class="sw"><div class="chip" style="background:var(--muted);color:#fff">Muted</div><div class="meta"><b>#4D5B66</b>Secondary text 7.0:1</div></div>
+        <div class="sw"><div class="chip" style="background:var(--route);color:#fff">Route</div><div class="meta"><b>#0D6A57</b>Primary 6.5:1</div></div>
+        <div class="sw"><div class="chip" style="background:var(--route-dark);color:#fff">Route dark</div><div class="meta"><b>#094F41</b>Hover, pressed</div></div>
+        <div class="sw"><div class="chip" style="background:var(--route-tint);color:var(--route-dark)">Route tint</div><div class="meta"><b>#E1F0EC</b>Selected, active nav</div></div>
+        <div class="sw"><div class="chip" style="background:var(--board);color:var(--ink)">Board</div><div class="meta"><b>#F2F5F4</b>App background</div></div>
+        <div class="sw"><div class="chip" style="background:var(--grid);color:var(--ink)">Grid</div><div class="meta"><b>#D3DCD9</b>Lines, dividers</div></div>
+        <div class="sw"><div class="chip" style="background:var(--marker);color:var(--ink)">Marker</div><div class="meta"><b>#F0B23A</b>Target, highlights</div></div>
+        <div class="sw"><div class="chip" style="background:var(--teal);color:#fff">Teal</div><div class="meta"><b>#0F7F7A</b>Diagram side A</div></div>
+        <div class="sw"><div class="chip" style="background:var(--ember);color:#fff">Ember</div><div class="meta"><b>#B8461B</b>Diagram side B</div></div>
+        <div class="sw"><div class="chip" style="background:var(--danger);color:#fff">Danger</div><div class="meta"><b>#B3261E</b>Errors 6.5:1</div></div>
+        <div class="sw"><div class="chip" style="background:var(--success);color:#fff">Success</div><div class="meta"><b>#1E7A3C</b>Passed 5.4:1</div></div>
+        <div class="sw"><div class="chip" style="background:var(--info);color:#fff">Info</div><div class="meta"><b>#1F5EA8</b>Notices 6.5:1</div></div>
+        <div class="sw"><div class="chip" style="background:#FBEFD6;color:var(--warning)">Warning</div><div class="meta"><b>#875400</b>Warning text 6.4:1</div></div>
+        <div class="sw"><div class="chip" style="background:var(--surface);color:var(--ink)">Surface</div><div class="meta"><b>#FFFFFF</b>Panels, inputs</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row" style="grid-template-columns: 1fr">
+    <div class="sheet">
+      <h2>Visual language: schematic diagrams</h2>
+      <p class="note">Original schematic diagrams only, never game maps, art or logos (GAME_IP_POLICY guardrails 1 and 3). Zones are plain shapes, routes are rounded strokes with an origin node and a target ring, and sides differ by shape as well as colour.</p>
+      <div class="diagram">
+        <svg viewBox="0 0 960 360" width="100%" role="img" aria-label="Example schematic: two routes from a start zone to a target zone">
+          <defs>
+            <pattern id="g" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#D3DCD9" stroke-width="1"/></pattern>
+            <pattern id="hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V10" stroke="#B8461B" stroke-width="2" opacity=".35"/></pattern>
+          </defs>
+          <rect width="960" height="360" rx="4" fill="#F2F5F4"/>
+          <rect width="960" height="360" fill="url(#g)"/>
+          <rect x="40" y="220" width="200" height="100" rx="6" fill="#E1F0EC" stroke="#0D6A57" stroke-width="2"/>
+          <text x="56" y="306" font-size="16" font-weight="600" fill="#094F41" font-family="Archivo">Start zone</text>
+          <rect x="680" y="40" width="240" height="140" rx="6" fill="url(#hatch)" stroke="#B8461B" stroke-width="2"/>
+          <text x="904" y="166" text-anchor="end" font-size="16" font-weight="600" fill="#17212B" font-family="Archivo">Target zone</text>
+          <rect x="400" y="140" width="120" height="80" rx="4" fill="#D3DCD9"/>
+          <text x="416" y="186" font-size="14" fill="#4D5B66" font-family="Archivo">Cover</text>
+          <path d="M120 250V150C120 106 156 70 200 70H720" fill="none" stroke="#0F7F7A" stroke-width="6" stroke-linecap="round"/>
+          <path d="M200 250C320 250 360 280 560 280C660 280 700 220 760 140" fill="none" stroke="#0F7F7A" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 14"/>
+          <circle cx="120" cy="250" r="10" fill="#0F7F7A"/><circle cx="200" cy="250" r="10" fill="#0F7F7A"/>
+          <circle cx="748" cy="70" r="16" fill="none" stroke="#F0B23A" stroke-width="7"/>
+          <circle cx="748" cy="70" r="5" fill="#17212B"/>
+          <path d="M840 90l14 24h-28z" fill="#B8461B"/><path d="M870 120l14 24h-28z" fill="#B8461B"/>
+          <text x="560" y="62" font-size="14" font-weight="600" fill="#17212B" font-family="Archivo">1. Long route</text>
+          <text x="420" y="312" font-size="14" font-weight="600" fill="#17212B" font-family="Archivo">2. Short route (dotted)</text>
+        </svg>
+        <div class="legend">
+          <div><svg width="36" height="20"><circle cx="10" cy="10" r="8" fill="#0F7F7A"/></svg>Side A: circles, teal</div>
+          <div><svg width="36" height="20"><path d="M10 2l9 16H1z" fill="#B8461B"/></svg>Side B: triangles, ember</div>
+          <div><svg width="36" height="20"><path d="M2 10H34" stroke="#0F7F7A" stroke-width="5" stroke-linecap="round"/></svg>Primary route: solid</div>
+          <div><svg width="36" height="20"><path d="M2 10H34" stroke="#0F7F7A" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 8"/></svg>Alternative route: dotted</div>
+          <div><svg width="36" height="20"><circle cx="18" cy="10" r="7" fill="none" stroke="#F0B23A" stroke-width="4"/><circle cx="18" cy="10" r="2.5" fill="#17212B"/></svg>Target: amber ring, ink centre</div>
+          <div class="ui"><button class="btn primary">Generate course</button><button class="btn secondary">Save draft</button><span class="status">In review</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
