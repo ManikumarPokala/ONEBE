@@ -2,6 +2,14 @@
 
 export type Role = "admin" | "designer" | "reviewer" | "viewer";
 
+/** Role names as people read them (docs/UI_UX_GUIDELINES.md wording rules), in display order. */
+export const ROLE_LABELS: Record<Role, string> = {
+  designer: "Course Designer",
+  reviewer: "Domain Reviewer",
+  admin: "Admin",
+  viewer: "Viewer",
+};
+
 export interface User {
   id: string;
   email: string;

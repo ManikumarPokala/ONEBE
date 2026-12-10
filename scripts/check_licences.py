@@ -25,7 +25,7 @@ OWN_PACKAGES = {"onebe-api", "onebe-contracts", "@onebe/web", "onebe"}
 
 ALLOWED = re.compile(
     r"\b(MIT|BSD|Apache|ISC|PSFL?|Python Software Foundation|Python-2\.0|MPL|Mozilla Public"
-    r"|CC0|BlueOak|Unlicense|0BSD|Zlib|Public Domain)\b",
+    r"|CC0|BlueOak|Unlicense|0BSD|Zlib|Public Domain|OFL|SIL Open Font)\b",
     re.IGNORECASE,
 )
 DENIED = re.compile(
