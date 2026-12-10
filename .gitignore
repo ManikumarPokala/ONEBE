@@ -1,0 +1,48 @@
+# --- Secrets (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+service-account*.json
+.claude/settings.local.json
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# --- Node ---
+node_modules/
+.pnpm-store/
+*.tsbuildinfo
+storybook-static/
+playwright-report/
+test-results/
+blob-report/
+
+# --- Local runtime data ---
+.data/
+var/
+*.log
+/models/
+/renders/
+/exports/

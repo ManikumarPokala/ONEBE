@@ -1,0 +1,22 @@
+name: PO decision needed
+description: A decision only the Product Owner can make (scope, cost, licence, production, game IP)
+title: "[PO DECISION] "
+labels: ["po-decision"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Decision needed
+    validations:
+      required: true
+  - type: textarea
+    id: options
+    attributes:
+      label: Options and trade-offs
+      description: Include cost impact and a recommendation.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: What is blocked until decided

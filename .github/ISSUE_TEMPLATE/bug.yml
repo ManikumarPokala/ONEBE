@@ -1,0 +1,37 @@
+name: Defect
+description: Something does not work as specified
+title: "[BUG] "
+labels: ["type:bug"]
+body:
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - critical — data loss, security hole, or a release journey fully blocked
+        - high — core journey broken with no reasonable workaround
+        - medium — feature broken with a workaround
+        - low — cosmetic or minor
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Logs, screenshots, failing test, environment, commit SHA.
+  - type: input
+    id: prd
+    attributes:
+      label: Related PRD section or story ID
