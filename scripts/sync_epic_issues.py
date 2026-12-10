@@ -16,6 +16,7 @@ from pathlib import Path
 
 TRACEABILITY = Path("docs/delivery/TRACEABILITY.md")
 REPO_URL = "https://github.com/ManikumarPokala/ONEBE"
+MANAGED_LABEL = re.compile(r"^(type:epic|ws:\w+|phase:\d)$")
 HEADER = re.compile(r"(E\d+) (.+?) \[(ws:\w+)\] — Phases? ([\d–, ]+) — (.+)")
 
 
@@ -68,7 +69,9 @@ def main() -> None:
         rows = [r for r in block.splitlines() if r.startswith(f"| {eid}-S")]
         body = build_body(eid, title, ws, phases, prd, rows)
         current = json.loads(gh("issue", "view", number, "--json", "title,body,labels"))
-        have = {label["name"] for label in current["labels"]}
+        # Only labels this script owns are compared and changed. Others (blocker, po-decision,
+        # severity:*) are left alone.
+        have = {label["name"] for label in current["labels"] if MANAGED_LABEL.match(label["name"])}
         want = {"type:epic", ws} | {f"phase:{p}" for p in phases_of(phases)}
         new_title = f"[EPIC] {eid} {title}"
         changed = current["body"].strip() != body.strip() or current["title"] != new_title or have != want
