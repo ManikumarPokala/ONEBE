@@ -49,7 +49,7 @@ Shared interfaces between workstreams. Producers and consumers both validate aga
   - the OpenAPI 3.1 document is valid
   - every `$ref` in the OpenAPI file and the schemas resolves (`openapi-spec-validator` alone misses some, such as request bodies)
   - every document schema is used by the API
-  - every `/api` operation declares `x-onebe-roles`, and no course, run or export write is granted to `admin` or `viewer`
+  - every `/api` operation declares `x-onebe-roles` or is marked `x-onebe-public` (sign-in only, with `security: []`), and no course, run or export write is granted to `admin` or `viewer`
   - create and edit schemas (including `AssessmentItemCreate` and `AssessmentItemEdit`) reject every server-owned field (for example, a designer cannot send `status: approved`)
   - edit schemas require `base_version`, and hand-made assessment items need no server fields
   - clients cannot send a claim's verification status, only text and proposed sources
@@ -64,3 +64,4 @@ Conventions are decided in [ADR 0010](../docs/adr/0010-contract-conventions.md).
 | Version | Date | Change |
 | --- | --- | --- |
 | 0.1.0 | 2026-12-10 | First draft (Phase 1) |
+| 0.1.1 | 2026-12-10 | `/ready` and `/api/v1/auth/dev-login` added, logout declares 403 (CSRF), `x-onebe-public` marks sign-in. Skeleton PR, label `contract-change`. |
