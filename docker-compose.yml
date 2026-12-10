@@ -1,0 +1,63 @@
+# Local development stack. Run: docker compose up --build
+# Ports bind to 127.0.0.1 only. Credentials here are local throwaway values, never used in GCP
+# (Secret Manager there, CLAUDE.md). Override them in a git-ignored .env if you like.
+name: onebe
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: onebe
+      POSTGRES_USER: onebe
+      POSTGRES_PASSWORD: ${ONEBE_LOCAL_DB_PASSWORD:-onebe-local-only}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U onebe -d onebe"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./apps/api
+    environment:
+      ONEBE_ENV: local
+      ONEBE_AUTH_MODE: dev
+      ONEBE_LOG_LEVEL: INFO
+      ONEBE_WEB_ORIGIN: http://localhost:5173
+      ONEBE_DATABASE_URL: postgresql+psycopg://onebe:${ONEBE_LOCAL_DB_PASSWORD:-onebe-local-only}@postgres:5432/onebe
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      ONEBE_API_PROXY: http://api:8000
+    ports:
+      - "127.0.0.1:5173:5173"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:5173/ || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # Optional GCS emulator for storage work (Phase 3+): docker compose --profile storage up
+  storage:
+    image: fsouza/fake-gcs-server:1.56.1
+    profiles: [storage]
+    command: ["-scheme", "http", "-port", "4443", "-external-url", "http://localhost:4443"]
+    ports:
+      - "127.0.0.1:4443:4443"
+
+volumes:
+  postgres-data:

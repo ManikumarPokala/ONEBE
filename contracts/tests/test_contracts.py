@@ -179,6 +179,12 @@ def test_every_api_operation_declares_roles() -> None:
                 continue
             if not path.startswith("/api/"):
                 continue
+            if op.get("x-onebe-public") is True:
+                # Only sign-in may be public, and it must say so twice: no auth, no roles.
+                assert path.startswith("/api/v1/auth/"), f"{method.upper()} {path} is public"
+                assert op.get("security") == [], f"{method.upper()} {path}: public needs security: []"
+                assert "x-onebe-roles" not in op, f"{method.upper()} {path} is public and has roles"
+                continue
             roles = op.get("x-onebe-roles")
             assert roles, f"{method.upper()} {path} has no x-onebe-roles"
             assert set(roles) <= allowed, f"{method.upper()} {path} has unknown roles {roles}"

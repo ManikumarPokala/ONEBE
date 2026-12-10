@@ -8,6 +8,13 @@ Every scope change needs PO approval, recorded under the release where it lands 
 
 ### Added
 - Journey map, information architecture and navigation model (`docs/UI_UX_GUIDELINES.md`, E16-S01): 22 screen IDs with routes, roles and APIs; way in, next step and way back for every screen; journeys J1–J6; screen-state, error-recovery, interaction and wording rules.
+- Skeleton (Phase 1, deliverable 5):
+  - `apps/api`: FastAPI health and readiness, dev sign-in (local and test only; off unless configured), server-side sessions rotated at sign-in, CSRF, a role guard on every route checked against the contract's roles, problem-details errors for every failure.
+  - `apps/web`: React sign-in, one authenticated page, sign-out, not-found page.
+  - Docker Compose with PostgreSQL 16.
+  - CI gates: lint, types, unit, integration, contract, end-to-end with axe, Compose, gitleaks, OSV-Scanner, pip-audit, pnpm audit, licence gate (compound licence expressions), no-paid-AI check (every text file), tests for both policy scripts, zizmor.
+  - ADR 0011.
+- Contracts: `/ready` and `/api/v1/auth/dev-login` documented, and logout declares 403 (CSRF). Public operations are marked `x-onebe-public`.
 - Research: `docs/research/GG_LIFE.md` (public pages only, robots.txt respected) and `docs/research/GAME_IP_POLICY.md` (KRAFTON, Garena, Riot) with ONEBE guardrails; blocker B-006 (commercial use of game IP) and PO question Q-5 (VALORANT). The guardrail 3 map-layout checks were added to the acceptance criteria of E04-S01, E10-S01, E10-S02 and E11-S01.
 - Architecture ADRs 0001–0009 (frameworks, data, workflow engine, model serving, model candidates, renderer and subtitles, auth, cost model), `docs/ARCHITECTURE.md`, `docs/MODEL_EVALUATION.md`, `docs/THIRD_PARTY_LICENSES.md`; blockers B-007 to B-010.
 - Contracts v0.1.0: JSON Schemas (2020-12) for the seven inputs, course plan, course, lesson, assessment item, storyboard scene and QA report; OpenAPI 3.1 draft; valid/invalid examples and validation tests; ADR 0010 (contract conventions).
