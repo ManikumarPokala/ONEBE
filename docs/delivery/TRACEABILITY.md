@@ -69,7 +69,7 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 ### E04 Game packs and knowledge base [ws:ai] — Phase 3 — §2, §8
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
-| E04-S01 | Game pack format | A game pack is config plus knowledge base plus patch version plus pronunciation lexicon, validated by a JSON Schema. Adding a game needs no code change | |
+| E04-S01 | Game pack format | A game pack is config plus knowledge base plus patch version plus pronunciation lexicon plus a list of real map and location names (used by the map-layout QA check, GAME_IP_POLICY guardrail 3), validated by a JSON Schema. Adding a game needs no code change | |
 | E04-S02 | BGMI, Free Fire, Valorant packs | All three packs load and validate. Each has a current patch version and source-tagged knowledge entries | |
 | E04-S03 | Source tagging | Every knowledge entry carries a source (URL or named GG Life expert) and a verified date. Entries without a source are marked unverified | |
 | E04-S04 | Course records patch | Every course stores the game pack patch version it was generated against, shown in the UI and the export manifest | |
@@ -119,15 +119,15 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 ### E10 QA and domain review [ws:ai] — Phase 4 — §5, §8
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
-| E10-S01 | Automated QA report | Each course gets a report covering structure completeness, objective coverage and unverified-claim flags, valid against `contracts/qa-report`. Media check results are added in Phase 5 (E11-S07) | |
-| E10-S02 | Domain review [ws:experience] | A Domain Reviewer can comment on, approve or reject game accuracy per lesson and per course | |
+| E10-S01 | Automated QA report | Each course gets a report covering structure completeness, objective coverage and unverified-claim flags, valid against `contracts/qa-report`. Media check results are added in Phase 5 (E11-S07), including a map-layout check that flags any `tactical_map` whose title or labels match the game pack's map and location names (GAME_IP_POLICY guardrail 3; a test plants a real map name and expects a flag) | |
+| E10-S02 | Domain review [ws:experience] | A Domain Reviewer can comment on, approve or reject game accuracy per lesson and per course. The review checklist includes "no diagram reproduces a real map layout" (GAME_IP_POLICY guardrail 3), the main control for unlabelled redraws | |
 | E10-S03 | Approval gate | Final export is refused until a Domain Reviewer has approved (API test) | |
 | E10-S04 | QA dashboard [ws:experience] | A screen shows QA results and review status, with links to each issue's location | |
 
 ### E11 Video pipeline: script, storyboard, scenes [ws:media] — Phase 5 — §6, §7
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
-| E11-S01 | Script and storyboard | Each lesson gets a script and storyboard saved as scene specs valid against `contracts/storyboard-scene` | |
+| E11-S01 | Script and storyboard | Each lesson gets a script and storyboard saved as scene specs valid against `contracts/storyboard-scene`. Storyboard rules ask for generic or fictional map layouts (GAME_IP_POLICY guardrail 3). Whether to add a `layout_basis` field to `tactical_map` is decided in the Phase 5 storyboard ADR | |
 | E11-S02 | Deterministic renderer | Diagrams, map schematics, text and motion graphics are rendered from code with the brand template. The same spec renders identically twice (hash test) | |
 | E11-S03 | Assembly | FFmpeg assembles 1920×1080, 30 fps, H.264 MP4, 2 to 5 minutes per lesson. ffprobe check in tests | |
 | E11-S04 | Scene regeneration | One scene re-renders and re-assembles without re-rendering the others | |

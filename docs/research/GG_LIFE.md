@@ -64,7 +64,7 @@
 6. Age statements conflict: 16+ for content, 18+ for accounts and India pathways, and "Youth Esports Development" in robots.txt.
 
 ## 4. Unknowns for the GG Life team
-1. **Valorant** is a v1 game pack in the PRD, and GG Life's code shows it planned (request-access picker, authoring template), but nothing is published. Is it a v1 game pack for ONEBE, and what is its timing? (BLOCKERS Q-5)
+1. **Valorant** is a v1 game pack in the PRD, and GG Life's public code suggests it is planned (request-access picker, authoring template), but nothing is published. Is it a v1 game pack for ONEBE, and what is its timing? (BLOCKERS Q-5)
 2. Will ONEBE-generated courses be **paid**? This decides the publisher IP position ([GAME_IP_POLICY.md](GAME_IP_POLICY.md), BLOCKERS B-006).
 3. Has GG Life or Fractal KX contacted KRAFTON, Garena or Riot, or signed any agreement with them?
 4. Intended course format (narrated video, text and quizzes, interactive) and languages beyond English?

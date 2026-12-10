@@ -12,7 +12,7 @@
 | Paid content using game IP | **Prohibited**: "You may not limit to paid access, sell, or license your content that includes BGMI IP to others for payment of any kind." | ToS: no commercial use, no derivative works of "Content" | **Prohibited without a written licence**: no commercial Projects, "including … any Project that involves a business or legal entity, or any Project where you gate the content with a paywall" |
 | Logos and trademarks | No use of "the name or any trademark, logo" without written consent (BGMI ToS §3(ad)). Nothing that looks "official". | Brand assets "stick to their original forms". No commercial grant stated. | Not allowed "anywhere in your Project or on any website, advertising material, video" without a licence, nor as search keywords |
 | IP claimed over locations and gameplay | Yes: "locations, concepts, artwork … methods of operation" | Yes: "locations, concepts … methods of operation" | Yes: "locations, location names … structural or landscape designs … methods of operation and gameplay" |
-| Route to permission | "official inquiry": battlegroundsindia_support@krafton.com | legal@garena.com (published for trademark notices). No creator licence route found. | Written licence agreement |
+| Route to permission | The guideline asks for "an official inquiry" for out-of-scope uses, and gives battlegroundsindia_support@krafton.com for partnership agreements and general questions | legal@garena.com (published for trademark notices). No creator licence route found. | Written licence agreement |
 
 ## KRAFTON: BGMI
 Sources:
@@ -61,17 +61,18 @@ Sources:
    - (b) diagrams that faithfully redraw **real map layouts**. All three claim locations; Riot also claims "location names". This applies even when the diagram is drawn from scratch.
    - (c) course text that names and explains characters, weapons, items, maps and mechanics in detail. A game course cannot teach without this, and it is the core of what ONEBE generates.
 3. Whether and how GG Life charges for ONEBE-generated game courses is a **PO and legal decision**. It is recorded as **BLOCKERS B-006**. GG Life's BGMI and Free Fire pathways are free today ([GG_LIFE.md](GG_LIFE.md)).
-4. **No VALORANT course is published on GG Life today**, though GG Life's code shows one planned ([GG_LIFE.md](GG_LIFE.md)). A paid VALORANT course needs a Riot licence enquiry first.
+4. **No VALORANT course is published on GG Life today**, though GG Life's public code suggests one is planned ([GG_LIFE.md](GG_LIFE.md)). A paid VALORANT course needs a Riot licence enquiry first.
 
 ## ONEBE guardrails (applied by default; changing them needs a PO decision)
 1. **Names only, descriptively.** Plain text, such as "a course about BGMI". No logos, stylised wordmarks, official colour schemes or "official"-looking presentation. No publisher marks in domains, handles or keywords.
 2. **Notice on every export:** a trademark and non-affiliation notice on the course page, video end card, slides and PDFs. Example: "BGMI and BATTLEGROUNDS MOBILE INDIA are trademarks of KRAFTON, Inc. This course is independent and is not affiliated with, endorsed by, or sponsored by KRAFTON." Use the matching entity for Garena ("Garena Online Private Limited") and for Riot ("Riot Games, Inc."). Never reuse the Jibber Jabber or gameplay-video notices. This implements E17-S04.
 3. **Diagrams teach principles on generic or fictional layouts by default.** Faithful redraws of real map layouts are **not generated** unless the PO approves after legal advice (B-006).
-   - **Scope.** This guardrail covers diagrams. Course *text* may name maps and locations descriptively when the lesson needs them (for example "rotating from a hot drop"), because game accuracy (PRD §8) depends on it. That default is part of the B-006 decision, and the PO can tighten it.
+   - **Scope.** This guardrail covers diagrams. Course *text* may name maps and locations descriptively when the lesson needs them (for example naming the map and the drop location a rotation starts from), because game accuracy (PRD §8) depends on it. That default is part of the B-006 decision, and the PO can tighten it.
    - **Enforcement.** The `tactical_map` contract cannot enforce this on its own: it allows up to 30 shapes of 3 to 24 points with free-text labels, so it cannot tell a fictional layout from a real map. Enforcement therefore has three layers, built in the phases noted:
-     - (i) The diagram prompt and storyboard rules (Phase 4, E11-S01) ask for generic or fictional layouts.
-     - (ii) An automated QA check (E10-S01, E17-S03) flags any `tactical_map` whose title or labels match a real map or location name from the game pack's term list.
-     - (iii) The Domain Reviewer checklist (E10-S02) includes "no diagram reproduces a real map layout".
+     - (i) The diagram prompt and storyboard rules (Phase 5, E11-S01) ask for generic or fictional layouts.
+     - (ii) An automated QA check (E10-S01, Phase 5 media checks) flags any `tactical_map` whose title or labels match a real map or location name from the game pack's map and location list (a game-pack field added by E04-S01). It cannot catch an unlabelled redraw.
+     - (iii) The Domain Reviewer checklist (E10-S02) includes "no diagram reproduces a real map layout". This human check is the main control.
+   - These checks are written into the acceptance criteria of E04-S01, E10-S01, E10-S02 and E11-S01 in [TRACEABILITY.md](../delivery/TRACEABILITY.md), so QA tests them.
    - **Trade-off.** Generic layouts teach principles (rotation, cover, timing) but not map-specific routes. If GG Life wants map-specific diagrams, that is part of the B-006 decision.
 4. **No gameplay capture, screenshots or game audio**, ever.
 5. **Paid-release gate:** no game-specific course is sold until B-006 is resolved, with written permission where needed.
