@@ -23,7 +23,7 @@ Every v1 screen in PRD §10 has an ID used across the designs, tests and code. R
 | S10 | Video workspace (storyboard and scenes) | `/courses/:id/videos` and `/courses/:id/lessons/:lessonId/video` | designer edits; others read | `listLessonScenes`, `updateScene`, `produceMedia`, `listCourseAssets`, `requestRegeneration` | E11, E12 |
 | S11 | Asset library | `/assets` | all | `listAssets`, `listCourseAssets`, `assetContentUrl` (live in Phase 5) | E16-S06, E13 |
 | S12 | QA and review | `/courses/:id/review` | reviewer decides; designer responds; others read | `getQaReport`, `submitReview` | E10-S01, E10-S02, E10-S04 |
-| S13 | Course preview (lessons, slides, images, diagrams, videos) | `/courses/:id/preview` | all | `getCourse`, `getLesson`, `listAssessmentItems`, `listScenes`; media files need gap G11 | E16-S06, E13-S06 |
+| S13 | Course preview (lessons and assessments; media files via S10/S11) | `/courses/:id/preview` | all | `getCourse`, `getLesson`, `listAssessmentItems` (media previews live in S10/S11) | E16-S06, E13-S06 |
 | S14 | Export (package contents, start, download) | `/courses/:id/export` | designer starts; reviewer, admin and viewer download | `startExport`, `getExport` | E14-S01, E14-S02 |
 | S15 | Generation history | `/courses/:id/history` and `/history` | all | `listRuns`, `getRun` | E16-S06, E06-S05 |
 | S16 | Settings: users and audit log | `/settings/users` | admin | planned (Phase 3) | E20-S01, E03-S03 |
@@ -129,7 +129,7 @@ flowchart TD
   S19 --> S12
   S13 --> S08
   S08 --> S13
-  S11 --> S13
+  S11 --> S10
 ```
 
 ## 3. Screen contracts: way in, next step, way back
@@ -234,7 +234,7 @@ These journeys need API operations that `contracts/openapi.yaml` 0.1.1 does not 
 | G8 | Re-assemble a video after editing a scene (S10) | No assemble operation | Phase 5 (E11-S04) | Regenerating a scene re-assembles automatically |
 | G9 | Course status after a rejection | `submitReview` allows `rejected`; `course.status` has no such value | Phase 4 (E10-S02) | See 3.1 "Reject" |
 | G10 | **Compare with previous** (J3) | No version listing or diff operation | Phase 4 (E09-S04) | Not built before the operation exists |
-| G11 | Preview of images, diagrams, slides and videos (S13, S11) | No operation returns media files or their URLs | Phase 5 (E13-S06, E16-S06) | S13 previews lesson text and assessments only |
+| G11 | Preview of images, diagrams, slides and videos (S13, S11) | `0.6.0-draft` adds `listAssets` / `listCourseAssets` / `content` for S11 & S10; learner S13 video/slide embed remains optional for Phase 6 | Closed for S11/S10 in Phase 5 (E13-S06, E16-S06) | S13 previews lesson text and assessments; S10 & S11 preview all rendered media files |
 | G12 | Regenerate a module's slide deck or a lesson's handout without regenerating its text | `requestRegeneration` has no media-only target | Phase 5 (E13-S02, E13-S03) | Media regenerate with their module or lesson |
 
 ## 5. Screen states (every screen)
