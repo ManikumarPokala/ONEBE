@@ -7,6 +7,7 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
+- Phase 5 completion delivery report (`docs/delivery/sprints/PHASE_5_REPORT.md`), traceability updates across `E02-S03`, `E02-S05`, `E06-S03`, `E09-S03`, `E10-S01`, `E11-S01`–`E11-S08`, `E12-S01`–`E12-S03`, `E13-S01`–`E13-S06`, `E16-S02`–`E16-S08`, `E17-S03`–`E17-S04`, and `E18-S03` (`docs/delivery/TRACEABILITY.md`), `B-007` pluggable TTS & `B-010` Phase 5 local Manim/FFmpeg benchmark references (`docs/delivery/BLOCKERS.md`), and live `S10`/`S11` navigation reference (`docs/UI_UX_GUIDELINES.md`), confirming **$0.00** GCP spend, zero downloaded TTS weights (`B-007`), and Hard Stops 2 & 3 intact ahead of PO Phase 5 review.
 - Phase 5.3 Live Video Workspace (`S10`), Asset Library (`S11`), & 3-Game Media E2E (`apps/web/`, `E11-S01`–`E11-S08`, `E12-S01`–`E12-S03`):
   - Added OpenAPI `0.6.0-draft` media types (`MediaAssetKind`, `MediaAsset`, `MediaTelemetry`, `ProduceMediaRequest`, `MediaProductionResponse`, `SceneEdit`) and API client methods (`listLessonScenes`, `updateScene`, `produceMedia`, `listCourseAssets`, `listAssets`, `fetchAssetText`) in `apps/web/src/screens/types.ts` and `apps/web/src/api.ts`.
   - Wired global `Assets` nav (`/assets`) in `ShellLayout.tsx` and course `Videos` nav (`/courses/:courseId/videos` and `/courses/:courseId/lessons/:lessonId/video`) in `courseHelpers.ts`, `CourseSubPages.tsx`, and `App.tsx`, keeping all 312 Storybook baselines untouched.

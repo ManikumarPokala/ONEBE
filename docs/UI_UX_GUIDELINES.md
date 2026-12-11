@@ -20,8 +20,8 @@ Every v1 screen in PRD §10 has an ID used across the designs, tests and code. R
 | S07 | Curriculum editor | `/courses/:id/curriculum` | designer edits; others read | `getCourse`, `updateCourse`, `requestRegeneration` | E07-S02, E09-S01 |
 | S08 | Lesson editor | `/courses/:id/lessons/:lessonId` | designer edits; others read | `getLesson`, `updateLesson`, `requestRegeneration` | E07-S03, E09-S02, E09-S03 |
 | S09 | Assessment builder | `/courses/:id/assessments` | designer edits; others read | `listAssessmentItems`, `createAssessmentItem`, `updateAssessmentItem`, `deleteAssessmentItem` | E08-S01–S03 |
-| S10 | Video workspace (storyboard and scenes) | `/courses/:id/lessons/:lessonId/video` | designer edits; others read | `listScenes`, `updateScene`, `requestRegeneration` | E11, E12 |
-| S11 | Asset library | `/assets` and `/courses/:id/assets` | all | planned (Phase 5) | E16-S06, E13 |
+| S10 | Video workspace (storyboard and scenes) | `/courses/:id/videos` and `/courses/:id/lessons/:lessonId/video` | designer edits; others read | `listLessonScenes`, `updateScene`, `produceMedia`, `listCourseAssets`, `requestRegeneration` | E11, E12 |
+| S11 | Asset library | `/assets` | all | `listAssets`, `listCourseAssets`, `assetContentUrl` (live in Phase 5) | E16-S06, E13 |
 | S12 | QA and review | `/courses/:id/review` | reviewer decides; designer responds; others read | `getQaReport`, `submitReview` | E10-S01, E10-S02, E10-S04 |
 | S13 | Course preview (lessons, slides, images, diagrams, videos) | `/courses/:id/preview` | all | `getCourse`, `getLesson`, `listAssessmentItems`, `listScenes`; media files need gap G11 | E16-S06, E13-S06 |
 | S14 | Export (package contents, start, download) | `/courses/:id/export` | designer starts; reviewer, admin and viewer download | `startExport`, `getExport` | E14-S01, E14-S02 |
@@ -148,7 +148,7 @@ For every screen: how people arrive, the one primary next step, and how they lea
 | S08 | S07 lesson row; QA issue link from S12; S13 **Back to editing** | Edit (autosaves); **Regenerate lesson**; **Open video** (S10); **Preview lesson** (S13); next or previous lesson | Breadcrumb → S07 |
 | S09 | Course nav; QA issue link | Edit an item (autosaves); **Add item**; **Regenerate item** | Breadcrumb → S06 |
 | S10 | S08 **Open video**; course nav Videos (lesson picker) | Edit a scene; **Regenerate scene** (the video re-assembles after it, gap G8) | Breadcrumb → S08 |
-| S11 | Global nav Assets; course nav (filtered) | **Preview** an asset (S13, E13-S06); open its parent (lesson, scene) | Global nav; breadcrumb |
+| S11 | Global nav Assets | **Preview** an asset (`Dialog` modal); open its parent (`Video workspace`, course) | Global nav; course links |
 | S12 | Course nav; S19; S06 status banner | Reviewer: **Approve**, **Request changes** or **Reject**. Designer: open each issue's location, then **Send for review** (gap G7) | Breadcrumb → S06 |
 | S13 | Course nav; S06; S08 **Preview lesson**; S11 **Preview** | Next or previous lesson; **Back to editing** (designer) opens S08 for the lesson being previewed | Breadcrumb → S06 |
 | S14 | Course nav; S06 when approved or exported | Review the package contents, **Start export**, then **Download ZIP**. Returning later needs gap G4 | Breadcrumb → S06 |
