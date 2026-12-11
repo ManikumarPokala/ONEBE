@@ -16,7 +16,7 @@
 | `design/tokens/dist/tokens.ts` and `apps/web/src/design/tokens.ts` | TypeScript (charts, canvas, tests) |
 | `apps/web/public/favicon.*`, `apple-touch-icon.png`, `apps/web/src/assets/onebe-*.svg` | Copied from `design/brand/` so the web app builds from `apps/web` alone |
 
-The video and slide templates (deliverable 6, in progress) are to read `tokens.json` directly from Python.
+The video, slide and handout templates (`services/media`, deliverable 6) read `tokens.json` directly from Python (`onebe_media/theme.py`); a test fails if a brand hex value is hard-coded anywhere else in that package.
 
 The build fails, and CI runs it with `--check`, when:
 - a generated or copied file is stale;
