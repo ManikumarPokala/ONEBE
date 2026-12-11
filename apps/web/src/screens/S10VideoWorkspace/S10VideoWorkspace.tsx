@@ -104,7 +104,7 @@ export function S10VideoWorkspace({
     return (
       <div className="screen">
         {header}
-        <div className="video-empty">
+        <div className="screen-empty">
           <EmptyState
             illustration="assets"
             title="This lesson's video isn't made yet"

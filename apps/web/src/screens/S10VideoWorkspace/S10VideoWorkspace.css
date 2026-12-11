@@ -1,11 +1,4 @@
 /* S10 Video workspace. */
-.video-empty {
-  padding: var(--onebe-space-16) 0;
-  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
-  border-radius: var(--onebe-radius-md);
-  background: var(--onebe-color-bg-surface);
-}
-
 .video-scenes {
   display: grid;
   gap: var(--onebe-space-12);

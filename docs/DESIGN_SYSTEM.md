@@ -121,8 +121,8 @@ One icon per meaning across the product:
 | Delete | `trash-2` |
 | Version history | `git-compare` |
 | Course overview | `panels-top-left` |
-| Plan (inferences) | `sliders-horizontal` |
-| Curriculum | `list-tree` |
+| Plan (inferences) | `list-tree` |
+| Curriculum | `layout-list` |
 | Preview | `eye` |
 | Add (objective, lesson, item) | `plus` |
 | Slide deck | `presentation` |

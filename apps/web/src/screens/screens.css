@@ -356,3 +356,32 @@
   line-height: var(--onebe-font-style-body-line-height);
   font-weight: var(--onebe-font-weight-semibold);
 }
+
+/* An empty or placeholder region on a page: the EmptyState on a bordered surface. */
+.screen-empty {
+  padding: var(--onebe-space-24) 0;
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-surface);
+}
+
+/* A toolbar of filters above a list. */
+.screen-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--onebe-space-12);
+}
+
+.screen-filters > * {
+  min-width: calc(var(--onebe-space-80) * 2);
+}
+
+/* A section title with its filters or actions on the right. */
+.screen-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--onebe-space-16);
+}

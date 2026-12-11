@@ -741,3 +741,37 @@ export const models = [
   },
   { role: "Narration", name: "Kokoro 82M", model_id: "hexgrad/Kokoro-82M", licence: "Apache-2.0" },
 ];
+
+/* ---- Assets (S11; the asset listing is planned for Phase 5, gap G11) ------------------------ */
+
+export type AssetKind = "video" | "slides" | "handout" | "diagram" | "subtitles";
+
+/** One generated file as the asset library lists it (UI only until the Phase 5 listing exists). */
+export interface AssetRow {
+  id: string;
+  kind: AssetKind;
+  name: string;
+  course_id: string;
+  course_title: string;
+  /** Where the asset is used, with the link to that place. */
+  used_in: { label: string; to: string };
+  format: string;
+  updated_at: string;
+}
+
+const ZONE = "Zone rotations for new squads";
+const CLASH = "Clash Squad economy basics";
+const CLASH_ID = id("crs", 104);
+const zoneLesson = (index: number) => `/courses/${COURSE_ID}/lessons/${lesson(index)}`;
+
+export const assets: AssetRow[] = [
+  { id: id("ast", 1), kind: "video", name: "1.2 Choosing a rotation path", course_id: COURSE_ID, course_title: ZONE, used_in: { label: "Lesson 1.2", to: `${zoneLesson(1)}/video` }, format: "MP4 · 2 min 52 s", updated_at: "2026-12-10T10:20:00Z" },
+  { id: id("ast", 2), kind: "subtitles", name: "1.2 Choosing a rotation path, English", course_id: COURSE_ID, course_title: ZONE, used_in: { label: "Lesson 1.2 video", to: `${zoneLesson(1)}/video` }, format: "VTT · 38 cues", updated_at: "2026-12-10T10:20:00Z" },
+  { id: id("ast", 3), kind: "diagram", name: "Ridge path against the direct line", course_id: COURSE_ID, course_title: ZONE, used_in: { label: "Lesson 1.2, scene 3", to: `${zoneLesson(1)}/video` }, format: "SVG and PNG", updated_at: "2026-12-10T10:04:00Z" },
+  { id: id("ast", 4), kind: "slides", name: "Module 1 deck: Reading the zone", course_id: COURSE_ID, course_title: ZONE, used_in: { label: "Module 1", to: `/courses/${COURSE_ID}/curriculum` }, format: "PPTX and PDF · 14 slides", updated_at: "2026-12-10T10:31:00Z" },
+  { id: id("ast", 5), kind: "handout", name: "1.2 Choosing a rotation path, handout", course_id: COURSE_ID, course_title: ZONE, used_in: { label: "Lesson 1.2", to: zoneLesson(1) }, format: "PDF · 2 pages", updated_at: "2026-12-10T10:33:00Z" },
+  { id: id("ast", 6), kind: "diagram", name: "Phase timer chart", course_id: COURSE_ID, course_title: ZONE, used_in: { label: "Lesson 1.1, scene 2", to: `${zoneLesson(0)}/video` }, format: "SVG and PNG", updated_at: "2026-12-10T09:58:00Z" },
+  { id: id("ast", 7), kind: "slides", name: "Module 2 deck: Early rotations", course_id: COURSE_ID, course_title: ZONE, used_in: { label: "Module 2", to: `/courses/${COURSE_ID}/curriculum` }, format: "PPTX and PDF · 12 slides", updated_at: "2026-12-10T10:36:00Z" },
+  { id: id("ast", 8), kind: "video", name: "1.1 Buying for the second round", course_id: CLASH_ID, course_title: CLASH, used_in: { label: "Lesson 1.1", to: `/courses/${CLASH_ID}` }, format: "MP4 · 3 min 05 s", updated_at: "2026-12-09T15:12:00Z" },
+  { id: id("ast", 9), kind: "slides", name: "Module 1 deck: Round economy", course_id: CLASH_ID, course_title: CLASH, used_in: { label: "Module 1", to: `/courses/${CLASH_ID}` }, format: "PPTX and PDF · 11 slides", updated_at: "2026-12-09T15:20:00Z" },
+];

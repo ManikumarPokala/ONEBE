@@ -1,0 +1,14 @@
+/* S11 Asset library. */
+.assets-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--onebe-space-8);
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.assets-name {
+  display: grid;
+  gap: var(--onebe-space-2);
+}

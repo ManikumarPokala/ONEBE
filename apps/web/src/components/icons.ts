@@ -58,6 +58,8 @@ import {
   ExternalLink,
   Eye,
   FileBraces,
+  LayoutList,
+  // Remove when feat/component-library is merged: it imports ListTree and defines plan itself.
   ListTree,
   Lock,
   MoveDown,
@@ -68,7 +70,6 @@ import {
   Printer,
   ScrollText,
   Search,
-  SlidersHorizontal,
   UserPlus,
   Users,
 } from "lucide-react";
@@ -117,8 +118,9 @@ export const icons = {
   resume: RotateCw,
   /* Screens (Phase 2, deliverable 5; docs/design/SCREENS.md). */
   overview: PanelsTopLeft,
-  plan: SlidersHorizontal,
-  curriculum: ListTree,
+  // Remove when feat/component-library is merged (it defines plan: ListTree).
+  plan: ListTree,
+  curriculum: LayoutList,
   preview: Eye,
   add: Plus,
   slides: Presentation,
