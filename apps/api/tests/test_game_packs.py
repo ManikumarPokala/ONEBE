@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -209,15 +211,17 @@ def test_registry_documents_are_isolated_copies() -> None:
 def test_packs_record_a_sourced_patch_version() -> None:
     """E04-S02 / PRD §8: each pack records a real patch with its official source and check date."""
     registry = GamePackRegistry.from_dir()
-    expected = {"bgmi": "4.7.0", "free-fire": "1.134.1", "valorant": "13.11"}
-    for pack_id, version in expected.items():
+    # Structural, so a pack refresh needs no test edit: a verified patch has a real version,
+    # an official https source and a valid check date.
+    for pack_id in ("bgmi", "free-fire", "valorant"):
         pack = registry.get(pack_id)
         assert pack is not None
-        assert pack.patch_version == version
         assert pack.patch_status == "verified"
+        assert pack.patch_version not in ("", "unverified")
+        assert re.fullmatch(r"\d+(\.\d+)+", pack.patch_version), pack.patch_version
         assert pack.patch_source_url is not None
         assert pack.patch_source_url.startswith("https://")
-        assert pack.patch_checked_at == "2026-12-11"
+        date.fromisoformat(pack.patch_checked_at)
 
 
 def test_free_fire_pack_targets_free_fire_india() -> None:

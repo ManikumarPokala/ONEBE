@@ -132,7 +132,7 @@
       "fact": "Smoke grenades provide temporary visual cover for revives and open crossings, cooked frag grenades flush defenders off hard cover, and stun or Molotov utility delays enemy pushes through narrow entries.",
       "tags": ["utility", "smokes", "grenades", "molotov", "throwables"],
       "status": "unverified",
-      "review_note": "Awaiting a named GG Life BGMI coach. v4.7.0 notes replace the Molotov with a Liquid Nitrogen Tank in Erangel Subzero only."
+      "review_note": "Awaiting a named GG Life BGMI coach. The v4.7.0 notes list Liquid Nitrogen Tanks among the new Erangel Subzero items; they do not say whether it replaces any existing throwable."
     },
     {
       "id": "bgmi.mechanics.gyro_controls",

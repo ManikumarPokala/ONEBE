@@ -21,7 +21,7 @@
   "patch_notes": "13.11 is the newest entry on the official VALORANT patch notes page on 2026-12-11. Match format details, economy, gunplay, tactics and the competitive map pool stay unverified until an official source is cited or a named GG Life VALORANT Domain Reviewer signs them off.",
   "enabled": true,
   "regions": ["India", "South Asia", "APAC", "EMEA", "Americas"],
-  "modes": ["Competitive (5v5)", "Unrated (5v5)", "Swiftplay", "Deathmatch", "The Range"],
+  "modes": ["Competitive (5v5)", "Unranked (5v5)", "Swiftplay", "Deathmatch", "The Range"],
   "defaults": {
     "module_count": 4,
     "lessons_per_module": 3,
