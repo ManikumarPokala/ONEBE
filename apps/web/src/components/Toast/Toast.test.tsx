@@ -110,7 +110,7 @@ describe("Toast", () => {
     setup(true);
     const trigger = screen.getByRole("button", { name: "Approve course" });
     fireEvent.click(trigger);
-    const [first, second] = screen.getAllByRole("button", { name: "Dismiss notification" });
+    const [first, second] = screen.getAllByRole("button", { name: "Dismiss notification" }) as [HTMLElement, HTMLElement];
     act(() => {
       trigger.focus();
     });

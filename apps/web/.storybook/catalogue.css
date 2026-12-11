@@ -79,3 +79,15 @@
   color: var(--onebe-color-text-muted);
   font-size: var(--onebe-font-style-caption-font-size);
 }
+
+/* Controls pinned to the viewport edges, for the tooltip collision stories. */
+.catalogue-edges {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  min-height: 50vh;
+}
+
+.catalogue-edges--bottom {
+  align-items: flex-end;
+}

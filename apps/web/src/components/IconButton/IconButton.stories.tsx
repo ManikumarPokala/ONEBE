@@ -30,3 +30,27 @@ export const Toolbar: Story = {
     </div>
   ),
 };
+
+/**
+ * Collision handling: controls at the very edges of the viewport. Their tooltips line up with the
+ * control's edge (or flip to the other side) instead of being clipped.
+ */
+export const TooltipsAtViewportEdges: Story = {
+  parameters: { layout: "fullscreen" },
+  render: () => (
+    <div className="catalogue-edges">
+      <IconButton icon={icons.home} label="Back to the course list" forceTooltip />
+      <IconButton icon={icons.close} label="Dismiss notification" forceTooltip />
+    </div>
+  ),
+};
+
+export const TooltipAboveAtRightEdge: Story = {
+  parameters: { layout: "fullscreen" },
+  render: () => (
+    <div className="catalogue-edges catalogue-edges--bottom">
+      <IconButton icon={icons.versionHistory} label="Compare with previous" forceTooltip tooltipPlacement="right" />
+      <IconButton icon={icons.delete} label="Delete lesson" forceTooltip tooltipPlacement="right" />
+    </div>
+  ),
+};

@@ -73,7 +73,7 @@ describe("ONEBE skeleton journey", () => {
 
     // The top bar renders a labelled and an icon-only Sign out and CSS shows one of them; jsdom
     // loads no CSS, so both are present here. The first is the labelled one.
-    await user.click(screen.getAllByRole("button", { name: "Sign out" })[0]);
+    await user.click(screen.getAllByRole("button", { name: "Sign out" })[0] as HTMLElement);
     expect(await screen.findByRole("heading", { name: "Sign in to ONEBE" })).toBeInTheDocument();
     const logoutCall = fetchMock.mock.calls[2];
     expect(logoutCall?.[0]).toBe("/api/v1/auth/logout");
@@ -87,7 +87,7 @@ describe("ONEBE skeleton journey", () => {
       .mockResolvedValueOnce(unauthorized()); // logout: session unknown after an API restart
     renderAt("/");
 
-    await user.click((await screen.findAllByRole("button", { name: "Sign out" }))[0]);
+    await user.click((await screen.findAllByRole("button", { name: "Sign out" }))[0] as HTMLElement);
     expect(await screen.findByRole("heading", { name: "Sign in to ONEBE" })).toBeInTheDocument();
   });
 
