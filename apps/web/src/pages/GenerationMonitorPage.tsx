@@ -3,9 +3,6 @@ import { useEffect, useRef } from "react";
 import { useParams } from "react-router";
 
 import { api, type Run, type User } from "../api";
-import { Alert } from "../components/Alert/Alert";
-import { Button } from "../components/Button/Button";
-import { icons } from "../components/icons";
 import { S05GenerationMonitor } from "../screens/S05GenerationMonitor/S05GenerationMonitor";
 import { ShellLayout } from "./ShellLayout";
 
@@ -44,6 +41,7 @@ export function GenerationMonitorPage({ user }: { user: User }) {
     queryFn: () => api.getRun(resolvedRunId ?? ""),
     enabled: Boolean(resolvedRunId),
     refetchInterval: (q) => {
+      if (q.state.status === "error") return false;
       const s = q.state.data?.status;
       return !s || s === "queued" || s === "running" ? 200 : false;
     },
@@ -61,6 +59,7 @@ export function GenerationMonitorPage({ user }: { user: User }) {
       void queryClient.invalidateQueries({ queryKey: ["course-runs", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-qa", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-items", courseId] });
+      void queryClient.invalidateQueries({ queryKey: ["lesson", courseId] });
     }
   }, [run, terminal, courseId, queryClient]);
 
@@ -87,6 +86,8 @@ export function GenerationMonitorPage({ user }: { user: User }) {
   const activeRun =
     run && (run.status === "queued" || run.status === "running") ? run : undefined;
 
+  const canResume = run?.status === "failed" && user.roles.includes("designer");
+
   return (
     <ShellLayout user={user} course={courseQuery.data} activeRun={activeRun}>
       <S05GenerationMonitor
@@ -95,31 +96,20 @@ export function GenerationMonitorPage({ user }: { user: User }) {
         run={run ?? placeholderRun(courseId, resolvedRunId ?? runId)}
         runNumber={runNumber}
         courseTitle={courseTitle}
+        onResume={
+          canResume
+            ? () => {
+                resumeMutation.mutate();
+              }
+            : undefined
+        }
+        resumePending={resumeMutation.isPending}
+        resumeError={resumeMutation.isError ? resumeMutation.error.message : undefined}
         onRetry={() => {
           void runsQuery.refetch();
           void runQuery.refetch();
         }}
       />
-      {run?.status === "failed" && user.roles.includes("designer") && (
-        <div className="screen-actions">
-          <Button
-            variant="primary"
-            icon={icons.regenerate}
-            pending={resumeMutation.isPending}
-            pendingLabel="Resuming…"
-            onClick={() => {
-              resumeMutation.mutate();
-            }}
-          >
-            Resume from failed step
-          </Button>
-          {resumeMutation.isError && (
-            <Alert tone="danger" announce>
-              Couldn't resume run: {resumeMutation.error.message}
-            </Alert>
-          )}
-        </div>
-      )}
     </ShellLayout>
   );
 }

@@ -136,6 +136,18 @@ for (const c of GAME_CASES) {
     await expect(page).toHaveURL(/\/review$/);
     await expect(page.getByText(/unverified claims/i).first()).toBeVisible();
     await expectNoA11yViolations(page);
+
+    if (c.slug === "bgmi") {
+      await page.getByRole("link", { name: "Preview" }).first().click();
+      await expect(page).toHaveURL(/\/preview/);
+      await expect(page.getByRole("heading", { name: "Preview" })).toBeVisible();
+      await expectNoA11yViolations(page);
+
+      await page.getByRole("link", { name: "History" }).first().click();
+      await expect(page).toHaveURL(/\/history$/);
+      await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
+      await expectNoA11yViolations(page);
+    }
   });
 }
 

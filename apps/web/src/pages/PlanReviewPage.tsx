@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { api, ApiError, type CoursePlan, type User } from "../api";
+import { Alert } from "../components/Alert/Alert";
 import { S04PlanReview } from "../screens/S04PlanReview/S04PlanReview";
 import { LIMITS, type SaveState } from "../screens/types";
 import { emptyCoursePlaceholder, formatGameName } from "./courseHelpers";
@@ -39,15 +40,22 @@ function validatePlan(plan: CoursePlan): Record<string, string> {
 
 export function PlanReviewPage({ user }: { user: User }) {
   const { courseId = "" } = useParams();
+  return <PlanReviewContent key={courseId} courseId={courseId} user={user} />;
+}
+
+function PlanReviewContent({ courseId, user }: { courseId: string; user: User }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [edited, setEdited] = useState<{ courseId: string; plan: CoursePlan } | undefined>(undefined);
+  const [editedPlan, setEditedPlan] = useState<CoursePlan | undefined>(undefined);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [inputsOpen, setInputsOpen] = useState(false);
+
+  const editSeqRef = useRef(0);
   const dirtyRef = useRef(false);
   const debounceRef = useRef<number | undefined>(undefined);
+  const inFlightSaveRef = useRef<Promise<CoursePlan> | null>(null);
 
   const packsQuery = useQuery({
     queryKey: ["game-packs"],
@@ -76,6 +84,9 @@ export function PlanReviewPage({ user }: { user: User }) {
     enabled: Boolean(courseId),
     retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
     refetchInterval: (q) => {
+      if (q.state.status === "error" && !(q.state.error instanceof ApiError && q.state.error.status === 404)) {
+        return false;
+      }
       if (q.state.data) return false;
       const status = courseQuery.data?.status;
       return status === "planning" ? 300 : false;
@@ -86,23 +97,37 @@ export function PlanReviewPage({ user }: { user: User }) {
     return () => {
       if (debounceRef.current !== undefined) window.clearTimeout(debounceRef.current);
     };
-  }, [courseId]);
+  }, []);
 
-  const draftPlan = edited?.courseId === courseId ? edited.plan : planQuery.data;
+  const draftPlan = editedPlan ?? planQuery.data;
 
   const savePlanMutation = useMutation({
-    mutationFn: (plan: CoursePlan) => api.updateCoursePlan(courseId, plan),
-    onSuccess: (saved) => {
+    mutationFn: ({ plan }: { plan: CoursePlan; seq: number }) => api.updateCoursePlan(courseId, plan),
+    onSuccess: (saved, variables) => {
+      // Never let an older in-flight PUT response overwrite newer user keystrokes.
+      if (variables.seq !== editSeqRef.current) return;
       dirtyRef.current = false;
-      setEdited({ courseId, plan: saved });
+      setEditedPlan(saved);
       setSaveState("saved");
       queryClient.setQueryData(["course-plan", courseId], saved);
       void queryClient.invalidateQueries({ queryKey: ["course", courseId] });
     },
-    onError: () => {
-      setSaveState("error");
+    onError: (_err, variables) => {
+      if (variables.seq === editSeqRef.current) {
+        setSaveState("error");
+      }
     },
   });
+
+  function dispatchSave(plan: CoursePlan, seq: number): Promise<CoursePlan> {
+    const promise = savePlanMutation.mutateAsync({ plan, seq }).finally(() => {
+      if (inFlightSaveRef.current === promise) {
+        inFlightSaveRef.current = null;
+      }
+    });
+    inFlightSaveRef.current = promise;
+    return promise;
+  }
 
   const startFullMutation = useMutation({
     mutationFn: async () => {
@@ -110,8 +135,11 @@ export function PlanReviewPage({ user }: { user: User }) {
         window.clearTimeout(debounceRef.current);
         debounceRef.current = undefined;
       }
+      if (inFlightSaveRef.current) {
+        await inFlightSaveRef.current;
+      }
       if (dirtyRef.current && draftPlan) {
-        await savePlanMutation.mutateAsync(draftPlan);
+        await dispatchSave(draftPlan, editSeqRef.current);
       }
       return api.startGeneration(courseId, "full");
     },
@@ -146,7 +174,9 @@ export function PlanReviewPage({ user }: { user: User }) {
   );
 
   function handlePlanChange(nextPlan: CoursePlan) {
-    setEdited({ courseId, plan: nextPlan });
+    editSeqRef.current += 1;
+    const currentSeq = editSeqRef.current;
+    setEditedPlan(nextPlan);
     const nextErrors = validatePlan(nextPlan);
     setErrors(nextErrors);
     if (debounceRef.current !== undefined) {
@@ -162,12 +192,17 @@ export function PlanReviewPage({ user }: { user: User }) {
     setSaveState("saving");
     debounceRef.current = window.setTimeout(() => {
       debounceRef.current = undefined;
-      savePlanMutation.mutate(nextPlan);
+      void dispatchSave(nextPlan, currentSeq);
     }, 200);
   }
 
   return (
     <ShellLayout user={user} course={courseQuery.data} activeRun={activeRun}>
+      {startFullMutation.isError && (
+        <Alert tone="danger" announce title="Couldn't start full generation">
+          {startFullMutation.error.message}
+        </Alert>
+      )}
       <S04PlanReview
         user={user}
         state={loadState}
@@ -183,7 +218,7 @@ export function PlanReviewPage({ user }: { user: User }) {
         onRetrySave={() => {
           if (draftPlan && Object.keys(validatePlan(draftPlan)).length === 0) {
             setSaveState("saving");
-            savePlanMutation.mutate(draftPlan);
+            void dispatchSave(draftPlan, editSeqRef.current);
           }
         }}
         onStartGeneration={() => {

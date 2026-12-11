@@ -5,10 +5,12 @@ import { CourseOverviewPage } from "./pages/CourseOverviewPage";
 import {
   AssessmentsPage,
   CurriculumPage,
+  ExportPlaceholderPage,
   HistoryPage,
   LessonPage,
   LessonVideoPlaceholderPage,
   PreviewPage,
+  ReviewListPlaceholderPage,
   ReviewPage,
 } from "./pages/CourseSubPages";
 import { CourseWizardPage } from "./pages/CourseWizardPage";
@@ -23,6 +25,10 @@ export function App() {
     <Routes>
       <Route path="/sign-in" element={<SignIn />} />
       <Route path="/" element={<RequireAuth>{(user) => <Home user={user} />}</RequireAuth>} />
+      <Route
+        path="/review"
+        element={<RequireAuth>{(user) => <ReviewListPlaceholderPage user={user} />}</RequireAuth>}
+      />
       <Route
         path="/courses/new"
         element={<RequireAuth>{(user) => <CourseWizardPage user={user} />}</RequireAuth>}
@@ -66,6 +72,10 @@ export function App() {
       <Route
         path="/courses/:courseId/preview/:lessonId"
         element={<RequireAuth>{(user) => <PreviewPage user={user} />}</RequireAuth>}
+      />
+      <Route
+        path="/courses/:courseId/export"
+        element={<RequireAuth>{(user) => <ExportPlaceholderPage user={user} />}</RequireAuth>}
       />
       <Route
         path="/courses/:courseId/history"

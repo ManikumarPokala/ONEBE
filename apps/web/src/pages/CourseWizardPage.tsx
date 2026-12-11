@@ -1,10 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { api, ApiError, ROLE_LABELS, type CourseInput, type User } from "../api";
+import { Alert } from "../components/Alert/Alert";
+import { PageHeader } from "../components/PageHeader/PageHeader";
+import { Skeleton } from "../components/Skeleton/Skeleton";
 import { S03CourseWizard, type CourseInputDraft } from "../screens/S03CourseWizard/S03CourseWizard";
 import { S22AccessDenied } from "../screens/S22AccessDenied/S22AccessDenied";
+import { LoadError, Loading } from "../screens/shared/parts";
 import { LIMITS } from "../screens/types";
 import { ShellLayout } from "./ShellLayout";
 
@@ -17,6 +21,14 @@ const INITIAL_DRAFT: CourseInputDraft = {
   language: "en",
   learning_objectives: [""],
 };
+
+function stepForField(field: string): number {
+  if (field === "game") return 0;
+  if (field === "topic" || field === "target_audience") return 1;
+  if (field === "skill_level" || field === "region") return 2;
+  if (field.startsWith("learning_objectives")) return 3;
+  return 4;
+}
 
 function validateStep(step: number, values: CourseInputDraft): Record<string, string> {
   const errors: Record<string, string> = {};
@@ -64,22 +76,34 @@ export function CourseWizardPage({ user }: { user: User }) {
   const [step, setStep] = useState(0);
   const [values, setValues] = useState<CourseInputDraft>(INITIAL_DRAFT);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitDetail, setSubmitDetail] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const createdCourseIdRef = useRef<string | null>(null);
+
+  const designer = user.roles.includes("designer");
 
   const packsQuery = useQuery({
     queryKey: ["game-packs"],
     queryFn: api.listGamePacks,
+    enabled: designer,
   });
 
   const createAndPlan = useMutation({
     mutationFn: async (input: CourseInput) => {
-      const course = await api.createCourse(input);
-      const run = await api.startGeneration(course.id, "plan");
-      return { course, run };
+      let courseId = createdCourseIdRef.current;
+      if (!courseId) {
+        const course = await api.createCourse(input);
+        courseId = course.id;
+        createdCourseIdRef.current = courseId;
+        void queryClient.invalidateQueries({ queryKey: ["courses"] });
+      }
+      const run = await api.startGeneration(courseId, "plan");
+      return { courseId, run };
     },
-    onSuccess: ({ course, run }) => {
+    onSuccess: ({ courseId, run }) => {
+      createdCourseIdRef.current = null;
       void queryClient.invalidateQueries({ queryKey: ["courses"] });
-      void navigate(`/courses/${course.id}/runs/${run.id}`);
+      void navigate(`/courses/${courseId}/runs/${run.id}`);
     },
     onError: (err) => {
       if (err instanceof ApiError && err.problem?.errors?.length) {
@@ -88,15 +112,58 @@ export function CourseWizardPage({ user }: { user: User }) {
           const clean = item.path.replace(/^\$\.?/, "").replaceAll("/", ".");
           if (clean) nextErrors[clean] = item.message;
         }
-        if (Object.keys(nextErrors).length > 0) setErrors(nextErrors);
+        if (Object.keys(nextErrors).length > 0) {
+          setErrors(nextErrors);
+          const earliest = Math.min(...Object.keys(nextErrors).map(stepForField));
+          if (earliest < 4) setStep(earliest);
+        }
       }
+      setSubmitDetail(err instanceof Error ? err.message : "Could not create course");
     },
   });
 
-  if (!user.roles.includes("designer")) {
+  if (!designer) {
     return (
       <ShellLayout user={user} showNewCourseAction={false}>
         <S22AccessDenied page="New course" roles={user.roles.map((r) => ROLE_LABELS[r])} />
+      </ShellLayout>
+    );
+  }
+
+  if (packsQuery.isError) {
+    return (
+      <ShellLayout user={user} showNewCourseAction={false}>
+        <div className="screen">
+          <PageHeader
+            breadcrumb={[{ label: "Courses", to: "/" }, { label: "New course" }]}
+            title="New course"
+          />
+          <LoadError
+            title="We couldn't load the game packs."
+            parent={{ to: "/", label: "Back to courses" }}
+            onRetry={() => {
+              void packsQuery.refetch();
+            }}
+          >
+            ONEBE needs an active game pack before creating a course. Check your connection and try again.
+          </LoadError>
+        </div>
+      </ShellLayout>
+    );
+  }
+
+  if (packsQuery.isPending) {
+    return (
+      <ShellLayout user={user} showNewCourseAction={false}>
+        <div className="screen">
+          <PageHeader
+            breadcrumb={[{ label: "Courses", to: "/" }, { label: "New course" }]}
+            title="New course"
+          />
+          <Loading label="Loading game packs">
+            <Skeleton shape="block" height="var(--onebe-space-80)" />
+          </Loading>
+        </div>
       </ShellLayout>
     );
   }
@@ -110,6 +177,7 @@ export function CourseWizardPage({ user }: { user: User }) {
   }
 
   function handleSubmit() {
+    setSubmitDetail(null);
     const allErrors = validateStep(4, values);
     setErrors(allErrors);
     if (Object.keys(allErrors).length > 0 || !values.skill_level) return;
@@ -127,14 +195,21 @@ export function CourseWizardPage({ user }: { user: User }) {
 
   return (
     <ShellLayout user={user} showNewCourseAction={false}>
+      {submitDetail && (
+        <Alert tone="danger" announce title="Couldn't start planning">
+          {submitDetail}
+        </Alert>
+      )}
       <S03CourseWizard
-        gamePacks={packsQuery.data ?? []}
+        gamePacks={packsQuery.data}
         step={step}
         values={values}
         errors={errors}
         submit={createAndPlan.isPending ? "pending" : createAndPlan.isError ? "error" : "idle"}
         confirmCancel={confirmCancel}
         onChange={(nextValues) => {
+          createdCourseIdRef.current = null;
+          setSubmitDetail(null);
           setValues(nextValues);
           if (Object.keys(errors).length > 0) setErrors({});
         }}

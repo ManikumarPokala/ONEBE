@@ -89,7 +89,7 @@ export function S08LessonEditor({
       aside={designer && state === "ready" ? <SaveStatus state={save} onRetry={onRetrySave} /> : undefined}
       actions={
         <>
-          <LinkButton to={`${base}/preview`} variant="secondary" icon={icons.preview}>
+          <LinkButton to={`${base}/preview/${lesson.id}`} variant="secondary" icon={icons.preview}>
             Preview lesson
           </LinkButton>
           <LinkButton to={`${base}/lessons/${lesson.id}/video`} variant="secondary" icon={icons.video}>

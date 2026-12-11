@@ -51,6 +51,8 @@ export interface S12QaReviewProps {
   /** The decision waiting for confirmation. */
   confirm?: ReviewDecision;
   submitting?: boolean;
+  /** When set, replaces the interactive decision form until backend review submission ships. */
+  decisionUnavailableReason?: string;
   onCommentChange?: (text: string) => void;
   onDecide?: (decision: ReviewDecision) => void;
   onConfirm?: () => void;
@@ -112,6 +114,7 @@ export function S12QaReview({
   commentError,
   confirm,
   submitting = false,
+  decisionUnavailableReason,
   onCommentChange,
   onDecide,
   onConfirm,
@@ -314,32 +317,37 @@ export function S12QaReview({
             )}
           </Panel>
 
-          {canDecide && (
-            <Panel title="Your decision" description="For the whole course. Your comment goes to the course designer with the decision.">
-              <TextArea
-                label="Comment"
-                hint="Required for Request changes and Reject: say what to change, or why."
-                rows={4}
-                maxLength={4000}
-                value={comment}
-                error={commentError}
-                onChange={(event) => onCommentChange?.(event.target.value)}
-              />
-              <div className="screen-actions screen-actions--split">
-                <Button variant="secondary" onClick={() => onDecide?.("rejected")}>
-                  Reject
-                </Button>
-                <span className="screen-actions">
-                  <Button variant="secondary" onClick={() => onDecide?.("changes_requested")}>
-                    Request changes
+          {canDecide &&
+            (decisionUnavailableReason ? (
+              <Panel title="Domain review decision">
+                <Alert tone="info">{decisionUnavailableReason}</Alert>
+              </Panel>
+            ) : (
+              <Panel title="Your decision" description="For the whole course. Your comment goes to the course designer with the decision.">
+                <TextArea
+                  label="Comment"
+                  hint="Required for Request changes and Reject: say what to change, or why."
+                  rows={4}
+                  maxLength={4000}
+                  value={comment}
+                  error={commentError}
+                  onChange={(event) => onCommentChange?.(event.target.value)}
+                />
+                <div className="screen-actions screen-actions--split">
+                  <Button variant="secondary" onClick={() => onDecide?.("rejected")}>
+                    Reject
                   </Button>
-                  <Button variant="primary" icon={icons.success} onClick={() => onDecide?.("approved")}>
-                    Approve course
-                  </Button>
-                </span>
-              </div>
-            </Panel>
-          )}
+                  <span className="screen-actions">
+                    <Button variant="secondary" onClick={() => onDecide?.("changes_requested")}>
+                      Request changes
+                    </Button>
+                    <Button variant="primary" icon={icons.success} onClick={() => onDecide?.("approved")}>
+                      Approve course
+                    </Button>
+                  </span>
+                </div>
+              </Panel>
+            ))}
         </div>
 
         <div className="screen-stack review-aside">

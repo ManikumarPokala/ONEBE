@@ -1,4 +1,4 @@
-import { Alert, icons, KeyValueList, LinkButton, PageHeader, Panel, RunProgress, Skeleton } from "../../components";
+import { Alert, Button, icons, KeyValueList, LinkButton, PageHeader, Panel, RunProgress, Skeleton } from "../../components";
 import { AGENT_LABELS, formatClock, formatCount, formatDayTime, formatDuration, formatUsd, RUN_KIND_LABELS } from "../format";
 import { LoadError, Loading } from "../shared/parts";
 import type { LoadState, Run, User } from "../types";
@@ -14,6 +14,9 @@ export interface S05GenerationMonitorProps {
   courseTitle: string;
   /** Seconds per step. UI only: `Run.steps[]` has no timing yet (SCREENS.md, open questions). */
   stepSeconds?: Readonly<Record<string, number>>;
+  onResume?: () => void;
+  resumePending?: boolean;
+  resumeError?: string;
   onRetry?: () => void;
 }
 
@@ -21,7 +24,18 @@ export interface S05GenerationMonitorProps {
  * S05 Generation monitor (WIREFRAMES §2): each step's status and time, and the run's telemetry
  * (`getRun`). People can leave at any time; the run continues and the top bar shows it.
  */
-export function S05GenerationMonitor({ user, state, run, runNumber, courseTitle, stepSeconds, onRetry }: S05GenerationMonitorProps) {
+export function S05GenerationMonitor({
+  user,
+  state,
+  run,
+  runNumber,
+  courseTitle,
+  stepSeconds,
+  onResume,
+  resumePending = false,
+  resumeError,
+  onRetry,
+}: S05GenerationMonitorProps) {
   const base = `/courses/${run.course_id}`;
   const designer = user.roles.includes("designer");
   const t = run.telemetry ?? {};
@@ -132,7 +146,9 @@ export function S05GenerationMonitor({ user, state, run, runNumber, courseTitle,
                 <>
                   The {done} completed {done === 1 ? "step" : "steps"} and everything they made are kept.{" "}
                   {designer
-                    ? "Resuming a failed run isn't available yet, so ask an Admin to restart it from the failed step."
+                    ? onResume
+                      ? "Resume to continue from the failed step without re-running completed work."
+                      : "Resuming a failed run isn't available yet, so ask an Admin to restart it from the failed step."
                     : "The Course Designer has been told."}
                 </>
               )
@@ -144,11 +160,29 @@ export function S05GenerationMonitor({ user, state, run, runNumber, courseTitle,
             </p>
           )}
           {failedStep && (
-            <div className="screen-actions">
-              <LinkButton to={base} variant="secondary" icon={icons.overview}>
-                Back to the course
-              </LinkButton>
-            </div>
+            <>
+              {resumeError && (
+                <Alert tone="danger" announce>
+                  Couldn&apos;t resume run: {resumeError}
+                </Alert>
+              )}
+              <div className="screen-actions">
+                {onResume && (
+                  <Button
+                    variant="primary"
+                    icon={icons.resume}
+                    pending={resumePending}
+                    pendingLabel="Resuming…"
+                    onClick={onResume}
+                  >
+                    Resume from failed step
+                  </Button>
+                )}
+                <LinkButton to={base} variant="secondary" icon={icons.overview}>
+                  Back to the course
+                </LinkButton>
+              </div>
+            </>
           )}
         </div>
         <Panel title="This run" description="Logged for every run (cost and latency)">

@@ -27,14 +27,24 @@ function flattenLessons(course: Course | undefined): (LessonOutline & { number: 
   );
 }
 
+function Phase3InspectionNote() {
+  return (
+    <Alert tone="info">
+      Phase 3 inspection view: generated course structure, lessons, claims, and assessments are live. Inline editing and targeted regeneration arrive in Phase 4.
+    </Alert>
+  );
+}
+
 export function CurriculumPage({ user }: { user: User }) {
   const { courseId = "" } = useParams();
   const { courseQuery, activeRun } = useCourseBase(courseId);
   const course = courseQuery.data ?? emptyCoursePlaceholder(courseId);
   const loadState = courseQuery.isError ? "error" : courseQuery.isPending ? "loading" : "ready";
+  const designer = user.roles.includes("designer");
 
   return (
     <ShellLayout user={user} course={courseQuery.data} activeRun={activeRun}>
+      {designer && loadState === "ready" && <Phase3InspectionNote />}
       <S07Curriculum
         user={user}
         state={loadState}
@@ -51,6 +61,7 @@ export function LessonPage({ user }: { user: User }) {
   const { courseId = "", lessonId = "" } = useParams();
   const { packsQuery, courseQuery, activeRun } = useCourseBase(courseId);
   const gameId = courseQuery.data?.input.game ?? "";
+  const designer = user.roles.includes("designer");
 
   const packDetailQuery = useQuery({
     queryKey: ["game-pack", gameId],
@@ -71,15 +82,17 @@ export function LessonPage({ user }: { user: User }) {
   const next = idx >= 0 && idx + 1 < flat.length ? flat[idx + 1] : undefined;
   const sources = (packDetailQuery.data?.knowledge_base ?? []).map(({ id, title }) => ({ id, title }));
 
+  const waitingForPack = Boolean(gameId) && packDetailQuery.isPending;
   const loadState =
     courseQuery.isError || lessonQuery.isError
       ? "error"
-      : courseQuery.isPending || lessonQuery.isPending
+      : courseQuery.isPending || lessonQuery.isPending || waitingForPack
         ? "loading"
         : "ready";
 
   return (
     <ShellLayout user={user} course={courseQuery.data} activeRun={activeRun}>
+      {designer && loadState === "ready" && <Phase3InspectionNote />}
       <S08LessonEditor
         user={user}
         state={loadState}
@@ -92,6 +105,7 @@ export function LessonPage({ user }: { user: User }) {
         onRetry={() => {
           void courseQuery.refetch();
           void lessonQuery.refetch();
+          if (gameId) void packDetailQuery.refetch();
         }}
       />
     </ShellLayout>
@@ -142,6 +156,7 @@ export function AssessmentsPage({ user }: { user: User }) {
   const { courseQuery, activeRun } = useCourseBase(courseId);
   const [selectedModuleId, setSelectedModuleId] = useState("");
   const [openItemId, setOpenItemId] = useState<string | undefined>(undefined);
+  const designer = user.roles.includes("designer");
 
   const itemsQuery = useQuery({
     queryKey: ["course-items", courseId],
@@ -163,6 +178,7 @@ export function AssessmentsPage({ user }: { user: User }) {
 
   return (
     <ShellLayout user={user} course={courseQuery.data} activeRun={activeRun}>
+      {designer && loadState === "ready" && <Phase3InspectionNote />}
       <S09Assessments
         user={user}
         state={loadState}
@@ -219,6 +235,7 @@ export function ReviewPage({ user }: { user: User }) {
           designer: "Course Designer",
           currentPatch: pack?.patch_version ?? course.game_patch_version,
         }}
+        decisionUnavailableReason="Domain Reviewer approvals and change requests arrive in Phase 4. Automated QA checks and unverified claims are ready to inspect above."
         onRetry={() => {
           void courseQuery.refetch();
           void qaQuery.refetch();
@@ -239,7 +256,7 @@ export function PreviewPage({ user }: { user: User }) {
   const packDetailQuery = useQuery({
     queryKey: ["game-pack", gameId],
     queryFn: () => api.getGamePack(gameId),
-    enabled: Boolean(gameId),
+    enabled: Boolean(gameId && resolvedLessonId),
   });
 
   const lessonQuery = useQuery({
@@ -251,16 +268,43 @@ export function PreviewPage({ user }: { user: User }) {
   const itemsQuery = useQuery({
     queryKey: ["course-items", courseId],
     queryFn: () => api.listAssessmentItems(courseId),
-    enabled: Boolean(courseId),
+    enabled: Boolean(courseId && resolvedLessonId),
   });
+
+  if (courseQuery.isSuccess && !resolvedLessonId) {
+    const title = course.frame?.title ?? course.input.topic;
+    return (
+      <ShellLayout user={user} course={courseQuery.data} activeRun={activeRun}>
+        <div className="screen">
+          <PageHeader
+            breadcrumb={[{ label: "Courses", to: "/" }, { label: title, to: `/courses/${courseId}` }, { label: "Preview" }]}
+            title="Preview"
+            meta="Learner preview opens once lessons are generated."
+          />
+          <Alert
+            tone="info"
+            title="No lessons generated yet"
+            action={
+              <LinkButton to={`/courses/${courseId}`} variant="secondary" icon={icons.overview}>
+                Back to the course
+              </LinkButton>
+            }
+          >
+            Run full generation first so lessons and assessments appear in the learner preview.
+          </Alert>
+        </div>
+      </ShellLayout>
+    );
+  }
 
   const sources = (packDetailQuery.data?.knowledge_base ?? []).map(({ id, title }) => ({ id, title }));
   const lessonItems = (itemsQuery.data ?? []).filter((item) => item.lesson_id === resolvedLessonId);
 
+  const waitingForLesson = Boolean(resolvedLessonId) && (lessonQuery.isPending || packDetailQuery.isPending);
   const loadState =
     courseQuery.isError || lessonQuery.isError
       ? "error"
-      : courseQuery.isPending || lessonQuery.isPending
+      : courseQuery.isPending || waitingForLesson
         ? "loading"
         : "ready";
 
@@ -275,7 +319,7 @@ export function PreviewPage({ user }: { user: User }) {
         items={lessonItems}
         onRetry={() => {
           void courseQuery.refetch();
-          void lessonQuery.refetch();
+          if (resolvedLessonId) void lessonQuery.refetch();
         }}
       />
     </ShellLayout>
@@ -305,6 +349,60 @@ export function HistoryPage({ user }: { user: User }) {
           void runsQuery.refetch();
         }}
       />
+    </ShellLayout>
+  );
+}
+
+export function ExportPlaceholderPage({ user }: { user: User }) {
+  const { courseId = "" } = useParams();
+  const { courseQuery, activeRun } = useCourseBase(courseId);
+  const title = courseQuery.data?.frame?.title ?? courseQuery.data?.input.topic ?? "Course";
+
+  return (
+    <ShellLayout user={user} course={courseQuery.data} activeRun={activeRun}>
+      <div className="screen">
+        <PageHeader
+          breadcrumb={[{ label: "Courses", to: "/" }, { label: title, to: `/courses/${courseId}` }, { label: "Export" }]}
+          title="Export package"
+          meta="Export packaging arrives after Phase 4 review and Phase 5 media production."
+        />
+        <Alert
+          tone="info"
+          title="Export is not enabled in Phase 3"
+          action={
+            <LinkButton to={`/courses/${courseId}`} variant="secondary" icon={icons.overview}>
+              Back to the course
+            </LinkButton>
+          }
+        >
+          Text course generation is complete. Final SCORM/ZIP export packaging requires Domain Reviewer approval (Phase 4) and rendered media assets (Phase 5).
+        </Alert>
+      </div>
+    </ShellLayout>
+  );
+}
+
+export function ReviewListPlaceholderPage({ user }: { user: User }) {
+  return (
+    <ShellLayout user={user}>
+      <div className="screen">
+        <PageHeader
+          breadcrumb={[{ label: "Courses", to: "/" }, { label: "Review queue" }]}
+          title="Review queue"
+          meta="Domain Reviewer decision workflow arrives in Phase 4."
+        />
+        <Alert
+          tone="info"
+          title="Inspect courses from the Courses dashboard"
+          action={
+            <LinkButton to="/" variant="secondary" icon={icons.courses}>
+              Back to courses
+            </LinkButton>
+          }
+        >
+          Open any generated course from the dashboard to inspect its automated QA report and unverified claims.
+        </Alert>
+      </div>
     </ShellLayout>
   );
 }

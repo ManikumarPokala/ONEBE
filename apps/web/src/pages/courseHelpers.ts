@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 
 import { api, type Course, type GamePackSummary, type Lesson } from "../api";
 import type { CourseNavigation } from "../components/AppShell/AppShell";
@@ -54,26 +55,19 @@ export function buildCourseNav(course: Course): CourseNavigation {
   const base = `/courses/${course.id}`;
   const hasContent = Boolean(course.frame && course.modules && course.modules.length > 0);
   const firstLessonId = course.modules?.[0]?.lessons[0]?.id;
+  const reason = hasContent ? undefined : "Available after full generation finishes";
   const sections: NavItem[] = [
     { to: base, label: "Overview", icon: icons.overview, end: true },
     { to: `${base}/plan`, label: "Plan", icon: icons.plan },
+    { to: `${base}/curriculum`, label: "Curriculum", icon: icons.curriculum, disabledReason: reason },
+    ...(firstLessonId
+      ? [{ to: `${base}/lessons/${firstLessonId}`, label: "Lessons", icon: icons.lesson }]
+      : [{ to: `${base}/lessons`, label: "Lessons", icon: icons.lesson, disabledReason: reason }]),
+    { to: `${base}/assessments`, label: "Assessments", icon: icons.assessment, disabledReason: reason },
+    { to: `${base}/review`, label: "QA & review", icon: icons.review, disabledReason: reason },
+    { to: `${base}/preview`, label: "Preview", icon: icons.preview, disabledReason: reason },
+    { to: `${base}/history`, label: "History", icon: icons.history },
   ];
-  if (hasContent) {
-    sections.push({ to: `${base}/curriculum`, label: "Curriculum", icon: icons.curriculum });
-    if (firstLessonId) {
-      sections.push({
-        to: `${base}/lessons/${firstLessonId}`,
-        label: "Lessons",
-        icon: icons.lesson,
-      });
-    }
-    sections.push(
-      { to: `${base}/assessments`, label: "Assessments", icon: icons.assessment },
-      { to: `${base}/review`, label: "QA & review", icon: icons.review },
-      { to: `${base}/preview`, label: "Preview", icon: icons.preview },
-    );
-  }
-  sections.push({ to: `${base}/history`, label: "History", icon: icons.history });
   return {
     title: course.frame?.title ?? course.input.topic,
     sections,
@@ -81,6 +75,9 @@ export function buildCourseNav(course: Course): CourseNavigation {
 }
 
 export function useCourseBase(courseId: string) {
+  const queryClient = useQueryClient();
+  const prevStatusRef = useRef<string | undefined>(undefined);
+
   const packsQuery = useQuery({
     queryKey: ["game-packs"],
     queryFn: api.listGamePacks,
@@ -89,12 +86,41 @@ export function useCourseBase(courseId: string) {
     queryKey: ["course", courseId],
     queryFn: () => api.getCourse(courseId),
     enabled: Boolean(courseId),
+    refetchInterval: (q) => {
+      if (q.state.status === "error") return false;
+      const s = q.state.data?.status;
+      return s === "planning" || s === "generating" ? 1000 : false;
+    },
   });
   const runsQuery = useQuery({
     queryKey: ["course-runs", courseId],
     queryFn: () => api.listRuns(courseId),
     enabled: Boolean(courseId),
+    refetchInterval: (q) => {
+      if (q.state.status === "error") return false;
+      const hasActive = (q.state.data ?? []).some(
+        (r) => r.status === "queued" || r.status === "running",
+      );
+      return hasActive ? 1000 : false;
+    },
   });
+
+  const currentStatus = courseQuery.data?.status;
+  useEffect(() => {
+    const prev = prevStatusRef.current;
+    prevStatusRef.current = currentStatus;
+    if (
+      (prev === "planning" || prev === "generating") &&
+      currentStatus &&
+      currentStatus !== "planning" &&
+      currentStatus !== "generating"
+    ) {
+      void queryClient.invalidateQueries({ queryKey: ["course-runs", courseId] });
+      void queryClient.invalidateQueries({ queryKey: ["course-qa", courseId] });
+      void queryClient.invalidateQueries({ queryKey: ["course-items", courseId] });
+    }
+  }, [currentStatus, courseId, queryClient]);
+
   const activeRun = (runsQuery.data ?? []).find(
     (r) => r.status === "queued" || r.status === "running",
   );
