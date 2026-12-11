@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from onebe_api.agents.schemas import (
@@ -30,7 +32,14 @@ from onebe_api.engine import (
 )
 from onebe_api.game_packs import GamePack, GamePackRegistry
 from onebe_api.llm import ModelClient, ModelConfigurationError, ModelError, ModelSchemaError
-from onebe_api.models import CourseRow, new_id, utcnow
+from onebe_api.models import (
+    AssessmentItemRow,
+    CourseRow,
+    LessonRow,
+    RunStepRow,
+    new_id,
+    utcnow,
+)
 
 
 def _iso_utc() -> str:
@@ -472,13 +481,7 @@ class ContentAgent:
         lesson_id = str(context.params["lesson_id"])
         module_id = str(context.params["module_id"])
 
-        lesson_meta: dict[str, Any] | None = None
-        for mod in course_doc["modules"]:
-            if mod["id"] == module_id:
-                for les in mod["lessons"]:
-                    if les["id"] == lesson_id:
-                        lesson_meta = les
-                        break
+        lesson_meta = _find_lesson_meta(course_doc, module_id, lesson_id)
         if lesson_meta is None:
             raise PermanentAgentError(f"Lesson {lesson_id} missing from curriculum output")
 
@@ -583,17 +586,7 @@ class AssessmentAgent:
             "instructions": context.instructions,
         }
 
-        if item_type == "multiple_choice":
-            schema = llm_mcq_schema()
-            schema_name = "quiz_mcq"
-        elif item_type == "short_answer":
-            schema = llm_short_answer_schema()
-            schema_name = "quiz_short_answer"
-        elif item_type == "assignment":
-            schema = llm_assignment_schema()
-            schema_name = "assessment_assignment"
-        else:
-            raise PermanentAgentError(f"Unsupported assessment item_type: {item_type!r}")
+        schema, schema_name = _select_assessment_schema(item_type)
 
         system = (
             "You are ONEBE's Assessment Design agent. Write valid esports quizzes (with clear "
@@ -612,61 +605,12 @@ class AssessmentAgent:
             schema_name=schema_name,
         )
 
-        # Normalize MCQ option IDs + single correct answer and assignment rubric level IDs/keys.
-        if item_type == "multiple_choice":
-            opts = list(raw["options"])
-            correct_indices = [idx for idx, opt in enumerate(opts) if opt.get("correct")]
-            first_ok = correct_indices[0] if correct_indices else 0
-            raw["options"] = [
-                {
-                    **opt,
-                    "id": chr(ord("a") + idx),
-                    "correct": idx == first_ok,
-                }
-                for idx, opt in enumerate(opts)
-            ]
-        elif item_type == "assignment":
-            raw_levels = list(raw["rubric"]["levels"])
-            seen_level_ids: set[str] = set()
-            levels: list[dict[str, Any]] = []
-            id_remap: list[tuple[str, str]] = []
-            for idx, lvl in enumerate(raw_levels):
-                orig_id = str(lvl["id"]).strip() or f"lvl_{idx + 1}"
-                uniq_id = orig_id
-                if uniq_id in seen_level_ids:
-                    suffix = idx + 1
-                    prefix = orig_id[:16]
-                    while f"{prefix}_{suffix}" in seen_level_ids:
-                        suffix += 1
-                    uniq_id = f"{prefix}_{suffix}"
-                seen_level_ids.add(uniq_id)
-                levels.append({**lvl, "id": uniq_id})
-                id_remap.append((orig_id, uniq_id))
-            fixed_criteria = []
-            for crit in raw["rubric"]["criteria"]:
-                crit_objs = [
-                    oid
-                    for oid in _dedupe_str_list(crit.get("objective_ids", []))
-                    if oid in obj_lookup
-                ] or objective_ids
-                src_desc = dict(crit.get("descriptors", {}))
-                aligned = {
-                    uniq_id: str(
-                        src_desc.get(uniq_id)
-                        or src_desc.get(orig_id)
-                        or f"{crit['name']} at {uniq_id} level."
-                    )
-                    for orig_id, uniq_id in id_remap
-                }
-                fixed_criteria.append(
-                    {
-                        "name": crit["name"],
-                        "objective_ids": crit_objs,
-                        "descriptors": aligned,
-                    }
-                )
-            raw["rubric"] = {"levels": levels, "criteria": fixed_criteria}
-
+        normalized = _normalize_assessment_payload(
+            raw,
+            item_type=item_type,
+            obj_lookup=obj_lookup,
+            objective_ids=objective_ids,
+        )
         doc: dict[str, Any] = {
             "id": item_id,
             "course_id": brief["course_id"],
@@ -674,10 +618,438 @@ class AssessmentAgent:
             **({"lesson_id": str(lesson_id)} if lesson_id else {}),
             "type": item_type,
             "objective_ids": objective_ids,
-            **raw,
+            **normalized,
             "meta": _meta(context, model_id=model_id),
         }
         return AgentOutput(doc=doc, telemetry=telemetry)
+
+
+def _find_lesson_meta(
+    course_doc: Mapping[str, Any],
+    module_id: str | None,
+    lesson_id: str,
+) -> dict[str, Any] | None:
+    for mod in course_doc.get("modules", []):
+        if module_id is not None and mod.get("id") != module_id:
+            continue
+        for les in mod.get("lessons", []):
+            if les.get("id") == lesson_id:
+                return dict(les)
+    return None
+
+
+def _select_assessment_schema(item_type: str) -> tuple[dict[str, Any], str]:
+    if item_type == "multiple_choice":
+        return llm_mcq_schema(), "quiz_mcq"
+    if item_type == "short_answer":
+        return llm_short_answer_schema(), "quiz_short_answer"
+    if item_type == "assignment":
+        return llm_assignment_schema(), "assessment_assignment"
+    raise PermanentAgentError(f"Unsupported assessment item_type: {item_type!r}")
+
+
+def _normalize_assessment_payload(
+    raw: dict[str, Any],
+    *,
+    item_type: str,
+    obj_lookup: Mapping[str, str],
+    objective_ids: list[str],
+) -> dict[str, Any]:
+    """Normalize MCQ option IDs / single correct answer and assignment rubric level IDs/keys."""
+    data = dict(raw)
+    if item_type == "multiple_choice":
+        opts = list(data["options"])
+        correct_indices = [idx for idx, opt in enumerate(opts) if opt.get("correct")]
+        first_ok = correct_indices[0] if correct_indices else 0
+        data["options"] = [
+            {
+                **opt,
+                "id": chr(ord("a") + idx),
+                "correct": idx == first_ok,
+            }
+            for idx, opt in enumerate(opts)
+        ]
+    elif item_type == "assignment":
+        raw_levels = list(data["rubric"]["levels"])
+        seen_level_ids: set[str] = set()
+        levels: list[dict[str, Any]] = []
+        id_remap: list[tuple[str, str]] = []
+        for idx, lvl in enumerate(raw_levels):
+            orig_id = str(lvl["id"]).strip() or f"lvl_{idx + 1}"
+            uniq_id = orig_id
+            if uniq_id in seen_level_ids:
+                suffix = idx + 1
+                prefix = orig_id[:16]
+                while f"{prefix}_{suffix}" in seen_level_ids:
+                    suffix += 1
+                uniq_id = f"{prefix}_{suffix}"
+            seen_level_ids.add(uniq_id)
+            levels.append({**lvl, "id": uniq_id})
+            id_remap.append((orig_id, uniq_id))
+        fixed_criteria = []
+        for crit in data["rubric"]["criteria"]:
+            crit_objs = [
+                oid for oid in _dedupe_str_list(crit.get("objective_ids", [])) if oid in obj_lookup
+            ] or list(objective_ids)
+            src_desc = dict(crit.get("descriptors", {}))
+            aligned = {
+                uniq_id: str(
+                    src_desc.get(uniq_id)
+                    or src_desc.get(orig_id)
+                    or f"{crit['name']} at {uniq_id} level."
+                )
+                for orig_id, uniq_id in id_remap
+            }
+            fixed_criteria.append(
+                {
+                    "name": crit["name"],
+                    "objective_ids": crit_objs,
+                    "descriptors": aligned,
+                }
+            )
+        data["rubric"] = {"levels": levels, "criteria": fixed_criteria}
+    return data
+
+
+class RefinementAgent:
+    """Applies designer instructions to an existing lesson, assessment, or course (PRD §9)."""
+
+    role = AgentRole.REFINEMENT
+
+    def __init__(
+        self,
+        *,
+        session_factory: sessionmaker[Session],
+        model: ModelClient,
+        game_packs: GamePackRegistry,
+        name: str = "refinement",
+        target_kind: Literal["lesson", "assessment_item", "course"] = "lesson",
+        output_schema: str = "lesson.schema.json",
+    ) -> None:
+        self._factory = session_factory
+        self._model = model
+        self._packs = game_packs
+        self.name = name
+        self._target_kind = target_kind
+        self.output_schema = output_schema
+
+    def run(self, context: AgentContext, inputs: Mapping[str, dict[str, Any]]) -> AgentOutput:
+        if self._target_kind == "lesson":
+            return self._refine_lesson(context, inputs)
+        if self._target_kind == "assessment_item":
+            return self._refine_assessment_item(context, inputs)
+        if self._target_kind == "course":
+            return self._refine_course(context, inputs)
+        raise PermanentAgentError(f"Unsupported refinement target kind: {self._target_kind!r}")
+
+    def _refine_lesson(
+        self, context: AgentContext, inputs: Mapping[str, dict[str, Any]]
+    ) -> AgentOutput:
+        brief = inputs["orchestrator"]
+        research = inputs["research"]
+        fallback_course = inputs["curriculum"]
+        lesson_id = str(context.params["lesson_id"])
+        fallback_mod = str(context.params["module_id"])
+
+        with self._factory() as db:
+            course = db.get(CourseRow, context.course_id)
+            lesson_row = db.get(LessonRow, lesson_id)
+            live_course_doc = (
+                dict(course.course_doc) if course and course.course_doc else fallback_course
+            )
+            existing_lesson = deepcopy(lesson_row.doc) if lesson_row is not None else None
+
+        pack = self._packs.get(str(brief["game"]), include_disabled=True)
+        if pack is None:
+            raise PermanentAgentError(f"Game pack {brief['game']!r} not found")
+
+        module_id = str(existing_lesson["module_id"]) if existing_lesson else fallback_mod
+        lesson_meta = _find_lesson_meta(live_course_doc, None, lesson_id) or _find_lesson_meta(
+            fallback_course, fallback_mod, lesson_id
+        )
+        objective_ids = (
+            list(existing_lesson["objective_ids"])
+            if existing_lesson
+            else list(lesson_meta["objective_ids"])
+            if lesson_meta
+            else [live_course_doc["frame"]["objectives"][0]["id"]]
+        )
+        raw_minutes = existing_lesson.get("estimated_minutes") if existing_lesson else None
+        estimated_minutes = int(
+            raw_minutes
+            if raw_minutes is not None
+            else (lesson_meta or {}).get("estimated_minutes", 20)
+        )
+        lesson_title = (
+            str(existing_lesson["title"])
+            if existing_lesson
+            else str((lesson_meta or {}).get("title", "Refined Lesson"))
+        )
+
+        system = (
+            "You are ONEBE's Refinement agent. Update the existing esports lesson according to "
+            "the designer's instructions while preserving accuracy, claim verification discipline, "
+            "and valid lesson JSON structure. Never invent KB source IDs."
+        )
+        user = "Refine the existing lesson content:\n" + _prompt_json(
+            {
+                "game": brief["game"],
+                "game_name": brief["game_name"],
+                "game_patch_version": brief["game_patch_version"],
+                "region": brief["input"]["region"],
+                "skill_level": brief["input"]["skill_level"],
+                "lesson_id": lesson_id,
+                "lesson_title": lesson_title,
+                "topics": (lesson_meta or {}).get("topics", ["Core fundamentals"]),
+                "objective_ids": objective_ids,
+                "estimated_minutes": estimated_minutes,
+                "verified_kb": research["verified_entries"],
+                "existing_lesson": existing_lesson,
+                "instructions": context.instructions,
+            }
+        )
+        if context.previous_error:
+            user += f"\nPrevious validation error to fix: {context.previous_error}"
+
+        raw, telemetry, model_id = _call_model(
+            self._model,
+            system=system,
+            user=user,
+            schema=llm_lesson_schema(),
+            schema_name="lesson_refine",
+            max_tokens=4096,
+        )
+
+        verified_claims = verify_claims(raw.get("claims", []), pack=pack, registry=self._packs)
+        doc: dict[str, Any] = {
+            "id": lesson_id,
+            "course_id": brief["course_id"],
+            "module_id": module_id,
+            "title": raw["title"],
+            "objective_ids": objective_ids,
+            "game_patch_version": brief["game_patch_version"],
+            "estimated_minutes": int(raw.get("estimated_minutes", estimated_minutes)),
+            "explanation": raw["explanation"],
+            "examples": raw["examples"],
+            "tactical_breakdowns": raw["tactical_breakdowns"],
+            "drills": raw["drills"],
+            "training_routines": raw["training_routines"],
+            "scenarios": raw["scenarios"],
+            "claims": verified_claims,
+            "meta": _meta(context, model_id=model_id),
+        }
+        return AgentOutput(doc=doc, telemetry=telemetry)
+
+    def _refine_assessment_item(
+        self, context: AgentContext, inputs: Mapping[str, dict[str, Any]]
+    ) -> AgentOutput:
+        brief = inputs["orchestrator"]
+        fallback_course = inputs["curriculum"]
+        item_id = str(context.params["item_id"])
+        fallback_type = str(context.params["item_type"])
+        fallback_mod = str(context.params["module_id"])
+        fallback_lesson = context.params.get("lesson_id")
+        fallback_objs = list(context.params.get("objective_ids") or [])
+
+        with self._factory() as db:
+            course = db.get(CourseRow, context.course_id)
+            item_row = db.get(AssessmentItemRow, item_id)
+            existing_item = deepcopy(item_row.doc) if item_row is not None else None
+            live_course_doc = (
+                dict(course.course_doc) if course and course.course_doc else fallback_course
+            )
+
+            item_type = str(existing_item["type"]) if existing_item else fallback_type
+            module_id = str(existing_item["module_id"]) if existing_item else fallback_mod
+            lesson_id = existing_item.get("lesson_id") if existing_item else fallback_lesson
+            objective_ids = (
+                list(existing_item["objective_ids"])
+                if existing_item
+                else (fallback_objs or [live_course_doc["frame"]["objectives"][0]["id"]])
+            )
+
+            lesson_doc: dict[str, Any] | None = None
+            if lesson_id:
+                lesson_step_key = f"lesson:{lesson_id}:content"
+                lesson_step_status = db.execute(
+                    select(RunStepRow.status).where(
+                        RunStepRow.run_id == context.run_id,
+                        RunStepRow.step_key == lesson_step_key,
+                    )
+                ).scalar_one_or_none()
+                if lesson_step_status == "succeeded" and lesson_step_key in inputs:
+                    lesson_doc = dict(inputs[lesson_step_key])
+                else:
+                    l_row = db.get(LessonRow, str(lesson_id))
+                    if l_row is not None:
+                        lesson_doc = deepcopy(l_row.doc)
+                    elif lesson_step_key in inputs:
+                        lesson_doc = dict(inputs[lesson_step_key])
+
+        obj_lookup = {o["id"]: o["text"] for o in live_course_doc["frame"]["objectives"]}
+        schema, base_schema_name = _select_assessment_schema(item_type)
+        system = (
+            "You are ONEBE's Refinement agent. Update the existing assessment item according to "
+            "the designer's instructions while keeping aligned objectives, unambiguous answers or "
+            "rubrics, and valid JSON schema compliance."
+        )
+        user = f"Refine the {item_type} assessment item:\n" + _prompt_json(
+            {
+                "game": brief["game"],
+                "game_name": brief["game_name"],
+                "topic": brief["input"]["topic"],
+                "skill_level": brief["input"]["skill_level"],
+                "item_type": item_type,
+                "objective_ids": objective_ids,
+                "objective_text": obj_lookup.get(objective_ids[0], objective_ids[0]),
+                "objectives": live_course_doc["frame"]["objectives"],
+                "lesson_title": (
+                    lesson_doc["title"] if lesson_doc else live_course_doc["frame"]["title"]
+                ),
+                "existing_item": existing_item,
+                "instructions": context.instructions,
+            }
+        )
+        if context.previous_error:
+            user += f"\nPrevious validation error to fix: {context.previous_error}"
+
+        raw, telemetry, model_id = _call_model(
+            self._model,
+            system=system,
+            user=user,
+            schema=schema,
+            schema_name=f"{base_schema_name}_refine",
+        )
+        normalized = _normalize_assessment_payload(
+            raw,
+            item_type=item_type,
+            obj_lookup=obj_lookup,
+            objective_ids=objective_ids,
+        )
+        doc: dict[str, Any] = {
+            "id": item_id,
+            "course_id": brief["course_id"],
+            "module_id": module_id,
+            **({"lesson_id": str(lesson_id)} if lesson_id else {}),
+            "type": item_type,
+            "objective_ids": objective_ids,
+            **normalized,
+            "meta": _meta(context, model_id=model_id),
+        }
+        return AgentOutput(doc=doc, telemetry=telemetry)
+
+    def _refine_course(
+        self, context: AgentContext, inputs: Mapping[str, dict[str, Any]]
+    ) -> AgentOutput:
+        brief = inputs["orchestrator"]
+        research = inputs["research"]
+        with self._factory() as db:
+            course = db.get(CourseRow, context.course_id)
+            if course is None or course.course_doc is None:
+                raise PermanentAgentError(f"Course {context.course_id} has no course document")
+            existing_course = deepcopy(course.course_doc)
+
+        existing_modules = list(existing_course.get("modules", []))
+        existing_objectives = list(existing_course["frame"]["objectives"])
+        obj_ids = [str(o["id"]) for o in existing_objectives]
+
+        system = (
+            "You are ONEBE's Refinement agent. Update the course frame and module/lesson "
+            "curriculum summaries according to the designer's instructions while preserving "
+            "existing module and lesson IDs and objective coverage. Return JSON matching schema."
+        )
+        user = "Refine the course curriculum structure:\n" + _prompt_json(
+            {
+                "game": brief["game"],
+                "game_name": brief["game_name"],
+                "game_patch_version": brief["game_patch_version"],
+                "input": brief["input"],
+                "existing_course": {
+                    "frame": existing_course["frame"],
+                    "modules": existing_modules,
+                },
+                "verified_kb": research["verified_entries"][:4],
+                "instructions": context.instructions,
+            }
+        )
+        if context.previous_error:
+            user += f"\nPrevious validation error to fix: {context.previous_error}"
+
+        raw, telemetry, model_id = _call_model(
+            self._model,
+            system=system,
+            user=user,
+            schema=llm_curriculum_schema(len(existing_modules), lessons_per_module=None),
+            schema_name="course_refine",
+            max_tokens=4096,
+        )
+
+        frame = dict(raw["frame"])
+        frame["objectives"] = existing_objectives
+        frame["prerequisites"] = _dedupe_str_list(frame.get("prerequisites", []), min_items=0)[:20]
+        frame["outcomes"] = _dedupe_str_list(
+            frame.get("outcomes", existing_course["frame"].get("outcomes", [obj_ids[0]]))
+        )[:20]
+
+        modules_out: list[dict[str, Any]] = []
+        raw_modules = list(raw["modules"])
+        for m_idx, orig_mod in enumerate(existing_modules):
+            src_mod = raw_modules[m_idx] if m_idx < len(raw_modules) else orig_mod
+            raw_lessons = list(src_mod.get("lessons", []))
+            lessons_out: list[dict[str, Any]] = []
+            for l_idx, orig_les in enumerate(orig_mod.get("lessons", [])):
+                src_les = raw_lessons[l_idx] if l_idx < len(raw_lessons) else orig_les
+                les_objs = [
+                    oid
+                    for oid in _dedupe_str_list(
+                        src_les.get("objective_ids", orig_les["objective_ids"])
+                    )
+                    if oid in obj_ids
+                ] or list(orig_les["objective_ids"])
+                lessons_out.append(
+                    {
+                        "id": str(orig_les["id"]),
+                        "order": l_idx + 1,
+                        "title": str(src_les.get("title", orig_les["title"])),
+                        "topics": _dedupe_str_list(
+                            src_les.get("topics", orig_les.get("topics", ["Core fundamentals"]))
+                        )[:12],
+                        "objective_ids": les_objs,
+                        "estimated_minutes": int(
+                            src_les.get("estimated_minutes", orig_les.get("estimated_minutes", 20))
+                        ),
+                    }
+                )
+            modules_out.append(
+                {
+                    "id": str(orig_mod["id"]),
+                    "order": m_idx + 1,
+                    "title": str(src_mod.get("title", orig_mod["title"])),
+                    "summary": str(src_mod.get("summary", orig_mod["summary"])),
+                    "lessons": lessons_out,
+                }
+            )
+
+        frame["pathway"] = [
+            {
+                "stage": f"Stage {idx + 1}: {mod['title']}",
+                "summary": mod["summary"],
+                "module_ids": [mod["id"]],
+            }
+            for idx, mod in enumerate(modules_out)
+        ]
+
+        course_doc: dict[str, Any] = {
+            "id": brief["course_id"],
+            "input": dict(existing_course["input"]),
+            "plan": dict(existing_course["plan"]) if existing_course.get("plan") else brief["plan"],
+            "game_patch_version": brief["game_patch_version"],
+            "status": str(existing_course.get("status", "in_review")),
+            "frame": frame,
+            "modules": modules_out,
+            "meta": _meta(context, model_id=model_id),
+        }
+        return AgentOutput(doc=course_doc, telemetry=telemetry)
 
 
 def evaluate_qa_report(
@@ -896,7 +1268,7 @@ def build_phase3_registry(
     game_packs: GamePackRegistry,
     model: ModelClient,
 ) -> AgentRegistry:
-    """Register all 7 Phase 3 runtime agent roles sharing the single ModelClient (E06-S03)."""
+    """Register runtime agent roles sharing the single ModelClient (E06-S03, E09-S03)."""
     return AgentRegistry(
         [
             OrchestratorAgent(session_factory, game_packs),
@@ -906,6 +1278,38 @@ def build_phase3_registry(
             ContentAgent(model, game_packs),
             AssessmentAgent(model),
             QaAgent(game_packs),
+            RefinementAgent(
+                session_factory=session_factory,
+                model=model,
+                game_packs=game_packs,
+                name="refinement",
+                target_kind="lesson",
+                output_schema="lesson.schema.json",
+            ),
+            RefinementAgent(
+                session_factory=session_factory,
+                model=model,
+                game_packs=game_packs,
+                name="refinement:lesson",
+                target_kind="lesson",
+                output_schema="lesson.schema.json",
+            ),
+            RefinementAgent(
+                session_factory=session_factory,
+                model=model,
+                game_packs=game_packs,
+                name="refinement:assessment_item",
+                target_kind="assessment_item",
+                output_schema="assessment-item.schema.json",
+            ),
+            RefinementAgent(
+                session_factory=session_factory,
+                model=model,
+                game_packs=game_packs,
+                name="refinement:course",
+                target_kind="course",
+                output_schema="course.schema.json",
+            ),
         ]
     )
 

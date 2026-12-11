@@ -166,8 +166,15 @@ def llm_plan_schema() -> dict[str, Any]:
     }
 
 
-def llm_curriculum_schema(module_count: int, lessons_per_module: int) -> dict[str, Any]:
+def llm_curriculum_schema(
+    module_count: int, lessons_per_module: int | None = None
+) -> dict[str, Any]:
     """Self-contained JSON Schema enforcing the designer-approved module & lesson counts."""
+    lessons_count_bounds: dict[str, Any] = (
+        {"minItems": lessons_per_module, "maxItems": lessons_per_module}
+        if lessons_per_module is not None
+        else {"minItems": 1, "maxItems": 20}
+    )
     return {
         "type": "object",
         "additionalProperties": False,
@@ -258,8 +265,7 @@ def llm_curriculum_schema(module_count: int, lessons_per_module: int) -> dict[st
                         "summary": _SHORT_TEXT,
                         "lessons": {
                             "type": "array",
-                            "minItems": lessons_per_module,
-                            "maxItems": lessons_per_module,
+                            **lessons_count_bounds,
                             "items": {
                                 "type": "object",
                                 "additionalProperties": False,
