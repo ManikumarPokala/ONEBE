@@ -41,6 +41,11 @@
   margin-left: calc(var(--onebe-space-12) * -1);
 }
 
+/* The menu's tooltip is only needed when its word is hidden (below 480 px). */
+.onebe-topbar__menu .onebe-tooltip {
+  display: none;
+}
+
 .onebe-topbar__home {
   display: inline-flex;
   flex: none;
@@ -342,6 +347,32 @@ a.onebe-nav__item[aria-current="page"] svg {
 
   .onebe-topbar__roles {
     display: none;
+  }
+
+  .onebe-topbar__menu {
+    margin-left: calc(var(--onebe-space-8) * -1);
+  }
+
+  .onebe-topbar__menu .onebe-button {
+    min-width: var(--onebe-layout-control-height);
+    padding-inline: var(--onebe-space-8);
+  }
+
+  .onebe-topbar__menu .onebe-tooltip {
+    display: block;
+  }
+
+  /* Same rules as .onebe-visually-hidden. */
+  .onebe-topbar__menu-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .onebe-topbar__home img {

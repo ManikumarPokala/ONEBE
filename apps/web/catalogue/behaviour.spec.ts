@@ -193,3 +193,42 @@ test.describe("Toast", () => {
     expect(await focusedName(page)).toBe("Approve course");
   });
 });
+
+test.describe("Top bar", () => {
+  const cases = [
+    ["layout-app-shell-and-navigation--wide-1440-all-roles", 1440],
+    ["layout-app-shell-and-navigation--tablet-768-all-roles", 768],
+    ["layout-app-shell-and-navigation--tablet-768-no-primary", 768],
+    ["layout-app-shell-and-navigation--phone-375-with-primary", 375],
+    ["layout-app-shell-and-navigation--phone-320-with-primary", 320],
+    ["layout-app-shell-and-navigation--phone-320-no-primary", 320],
+  ] as const;
+  for (const [id, width] of cases) {
+    test(`stays 64 px tall, keeps the name visible and never scrolls sideways at ${String(width)} px (${id.split("--")[1] ?? id})`, async ({
+      page,
+    }) => {
+      await openStory(page, story(id, [`vw-${String(width)}`]));
+      const bar = page.locator(".onebe-topbar");
+      expect((await bar.boundingBox())?.height).toBe(64);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow).toBe(0);
+      await expect(page.locator(".onebe-topbar__name")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Menu" }).or(page.getByRole("navigation", { name: "Main" }))).toBeVisible();
+    });
+  }
+
+  test("at 320 px New course is an icon link whose tooltip and name say New course, and the drawer holds the full account", async ({
+    page,
+  }) => {
+    await openStory(page, story("layout-app-shell-and-navigation--phone-320-with-primary", ["vw-320"]));
+    const newCourse = page.getByRole("link", { name: "New course" }).first();
+    await newCourse.hover();
+    await expect(page.locator(".onebe-tooltip", { hasText: "New course" }).first()).toBeVisible();
+    await page.getByRole("button", { name: "Menu" }).click();
+    const drawer = page.getByRole("dialog", { name: "Menu" });
+    await expect(drawer).toContainText("Dev Admin");
+    await expect(drawer).toContainText("Admin, Domain Reviewer, Course Designer");
+    await expect(drawer.getByRole("button", { name: "Sign out" })).toBeVisible();
+  });
+});

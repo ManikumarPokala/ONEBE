@@ -23,29 +23,24 @@ export function NavList({ label, heading, items, onNavigate }: NavListProps) {
       {heading && <p className="onebe-nav__heading">{heading}</p>}
       <ul className="onebe-nav__list">
         {items.map((item, index) => {
-          const labelId = `${baseId}-label-${String(index)}`;
           const reasonId = `${baseId}-reason-${String(index)}`;
           return (
             <li key={item.to}>
               {item.disabledReason ? (
-                // A link that is not available yet: exposed as a disabled link, its reason linked
-                // as the description. Reachable by screen readers, not a Tab stop.
-                <span
-                  role="link"
-                  tabIndex={-1}
-                  className="onebe-nav__item onebe-nav__item--disabled"
-                  aria-disabled="true"
-                  aria-labelledby={labelId}
-                  aria-describedby={reasonId}
-                >
+                // A link that is not available yet: exposed as a disabled link named by its label,
+                // with the visible reason as its description. Reachable by screen readers, not a
+                // Tab stop. The reason sits outside the link so the name matches the label (2.5.3).
+                <div className="onebe-nav__item onebe-nav__item--disabled">
                   <Icon icon={item.icon} />
                   <span className="onebe-nav__text">
-                    <span id={labelId}>{item.label}</span>
+                    <span role="link" tabIndex={-1} aria-disabled="true" aria-describedby={reasonId}>
+                      {item.label}
+                    </span>
                     <span id={reasonId} className="onebe-nav__reason">
                       {item.disabledReason}
                     </span>
                   </span>
-                </span>
+                </div>
               ) : (
                 <NavLink to={item.to} end={item.end} className="onebe-nav__item" onClick={onNavigate}>
                   <Icon icon={item.icon} />

@@ -87,17 +87,21 @@ export function AppShell({ nav, courseNav, account, primaryAction, onSignOut, si
       </a>
       <header className="onebe-topbar">
         <span className="onebe-topbar__menu">
-          <Button
-            variant="quiet"
-            icon={icons.menu}
-            aria-haspopup="dialog"
-            aria-expanded={menuOpen}
-            onClick={() => {
-              setMenuOpen(true);
-            }}
-          >
-            Menu
-          </Button>
+          {/* Below 480 px the word is visually hidden (still the accessible name) and the
+              tooltip shows it instead, to leave room for the account name. */}
+          <Tooltip text="Menu">
+            <Button
+              variant="quiet"
+              icon={icons.menu}
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              onClick={() => {
+                setMenuOpen(true);
+              }}
+            >
+              <span className="onebe-topbar__menu-label">Menu</span>
+            </Button>
+          </Tooltip>
         </span>
         <Link to="/" className="onebe-topbar__home" aria-label="ONEBE home">
           <picture>

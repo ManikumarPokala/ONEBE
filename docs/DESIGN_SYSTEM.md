@@ -48,7 +48,7 @@ The build fails, and CI runs it with `--check`, when:
 ## 2. Layout
 
 - **App shell:**
-  - a 64-pixel top bar that never grows or scrolls sideways: the horizontal lockup (home link; the mark replaces it below 480 px), **New course** for designers, the account (name and roles, each on one line and cut with an ellipsis when long), and **Sign out**. Below 768 px New course and Sign out become icon buttons whose tooltip and accessible name keep the same words; below 480 px the roles give way so the name stays visible. The Menu drawer ends with the full name, every role and Sign out, so nothing is lost on a phone;
+  - a 64-pixel top bar that never grows or scrolls sideways: the horizontal lockup (home link; the mark replaces it below 480 px), **New course** for designers, the account (name and roles, each on one line and cut with an ellipsis when long), and **Sign out**. Below 768 px New course and Sign out become icon buttons whose tooltip and accessible name keep the same words; below 480 px the roles give way and Menu shows only its icon (the word stays its accessible name and its tooltip), so the name stays visible. The Menu drawer ends with the full name, every role and Sign out, so nothing is lost on a phone;
   - a left global nav, 240 px wide from desktop up, collapsing to a menu button below 1024 px;
   - content up to 1280 px wide.
   - See UI_UX_GUIDELINES §2.
