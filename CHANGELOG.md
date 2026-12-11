@@ -7,6 +7,11 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
+- Phase 3 workflow engine (deliverable 4, without runtime agents; ADR 0004 implementation notes; E06-S01, E06-S02, E06-S04, E06-S05 engine side, E09-S03 engine part):
+  - `apps/api/src/onebe_api/engine/`: runs as DAGs of steps persisted in PostgreSQL; an `Agent` protocol and registry; output validation against `contracts/schemas` (packaged copy with a drift test); leases with heartbeat renewal and reclaim after a worker dies; retries with exponential backoff; resume of failed and waiting steps only; targeted regeneration that re-runs a target and its dependants and carries every other output over unchanged; per-step and per-run telemetry; audit entries `run.started`, `run.resumed` and `run.regeneration_requested`.
+  - Public interface for the runs API: `WorkflowEngine.start_run`, `resume_run`, `request_regeneration`, and `get_run`, `list_runs`, `course_telemetry`.
+  - Procrastinate 3.12 (MIT) job queue on the existing PostgreSQL; Alembic migration `0002_workflow_engine` adds the engine columns and the vendored Procrastinate schema. Worker: `python -m onebe_api.worker [--drain]` or `onebe-api worker`; opt-in Compose profile `worker`.
+  - psycopg-pool (LGPL-3.0-only, required by Procrastinate) added to the licence-gate exceptions; jsonschema and referencing are now runtime dependencies.
 - Phase 3.1 (database schema, migrations, Google OIDC auth, allow-list user management, and audit log; E03-S01–E03-S03, E03-S05):
   - SQLAlchemy 2.0 schema (`apps/api/src/onebe_api/models.py`) and initial Alembic migration (`0001_initial_schema.py`) covering `users`, `sessions`, `audit_logs`, `courses`, `course_versions`, `lessons`, `assessment_items`, `runs`, and `run_steps`; documented in `docs/DATABASE_SCHEMA.md` and verified upgrade/downgrade/upgrade against PostgreSQL 16.
   - Database-backed server-side sessions (`DatabaseSessionStore`, SHA-256 hashed tokens, active-user check, idle and absolute expiry, revocation on deactivation).

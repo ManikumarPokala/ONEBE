@@ -52,6 +52,22 @@ services:
       api:
         condition: service_healthy
 
+  # Workflow engine worker (ADR 0004), opt-in: docker compose --profile worker up --build
+  # The API applies the migrations (ONEBE_AUTO_MIGRATE), including the job-queue tables.
+  worker:
+    build: ./apps/api
+    profiles: [worker]
+    command: ["python", "-m", "onebe_api.worker"]
+    environment:
+      ONEBE_ENV: local
+      ONEBE_LOG_LEVEL: INFO
+      ONEBE_DATABASE_URL: postgresql+psycopg://onebe:${ONEBE_LOCAL_DB_PASSWORD:-onebe-local-only}@postgres:5432/onebe
+    healthcheck:
+      disable: true # the image's check probes the API's HTTP port, which a worker does not serve
+    depends_on:
+      api:
+        condition: service_healthy
+
   # Optional GCS emulator for storage work (Phase 3+): docker compose --profile storage up
   storage:
     image: fsouza/fake-gcs-server:1.56.1

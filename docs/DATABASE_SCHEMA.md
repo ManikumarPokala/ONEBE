@@ -17,7 +17,12 @@ uv run --directory apps/api python -m onebe_api.cli downgrade --target -1
 uv run --directory apps/api python -m onebe_api.cli seed-admin --email admin@example.com --name "GG Life Admin"
 ```
 
-Every migration is verified in CI (`apps/api/tests/test_db_integration.py`) against a real PostgreSQL 16 database by running `upgrade head` -> `downgrade base` -> `upgrade head`, and `alembic.autogenerate.compare_metadata` is tested to confirm zero schema drift between `0001_initial_schema.py` and `models.py`.
+Every migration is verified in CI (`apps/api/tests/test_db_integration.py`) against a real PostgreSQL 16 database by running `upgrade head` -> `downgrade base` -> `upgrade head`, and `alembic.autogenerate.compare_metadata` is tested to confirm zero schema drift between the migrations and `models.py`.
+
+| Revision | Adds |
+| --- | --- |
+| `0001_initial_schema` | The nine domain tables below |
+| `0002_workflow_engine` | Step-engine columns on `runs` and `run_steps` (ADR 0004 implementation notes) and the Procrastinate 3.12.0 job-queue schema (section 10) |
 
 ## Tables (`0001_initial_schema`)
 
@@ -147,13 +152,15 @@ Durable generation, planning, and regeneration workflow runs (`ADR 0004`, `E06-S
 | `started_by` | `varchar(72)` | FK -> `users.id` (`ON DELETE SET NULL`), NULLABLE | Initiating user |
 | `target_kind` | `varchar(32)` | NULLABLE | Regeneration target kind (e.g. `lesson`, `module`, `assessment_item`) |
 | `target_id` | `varchar(72)` | NULLABLE | Regeneration target id |
-| `instructions` | `text` | NULLABLE | Optional regeneration instructions |
-| `telemetry` | `jsonb` | NOT NULL | Aggregated `tokens_in`, `tokens_out`, `gpu_seconds`, `render_seconds`, `wall_seconds`, `estimated_cost_usd` |
+| `instructions` | `text` | NULLABLE | Optional regeneration instructions, given to the target steps only |
+| `parent_run_id` | `varchar(72)` | FK -> `runs.id` (`ON DELETE SET NULL`), NULLABLE | Regeneration: the run whose step graph was copied (0002) |
+| `target_step_keys` | `jsonb` | NULLABLE | Regeneration: the step keys regenerated (0002) |
+| `telemetry` | `jsonb` | NOT NULL | Aggregated `tokens_in`, `tokens_out`, `gpu_seconds`, `render_seconds` (sums over the run's steps) and `wall_seconds` (elapsed active time). `estimated_cost_usd` is added by the cost model work (E18-S02) |
 | `created_at` | `timestamptz` | NOT NULL | UTC creation timestamp |
 | `started_at` | `timestamptz` | NULLABLE | UTC execution start timestamp |
 | `finished_at` | `timestamptz` | NULLABLE | UTC completion timestamp |
 
-Indexes: `ix_runs_course_id (course_id)`, `ix_runs_status (status)`, `ix_runs_created_at (created_at)`.
+Indexes: `ix_runs_course_id (course_id)`, `ix_runs_status (status)`, `ix_runs_created_at (created_at)`, `ix_runs_parent_run_id (parent_run_id)`.
 
 ### 9. `run_steps`
 Persisted DAG steps inside a run, enabling retries, lease recovery, and crash resume without repeating succeeded work (`ADR 0004`, `E06-S01`, `E06-S04`, `E06-S05`).
@@ -163,18 +170,28 @@ Persisted DAG steps inside a run, enabling retries, lease recovery, and crash re
 | `id` | `integer` | PK, autoincrement | Surrogate step row id |
 | `run_id` | `varchar(72)` | FK -> `runs.id` (`ON DELETE CASCADE`), NOT NULL | Parent run |
 | `step_key` | `varchar(120)` | NOT NULL | Unique step key within `run_id` |
-| `agent` | `varchar(48)` | NOT NULL | Runtime agent name |
+| `agent` | `varchar(48)` | NOT NULL | PRD §9 agent role (contract `Run.steps[].agent`) |
+| `agent_name` | `varchar(80)` | NOT NULL, default `''` | Registered agent implementation that runs the step (0002) |
+| `params` | `jsonb` | NOT NULL, default `{}` | Static step inputs, e.g. a lesson id (0002) |
+| `output_schema` | `varchar(120)` | NULLABLE | JSON Schema id the output is validated against, e.g. `lesson.schema.json` (0002) |
 | `order_index` | `integer` | NOT NULL, default `0` | Execution order |
 | `depends_on` | `jsonb` | NOT NULL | List of upstream `step_key` values |
 | `status` | `varchar(32)` | NOT NULL | `pending`, `running`, `succeeded`, `failed`, `skipped` |
 | `attempts` | `integer` | NOT NULL, default `0` | Attempt counter |
 | `max_attempts` | `integer` | NOT NULL, default `3` | Retry limit |
-| `input_hash` | `varchar(64)` | NULLABLE | Deterministic hash of step inputs |
+| `input_hash` | `varchar(64)` | NULLABLE | SHA-256 of the agent, schema, params and upstream outputs |
 | `output_doc` | `jsonb` | NULLABLE | Schema-validated step output |
 | `error` | `text` | NULLABLE | Last failure message |
 | `telemetry` | `jsonb` | NOT NULL | Step-level token, latency, and cost metrics |
-| `lease_expires_at` | `timestamptz` | NULLABLE | Lease timeout for crashed workers |
+| `lease_expires_at` | `timestamptz` | NULLABLE | Lease expiry, renewed by the worker's heartbeat; an expired lease is reclaimed |
+| `lease_owner` | `varchar(64)` | NULLABLE | Token of the attempt holding the lease (0002) |
+| `available_at` | `timestamptz` | NULLABLE | Earliest start of the next attempt (retry backoff) (0002) |
+| `source_step_id` | `integer` | FK -> `run_steps.id` (`ON DELETE SET NULL`), NULLABLE | Regeneration: the source step this row copies or replaces (0002) |
 | `started_at` | `timestamptz` | NULLABLE | UTC start time |
 | `finished_at` | `timestamptz` | NULLABLE | UTC finish time |
 
 Indexes & constraints: `ix_run_steps_run_id (run_id)`, `ix_run_steps_status (status)`, unique constraint `uq_run_steps_key (run_id, step_key)`.
+
+### 10. Procrastinate job queue (`procrastinate_*`)
+Migration 0002 installs the Procrastinate 3.12.0 schema unmodified (`apps/api/alembic/versions/sql/procrastinate_3.12.0_schema.sql`): tables `procrastinate_jobs`, `procrastinate_events`, `procrastinate_periodic_defers` and `procrastinate_workers`, with their types, functions and triggers. ONEBE code never queries them except to count due jobs in the worker's drain mode. Each job names one step (`onebe.engine.execute_step`) or the periodic sweep, on queue `engine`. Successful jobs are deleted by the worker. The downgrade removes every Procrastinate object.
+
