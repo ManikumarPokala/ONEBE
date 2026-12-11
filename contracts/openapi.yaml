@@ -1,14 +1,16 @@
 openapi: 3.1.0
 info:
   title: ONEBE API
-  version: 0.4.0-draft
+  version: 0.5.0-draft
   summary: Internal API for the GG Life course generation tool.
   description: |
-    **Draft (Phase 3.3).** ONEBE HTTP API contract (`0.4.0-draft`). System, authentication,
+    **Draft (Phase 4.1).** ONEBE HTTP API contract (`0.5.0-draft`). System, authentication,
     user allow-list, audit logs, game packs, courses, plan review, durable generation runs
-    (start, poll, resume, history), lessons, assessments, and QA reports are implemented;
-    remaining editor edits, domain review decisions, media workspace, and export endpoints land in
-    Phases 4–6. Request and response bodies reuse the JSON Schemas in `./schemas/`.
+    (start, poll, resume, history), curriculum/lesson/assessment editing with optimistic
+    concurrency, version history & compare, QA & Domain Reviewer workflow, and export approval
+    gating are implemented; targeted regeneration (workflow engine support only; endpoint
+    pending), Refinement agent, media workspace, and ZIP packaging land in subsequent Phase 4–6
+    PRs. Request and response bodies reuse the JSON Schemas in `./schemas/`.
 
     Conventions:
     - JSON bodies, snake_case fields, ISO 8601 UTC timestamps.
@@ -459,6 +461,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/v1/runs/{run_id}:
     parameters:
       - { name: run_id, in: path, required: true, schema: { $ref: "./schemas/common.schema.json#/$defs/id" } }
@@ -567,6 +570,16 @@ paths:
               properties:
                 decision: { type: string, enum: [approved, rejected, changes_requested] }
                 comment: { type: string, maxLength: 4000, pattern: "\\S" }
+                lesson_comments:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [lesson_id, comment]
+                    properties:
+                      lesson_id: { $ref: "./schemas/common.schema.json#/$defs/id" }
+                      comment: { type: string, minLength: 1, maxLength: 2000, pattern: "\\S" }
       responses:
         "201":
           description: Decision recorded (audit-logged).
@@ -577,6 +590,25 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/courses/{course_id}/submit-review:
+    parameters:
+      - $ref: "#/components/parameters/CourseId"
+    post:
+      tags: [review]
+      operationId: submitForReview
+      summary: Submit a course with requested changes back to Domain Review
+      x-onebe-roles: [designer]
+      responses:
+        "200":
+          description: Course moved back to in_review.
+          content:
+            application/json:
+              schema: { $ref: "./schemas/course.schema.json" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/v1/courses/{course_id}/exports:
     parameters:
       - $ref: "#/components/parameters/CourseId"
@@ -613,6 +645,44 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ExportJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/courses/{course_id}/versions:
+    parameters:
+      - $ref: "#/components/parameters/CourseId"
+    get:
+      tags: [courses]
+      operationId: listCourseVersions
+      summary: Saved course version snapshots, newest first (E09-S04)
+      x-onebe-roles: [admin, designer, reviewer, viewer]
+      responses:
+        "200":
+          description: Versions.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CourseVersionSummary" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/courses/{course_id}/versions/compare:
+    parameters:
+      - $ref: "#/components/parameters/CourseId"
+    get:
+      tags: [courses]
+      operationId: compareCourseVersions
+      summary: Structured diff between two saved versions of a course (E09-S04)
+      x-onebe-roles: [admin, designer, reviewer, viewer]
+      parameters:
+        - { name: from_version, in: query, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: to_version, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: Version diff.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CourseVersionDiff" }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/courses/{course_id}/history:
@@ -715,6 +785,42 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/courses/{course_id}/assessment-items/order:
+    parameters:
+      - $ref: "#/components/parameters/CourseId"
+    put:
+      tags: [courses]
+      operationId: reorderAssessmentItems
+      summary: Reorder all assessment items in a course (creates a new version)
+      x-onebe-roles: [designer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [item_ids]
+              properties:
+                item_ids:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items: { $ref: "./schemas/common.schema.json#/$defs/id" }
+      responses:
+        "200":
+          description: Ordered assessment items.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "./schemas/assessment-item.schema.json" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/v1/courses/{course_id}/assessment-items/{item_id}:
     parameters:
       - $ref: "#/components/parameters/CourseId"
@@ -747,9 +853,11 @@ paths:
       x-onebe-roles: [designer]
       responses:
         "204": { description: Deleted. }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 components:
   securitySchemes:
     sessionCookie:
@@ -1081,6 +1189,81 @@ components:
         render_seconds: { type: number, minimum: 0 }
         wall_seconds: { type: number, minimum: 0 }
         estimated_cost_usd: { type: number, minimum: 0 }
+    CourseVersionSummary:
+      type: object
+      additionalProperties: false
+      required: [version, reason, created_at]
+      properties:
+        version: { type: integer, minimum: 1 }
+        reason: { type: string, minLength: 1, maxLength: 120, pattern: "\\S" }
+        actor_id:
+          type: [string, "null"]
+          pattern: "^usr_[0-9A-HJKMNP-TV-Z]{26}$"
+        actor_name:
+          type: [string, "null"]
+          pattern: "\\S"
+        status: { $ref: "./schemas/course.schema.json#/properties/status" }
+        lesson_count: { type: integer, minimum: 0 }
+        assessment_count: { type: integer, minimum: 0 }
+        created_at: { $ref: "./schemas/common.schema.json#/$defs/timestamp" }
+    CourseVersionDiff:
+      type: object
+      additionalProperties: false
+      required: [course_id, from_version, to_version, summary, frame_changes, module_changes, lesson_changes, assessment_changes]
+      properties:
+        course_id: { $ref: "./schemas/common.schema.json#/$defs/id" }
+        from_version: { type: integer, minimum: 1 }
+        to_version: { type: integer, minimum: 1 }
+        summary: { type: string, minLength: 1, maxLength: 400, pattern: "\\S" }
+        frame_changes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [field]
+            properties:
+              field: { type: string, pattern: "\\S" }
+              before:
+                type: [string, "null"]
+                pattern: "\\S"
+              after:
+                type: [string, "null"]
+                pattern: "\\S"
+        module_changes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [module_id, title, change, detail]
+            properties:
+              module_id: { type: string, pattern: "\\S" }
+              title: { type: string, pattern: "\\S" }
+              change: { type: string, enum: [added, removed, modified] }
+              detail: { type: string, pattern: "\\S" }
+        lesson_changes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [lesson_id, title, change, changed_fields]
+            properties:
+              lesson_id: { type: string, pattern: "\\S" }
+              title: { type: string, pattern: "\\S" }
+              change: { type: string, enum: [added, removed, modified] }
+              changed_fields:
+                type: array
+                items: { type: string, pattern: "\\S" }
+        assessment_changes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [item_id, label, change, detail]
+            properties:
+              item_id: { type: string, pattern: "\\S" }
+              label: { type: string, pattern: "\\S" }
+              change: { type: string, enum: [added, removed, modified] }
+              detail: { type: string, pattern: "\\S" }
     ExportJob:
       type: object
       additionalProperties: false

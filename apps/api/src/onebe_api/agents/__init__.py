@@ -6,12 +6,14 @@ from onebe_api.agents.runtime import (
     ContentAgent,
     CurriculumAgent,
     InstructionalDesignAgent,
+    InvalidClaimSourceError,
     OrchestratorAgent,
     QaAgent,
     ResearchAgent,
     build_full_steps,
     build_phase3_registry,
     build_plan_steps,
+    evaluate_qa_report,
     verify_claims,
 )
 from onebe_api.agents.schemas import build_phase3_schemas
@@ -21,6 +23,7 @@ __all__ = [
     "ContentAgent",
     "CurriculumAgent",
     "InstructionalDesignAgent",
+    "InvalidClaimSourceError",
     "OrchestratorAgent",
     "QaAgent",
     "ResearchAgent",
@@ -28,6 +31,7 @@ __all__ = [
     "build_phase3_registry",
     "build_phase3_schemas",
     "build_plan_steps",
+    "evaluate_qa_report",
     "install_fake_responders",
     "verify_claims",
 ]

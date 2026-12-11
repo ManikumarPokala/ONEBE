@@ -218,6 +218,36 @@
           "type": "string",
           "maxLength": 4000,
           "pattern": "\\S"
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "self_approval": {
+          "type": "boolean"
+        },
+        "lesson_comments": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "lesson_id",
+              "comment"
+            ],
+            "properties": {
+              "lesson_id": {
+                "$ref": "common.schema.json#/$defs/id"
+              },
+              "comment": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "pattern": "\\S"
+              }
+            }
+          }
         }
       },
       "allOf": [

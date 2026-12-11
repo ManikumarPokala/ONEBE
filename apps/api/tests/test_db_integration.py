@@ -32,6 +32,7 @@ EXPECTED_TABLES = {
     "assessment_items",
     "runs",
     "run_steps",
+    "export_jobs",
 }
 
 
@@ -47,14 +48,14 @@ def test_alembic_upgrade_downgrade_upgrade_and_app_persistence() -> None:
     url = _require_db_url()
     get_engine.cache_clear()
 
-    # Start clean, upgrade to head, confirm all 9 domain tables exist.
+    # Start clean, upgrade to head, confirm all 10 domain tables exist.
     downgrade_one(url, target="base")
     upgrade_head(url)
     engine = get_engine(url)
     tables_after_up = set(inspect(engine).get_table_names())
     assert EXPECTED_TABLES.issubset(tables_after_up)
 
-    # Downgrade cleanly back to base and verify all 9 tables are dropped.
+    # Downgrade cleanly back to base and verify all 10 tables are dropped.
     downgrade_one(url, target="base")
     tables_after_down = set(inspect(engine).get_table_names())
     assert EXPECTED_TABLES.isdisjoint(tables_after_down)

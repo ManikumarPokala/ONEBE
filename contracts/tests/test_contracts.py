@@ -350,6 +350,68 @@ def test_assessment_item_closed_objects_list_every_body_field() -> None:
         assert listed == wanted, f"{name}: {listed ^ wanted}"
 
 
+def test_phase4_review_and_version_schemas() -> None:
+    """Phase 4 additions validate rejected status, review metadata, and version diff contracts."""
+    course = _load(EXAMPLES / "valid" / "course.json") | {"status": "rejected"}
+    assert list(_validator("course").iter_errors(course)) == []
+
+    qa = _load(EXAMPLES / "valid" / "qa-report.json")
+    qa["review"] = {
+        "status": "approved",
+        "reviewer_id": "usr_01JF3Q8Z9X4K2M7N5P6R8S0T1V",
+        "decided_at": "2026-12-11T12:00:00Z",
+        "comment": "Checked claims against patch 4.7.0.",
+        "round": 2,
+        "self_approval": False,
+        "lesson_comments": [
+            {
+                "lesson_id": "les_01JF3Q8Z9X4K2M7N5P6R8S0T3B",
+                "comment": "Zone timing example verified.",
+            }
+        ],
+    }
+    assert list(_validator("qa-report").iter_errors(qa)) == []
+
+    summary_validator = _component_validator("CourseVersionSummary")
+    assert list(
+        summary_validator.iter_errors(
+            {
+                "version": 3,
+                "reason": "lesson_edit",
+                "actor_id": "usr_01JF3Q8Z9X4K2M7N5P6R8S0T1V",
+                "actor_name": "Design Lead",
+                "status": "in_review",
+                "lesson_count": 4,
+                "assessment_count": 5,
+                "created_at": "2026-12-11T12:00:00Z",
+            }
+        )
+    ) == []
+
+    diff_validator = _component_validator("CourseVersionDiff")
+    assert list(
+        diff_validator.iter_errors(
+            {
+                "course_id": "crs_01JF3Q8Z9X4K2M7N5P6R8S0T1V",
+                "from_version": 2,
+                "to_version": 3,
+                "summary": "1 frame field, 1 lesson modified",
+                "frame_changes": [{"field": "title", "before": "Old", "after": "New"}],
+                "module_changes": [],
+                "lesson_changes": [
+                    {
+                        "lesson_id": "les_01JF3Q8Z9X4K2M7N5P6R8S0T3B",
+                        "title": "Early Rotations",
+                        "change": "modified",
+                        "changed_fields": ["explanation"],
+                    }
+                ],
+                "assessment_changes": [],
+            }
+        )
+    ) == []
+
+
 def test_repo_game_packs_validate() -> None:
     """Every JSON file in repo-root game_packs/ validates against game-pack.schema.json (E04-S02)."""
     packs_dir = ROOT.parent / "game_packs"

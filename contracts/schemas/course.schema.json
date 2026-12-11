@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Course structure",
-  "description": "Course frame and curriculum (modules → lessons → topics) for one generated course (PRD §5). Lesson bodies live in lesson.schema.json; assessment items in assessment-item.schema.json. A course is created as a draft holding only its inputs. The frame, modules and generation metadata become required once generation has produced them (status in_review, changes_requested, approved or exported).",
+  "description": "Course frame and curriculum (modules → lessons → topics) for one generated course (PRD §5). Lesson bodies live in lesson.schema.json; assessment items in assessment-item.schema.json. A course is created as a draft holding only its inputs. The frame, modules and generation metadata become required once generation has produced them (status in_review, changes_requested, approved, rejected or exported).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -32,6 +32,7 @@
         "in_review",
         "changes_requested",
         "approved",
+        "rejected",
         "exported",
         "failed"
       ]
@@ -242,6 +243,7 @@
               "in_review",
               "changes_requested",
               "approved",
+              "rejected",
               "exported"
             ]
           }

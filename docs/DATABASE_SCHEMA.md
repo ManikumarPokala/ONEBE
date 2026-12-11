@@ -23,6 +23,7 @@ Every migration is verified in CI (`apps/api/tests/test_db_integration.py`) agai
 | --- | --- |
 | `0001_initial_schema` | The nine domain tables below |
 | `0002_workflow_engine` | Step-engine columns on `runs` and `run_steps` (ADR 0004 implementation notes) and the Procrastinate 3.12.0 job-queue schema (section 10) |
+| `0003_export_jobs` | `export_jobs` table for domain-review approval gating and export tracking (`E10-S03`, `E14-S01`) |
 
 ## Tables (`0001_initial_schema`)
 
@@ -82,7 +83,7 @@ Course records, validated seven inputs, editable plan, generated course document
 | `game_patch_version` | `varchar(64)` | NOT NULL | Captured from the Game Pack at creation |
 | `topic` | `varchar(240)` | NOT NULL | Course topic from wizard |
 | `title` | `varchar(240)` | NULLABLE | Generated title once framed |
-| `status` | `varchar(32)` | NOT NULL | Contract lifecycle status (`draft`, `planning`, `generating`, `in_review`, `changes_requested`, `approved`, `exported`, `failed`) |
+| `status` | `varchar(32)` | NOT NULL | Contract lifecycle status (`draft`, `planning`, `generating`, `in_review`, `changes_requested`, `approved`, `rejected`, `exported`, `failed`) |
 | `version` | `integer` | NOT NULL, default `1` | Monotonic optimistic-concurrency version |
 | `input_doc` | `jsonb` | NOT NULL | Validated 7-input contract (`course-input.schema.json`) |
 | `plan_doc` | `jsonb` | NULLABLE | Validated editable `CoursePlan` (`course-plan.schema.json`) |
@@ -194,4 +195,21 @@ Indexes & constraints: `ix_run_steps_run_id (run_id)`, `ix_run_steps_status (sta
 
 ### 10. Procrastinate job queue (`procrastinate_*`)
 Migration 0002 installs the Procrastinate 3.12.0 schema unmodified (`apps/api/alembic/versions/sql/procrastinate_3.12.0_schema.sql`): tables `procrastinate_jobs`, `procrastinate_events`, `procrastinate_periodic_defers` and `procrastinate_workers`, with their types, functions and triggers. ONEBE code never queries them except to count due jobs in the worker's drain mode. Each job names one step (`onebe.engine.execute_step`) or the periodic sweep, on queue `engine`. Successful jobs are deleted by the worker. The downgrade removes every Procrastinate object.
+
+### 11. `export_jobs` (`0003_export_jobs`)
+Tracks export job requests once a course has passed Domain Reviewer approval (`E10-S03`, `E14-S01`).
+
+| Column | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `id` | `varchar(72)` | PK | Prefixed ULID (`exp_...`) |
+| `course_id` | `varchar(72)` | FK -> `courses.id` (`ON DELETE CASCADE`), NOT NULL | Approved course being exported |
+| `course_version` | `integer` | NOT NULL | Course version exported |
+| `status` | `varchar(32)` | NOT NULL | `queued`, `running`, `succeeded`, `failed` |
+| `requested_by` | `varchar(72)` | FK -> `users.id` (`ON DELETE SET NULL`), NULLABLE | Requesting designer |
+| `download_url` | `text` | NULLABLE | Signed download link once ZIP packaging runs (Phase 6) |
+| `expires_at` | `timestamptz` | NULLABLE | Link expiration timestamp |
+| `created_at` | `timestamptz` | NOT NULL | UTC creation timestamp |
+| `updated_at` | `timestamptz` | NOT NULL | UTC last update timestamp |
+
+Indexes: `ix_export_jobs_course_id (course_id)`, `ix_export_jobs_status (status)`.
 
