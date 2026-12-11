@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -244,8 +244,24 @@ def _tokens(text: str) -> set[str]:
 class GamePackRegistry:
     """Dynamic directory-backed registry of schema-validated Game Packs (E04-S01)."""
 
-    def __init__(self, packs: dict[str, GamePack]) -> None:
+    def __init__(
+        self,
+        packs: dict[str, GamePack],
+        *,
+        enabled_overrides: Callable[[], dict[str, bool]] | None = None,
+    ) -> None:
         self._packs = dict(sorted(packs.items()))
+        self._overrides = enabled_overrides
+
+    def set_enabled_overrides_loader(self, loader: Callable[[], dict[str, bool]] | None) -> None:
+        """Attach a runtime override loader backed by persistent admin settings."""
+        self._overrides = loader
+
+    def _current_overrides(self) -> dict[str, bool]:
+        return self._overrides() if self._overrides is not None else {}
+
+    def is_enabled(self, pack: GamePack) -> bool:
+        return self._current_overrides().get(pack.id, pack.enabled)
 
     @classmethod
     def from_dir(
@@ -266,14 +282,25 @@ class GamePackRegistry:
         return cls(loaded)
 
     def list_packs(self, *, include_disabled: bool = False) -> list[GamePack]:
-        return [p for p in self._packs.values() if include_disabled or p.enabled]
+        overrides = self._current_overrides()
+        return [
+            p for p in self._packs.values() if include_disabled or overrides.get(p.id, p.enabled)
+        ]
 
     def list_summaries(self, *, include_disabled: bool = False) -> list[dict[str, Any]]:
-        return [p.summary() for p in self.list_packs(include_disabled=include_disabled)]
+        overrides = self._current_overrides()
+        out: list[dict[str, Any]] = []
+        for p in self._packs.values():
+            effective = overrides.get(p.id, p.enabled)
+            if include_disabled or effective:
+                out.append({**p.summary(), "enabled": effective})
+        return out
 
     def get(self, pack_id: str, *, include_disabled: bool = False) -> GamePack | None:
         pack = self._packs.get(pack_id)
-        if pack is None or (not include_disabled and not pack.enabled):
+        if pack is None:
+            return None
+        if not include_disabled and not self.is_enabled(pack):
             return None
         return pack
 

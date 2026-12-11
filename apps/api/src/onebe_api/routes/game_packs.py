@@ -7,6 +7,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from pydantic import BaseModel, ConfigDict
 
+from onebe_api.admin_settings import AdminSettingsService, get_admin_settings_service
+from onebe_api.csrf import verify_csrf
 from onebe_api.game_packs import GamePackRegistry, get_game_pack_registry
 from onebe_api.security import ALL_ROLES, Role, User, require_roles
 
@@ -23,6 +25,12 @@ class GamePackSummaryOut(BaseModel):
     id: str
     name: str
     patch_version: str
+    enabled: bool
+
+
+class GamePackToggleIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     enabled: bool
 
 
@@ -52,4 +60,22 @@ def get_game_pack(
     pack = registry.get(pack_id, include_disabled=include_disabled)
     if pack is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Game pack not found")
-    return pack.to_document()
+    doc = pack.to_document()
+    doc["enabled"] = registry.is_enabled(pack)
+    return doc
+
+
+@router.put(
+    "/{pack_id}",
+    response_model=GamePackSummaryOut,
+    dependencies=[Depends(verify_csrf)],
+)
+def toggle_game_pack(
+    pack_id: Annotated[str, Path(pattern=GAME_PACK_ID_PATTERN, max_length=GAME_PACK_ID_MAX_LENGTH)],
+    body: GamePackToggleIn,
+    actor: Annotated[User, Depends(require_roles(Role.ADMIN))],
+    settings_svc: Annotated[AdminSettingsService, Depends(get_admin_settings_service)],
+) -> GamePackSummaryOut:
+    """Enable or disable a game pack (Admin only, E20-S02)."""
+    updated = settings_svc.set_game_pack_enabled(pack_id, enabled=body.enabled, actor=actor)
+    return GamePackSummaryOut(**updated)

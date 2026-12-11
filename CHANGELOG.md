@@ -7,6 +7,10 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
+- Phase 6.2 Admin Settings APIs (`E20-S01`–`E20-S04`) and Security Hardening (`E03-S06`), OpenAPI `0.8.0-draft`. Contract change (label `contract-change`), affected workstreams: ws:platform, ws:experience, ws:quality:
+  - Fixed PR #40 follow-up in `apps/api/src/onebe_api/users.py`: user mutations and sign-in audit entries now commit atomically via `build_entry` inside the primary DB transaction.
+  - Added pure-ASGI `SecurityHeadersMiddleware` (`apps/api/src/onebe_api/security_headers.py`) applying `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, and `Cache-Control: no-store` on sensitive auth/admin routes.
+  - Implemented `AdminSettingsService` (`apps/api/src/onebe_api/admin_settings.py`) and endpoints `PUT /api/v1/game-packs/{pack_id}` (persistent `game_pack_overrides`), `GET/PUT /api/v1/settings/models` (rejecting hosted paid-AI vendor domains under Rule 1), and `GET /api/v1/settings/cost` (aggregating monthly GPU-seconds and course counts per pack), plus full RBAC matrix & security tests (`apps/api/tests/test_phase6_security_admin.py`).
 - Phase 6.1 Course Export ZIP Packager, Manifest Contract (`0.7.0-draft`), and Download Endpoints (`E13-S02`, `E13-S03`, `E14-S01`–`E14-S03`). Contract change (PR #56, label `contract-change`), affected workstreams: ws:platform, ws:media, ws:experience, ws:quality:
   - Added `contracts/schemas/export-manifest.schema.json` (+ packaged schema copy and valid/traversal-rejected examples) and bumped `contracts/openapi.yaml` to `0.7.0-draft` adding `GET /api/v1/courses/{course_id}/exports` (gap G4), `GET /api/v1/exports/{export_id}/download` (`410` when expired), and `ExportJob` package metadata (`course_version`, `size_bytes`, `sha256`, `manifest_summary`, `created_at`, `error`).
   - Added Alembic migration `0005_phase6_export_and_settings.py` (extending `export_jobs` and adding `game_pack_overrides` and `platform_settings`) and ORM models in `apps/api/src/onebe_api/models.py`.
