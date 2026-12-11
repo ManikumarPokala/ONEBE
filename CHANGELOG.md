@@ -7,6 +7,7 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
+- Design tokens (`design/tokens/tokens.json`, W3C format) with a generator that checks 26 contrast rules and publishes CSS and TypeScript into the web app and also checks the palette and the theme colour; ADR 0012 (token format, font package, OFL); `docs/DESIGN_SYSTEM.md` (tokens, layout, component specs, Lucide guide, WCAG 2.2 AA rules). The web app now uses the brand: Archivo, favicon, logo, and token-based sign-in, shell and not-found pages.
 - Brand identity proposal (Phase 2, deliverable 3), awaiting PO approval: logo, mark and lockups generated from one geometry script, app icon, a pixel-grid favicon (SVG, PNG, ICO), palette with an automated WCAG contrast check, Archivo (OFL-1.1) typography, visual-language rules for schematic diagrams, and a brand board preview (`design/brand/`).
 - Phase 1 report (`docs/delivery/sprints/PHASE_1_REPORT.md`) and the traceability Evidence column for Phase 1 stories. `contracts/pyproject.toml` version aligned with the contract (0.1.1).
 - Journey map, information architecture and navigation model (`docs/UI_UX_GUIDELINES.md`, E16-S01): 23 screen IDs with routes, roles and APIs; way in, next step and way back for every screen; journeys J1–J6; screen-state, error-recovery, interaction and wording rules.

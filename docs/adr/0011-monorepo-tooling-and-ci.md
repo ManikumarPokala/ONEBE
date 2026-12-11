@@ -36,7 +36,7 @@ Option A.
 | Web | ESLint, `tsc -b`, Vitest, production build |
 | End-to-end | Playwright journey (sign-in → home → sign-out, not-found → home) with axe checks |
 | Docker Compose | `docker compose config`, then `up --wait`; `/health`, `/ready` with Postgres, and the web app through its proxy |
-| Security and policy | gitleaks over the full history; OSV-Scanner on all lockfiles; pip-audit on the locked requirements, with hashes; `pnpm audit` at high and above; tests for the policy scripts; licence gate; no-paid-AI check; brand colour contrast; zizmor workflow lint |
+| Security and policy | gitleaks over the full history; OSV-Scanner on all lockfiles; pip-audit on the locked requirements, with hashes; `pnpm audit` at high and above; tests for the policy scripts; licence gate; no-paid-AI check; brand colour contrast; brand SVGs match their generator; design tokens up to date (with contrast rules); zizmor workflow lint |
 
 Scanner choices:
 - **gitleaks CLI**, MIT, checksum-verified. The `gitleaks-action` wrapper has a proprietary EULA and is not used.

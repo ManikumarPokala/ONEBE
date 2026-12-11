@@ -62,7 +62,7 @@ Branch protection on `main` requires the six CI checks (strict, admins included,
 | --- | --- | --- | --- |
 | #26 | Low | Blank-string test does not cover union-typed string fields in contracts | Open, Phase 3 |
 | #30 | Low | Licence gate judges full-text licences by their title line; its comma split fails closed on some legitimate names (from #28 round 3) | Open, Phase 3 |
-| #28 review | Low | `contracts/pyproject.toml` said 0.1.0 while the contract is 0.1.1 | Fixed in this PR |
+| Review finding, #32 round 1 | Low | `contracts/pyproject.toml` said 0.1.0 while the contract is 0.1.1 (present since #28) | Fixed in #32 |
 | Review finding, #28 round 1 | High (caught before merge) | Dev sign-in was enabled by default when no environment was configured | Fixed in 6588a47, with a regression test |
 
 ## Risks
@@ -83,8 +83,6 @@ Branch protection on `main` requires the six CI checks (strict, admins included,
 
 None of these blocks Phase 2. Each has a documented default in [BLOCKERS.md](../BLOCKERS.md).
 
-Blockers with a workaround in place (progress continues, quality not reduced): **B-003** (no GCP access: local only), **B-004** (no Docker on the dev machine: CI runs the Compose stack), **B-010** (performance targets need staging: formal measurement in Phase 7).
-
 | ID | Decision | Default until decided |
 | --- | --- | --- |
 | B-001 | Repository licence (recommended: proprietary, all rights reserved) | No licence granted |
@@ -99,6 +97,13 @@ Blockers with a workaround in place (progress continues, quality not reduced): *
 | Q-3 | Named Domain Reviewers | Test accounts |
 | Q-5 | VALORANT stays in v1? | All three games |
 | Q-6 to Q-8 | Viewer downloads, self-approval, access to users for research (raised with #29, now merged) | See BLOCKERS.md |
+
+## Blockers with a workaround
+
+Progress continues and quality is not reduced:
+- **B-003:** no GCP access, so everything runs locally (its PO decision is listed above).
+- **B-004:** no Docker on the dev machine, so CI builds and health-checks the Compose stack.
+- **B-010:** performance targets need staging, so formal measurement moves to Phase 7.
 
 ## Next
 

@@ -65,7 +65,8 @@ describe("ONEBE skeleton journey", () => {
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(await screen.findByRole("heading", { name: "Home" })).toBeInTheDocument();
-    expect(screen.getByText(/Dev Designer · reviewer/)).toBeInTheDocument();
+    expect(screen.getByText("Dev Designer")).toBeInTheDocument();
+    expect(screen.getByText("Domain Reviewer")).toBeInTheDocument();
     const loginCall = fetchMock.mock.calls[1];
     expect(loginCall?.[0]).toBe("/api/v1/auth/dev-login");
     expect(loginCall?.[1]?.body).toBe(JSON.stringify({ role: "reviewer" }));

@@ -72,6 +72,7 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | react-router | 8.5.4 | MIT | Routing |
 | @tanstack/react-query | 5.108.7 | MIT | Server state |
 | lucide-react | 1.89.0 | ISC (icons partly Feather-derived, MIT) | Primary icon set (CLAUDE.md Rule 3). Keep both notices. |
+| @fontsource-variable/archivo | 5.3.1 | **OFL-1.1** | Brand typeface (Archivo variable), self-hosted woff2, unmodified |
 | vite, @vitejs/plugin-react | 8.4.2, 6.3.1 | MIT | Dev server and build |
 | typescript | 6.0.3 | Apache-2.0 | Type-check. Pinned to 6.x because typescript-eslint 8.75 does not support TypeScript 7 (ADR 0011). |
 | eslint, typescript-eslint, eslint-plugin-jsx-a11y, eslint-plugin-react-hooks, eslint-plugin-react-refresh, globals | 10.16.0, 8.75.0, 6.10.2, 7.1.1, 0.5.8, 17.15.0 | MIT | Lint, including accessibility rules |

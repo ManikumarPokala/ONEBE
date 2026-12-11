@@ -17,7 +17,8 @@ test("sign in, reach the authenticated home page, sign out", async ({ page }) =>
 
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
-  await expect(page.getByText("Dev Reviewer · reviewer")).toBeVisible();
+  await expect(page.getByText("Dev Reviewer")).toBeVisible();
+  await expect(page.getByRole("banner").getByText("Domain Reviewer")).toBeVisible();
   await expectNoA11yViolations(page);
 
   // The session survives a reload: it is a server-side session, not client state.

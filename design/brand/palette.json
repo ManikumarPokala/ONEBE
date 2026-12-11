@@ -1,5 +1,5 @@
 {
-  "$comment": "ONEBE brand palette. Source of truth for design tokens (docs/DESIGN_SYSTEM.md). Contrast ratios are checked by design/brand/tools/check_contrast.py.",
+  "$comment": "ONEBE brand palette. Source of truth for brand colours: design/tokens/build.py fails if the base colours in design/tokens/tokens.json differ from these (see docs/DESIGN_SYSTEM.md). Contrast ratios are checked by design/brand/tools/check_contrast.py.",
   "colours": {
     "ink":          { "hex": "#17212B", "role": "Primary text, the wordmark, dark surfaces" },
     "muted":        { "hex": "#4D5B66", "role": "Secondary text, captions, metadata" },

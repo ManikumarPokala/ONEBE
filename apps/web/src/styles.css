@@ -1,21 +1,387 @@
-/* Phase 1 skeleton styling: neutral and accessible. The ONEBE brand and design system arrive in
-   Phase 2 (design/brand, docs/DESIGN_SYSTEM.md) and replace this file. */
-:root {
-  font-family: system-ui, sans-serif;
-  color: #1a1a1a;
-  background: #ffffff;
-  line-height: 1.5;
+/* ONEBE web styles. Colours, sizes, weights, radii, shadows and durations come from design tokens
+   (styles/tokens.css, generated from design/tokens/tokens.json); see docs/DESIGN_SYSTEM.md §1.
+   Allowed literals: 0, 1px hairlines, percentages, fr and angle units in grid and gradient syntax,
+   unitless SVG dash values (paths use pathLength="1"), viewport units, and media-query breakpoints,
+   which CSS custom properties cannot express (they mirror layout.breakpoint.*). */
+@import "@fontsource-variable/archivo/wdth.css";
+@import "./styles/tokens.css";
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
-body { margin: 0; }
-h1 { font-size: 1.5rem; margin: 0 0 1rem; }
-button, select { font: inherit; padding: 0.5rem 0.75rem; }
-button { display: inline-flex; align-items: center; gap: 0.5rem; cursor: pointer; }
-:focus-visible { outline: 3px solid #1a5fb4; outline-offset: 2px; }
-.sign-in { max-width: 28rem; margin: 4rem auto; padding: 0 1rem; }
-.sign-in form { display: grid; gap: 0.75rem; }
-.topbar { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 1.5rem; border-bottom: 1px solid #d0d0d0; }
-.wordmark { font-weight: 700; letter-spacing: 0.04em; }
-.user { margin-left: auto; color: #4a4a4a; }
-.shell main { padding: 1.5rem; }
-.status { margin: 4rem auto; text-align: center; }
-.error { color: #a51d2d; }
+
+:root {
+  /* Keeps focused elements clear of the sticky top bar (WCAG 2.4.11). */
+  scroll-padding-top: calc(var(--onebe-layout-topbar-height) + var(--onebe-space-16));
+  font-family: var(--onebe-font-family-brand);
+  font-size: var(--onebe-font-style-body-font-size);
+  line-height: var(--onebe-font-style-body-line-height);
+  color: var(--onebe-color-text-default);
+  background: var(--onebe-color-bg-app);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+a {
+  color: var(--onebe-color-text-link);
+  text-underline-offset: var(--onebe-space-4);
+}
+
+:focus-visible {
+  outline: var(--onebe-border-width-focus) solid var(--onebe-color-border-focus);
+  outline-offset: var(--onebe-space-2);
+}
+
+/* ---- Buttons ---------------------------------------------------------------------------- */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--onebe-space-8);
+  min-height: var(--onebe-layout-control-height);
+  padding: 0 var(--onebe-space-16);
+  border: var(--onebe-border-width-default) solid transparent;
+  border-radius: var(--onebe-radius-md);
+  font: inherit;
+  font-weight: var(--onebe-font-weight-semibold);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--onebe-motion-duration-fast) var(--onebe-motion-easing-standard);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: var(--onebe-opacity-disabled);
+}
+
+.button[aria-busy="true"] {
+  cursor: progress;
+}
+
+.button--primary {
+  background: var(--onebe-color-action-primary);
+  color: var(--onebe-color-action-on-primary);
+}
+
+.button--primary:hover:not(:disabled) {
+  background: var(--onebe-color-action-primary-hover);
+}
+
+.button--secondary {
+  background: var(--onebe-color-bg-surface);
+  border-color: var(--onebe-color-border-default);
+  color: var(--onebe-color-text-default);
+}
+
+.button--secondary:hover:not(:disabled) {
+  background: var(--onebe-color-bg-selected);
+}
+
+/* ---- Form fields ------------------------------------------------------------------------ */
+.field {
+  display: grid;
+  gap: var(--onebe-space-4);
+}
+
+.field label {
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.field select,
+.field input {
+  min-height: var(--onebe-layout-control-height);
+  padding: 0 var(--onebe-space-12);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-default);
+  border-radius: var(--onebe-radius-sm);
+  background: var(--onebe-color-bg-surface);
+  color: var(--onebe-color-text-default);
+  font: inherit;
+}
+
+/* ---- Messages --------------------------------------------------------------------------- */
+.alert {
+  display: flex;
+  gap: var(--onebe-space-8);
+  align-items: flex-start;
+  padding: var(--onebe-space-12) var(--onebe-space-16);
+  border-radius: var(--onebe-radius-md);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.alert svg {
+  flex: none;
+  margin-top: var(--onebe-space-2);
+}
+
+.alert--danger {
+  background: var(--onebe-color-bg-danger);
+  color: var(--onebe-color-text-danger);
+}
+
+.status {
+  display: grid;
+  place-items: center;
+  min-height: 60vh;
+  padding: var(--onebe-space-24);
+  color: var(--onebe-color-text-muted);
+}
+
+/* ---- Sign-in (S01) ---------------------------------------------------------------------- */
+.sign-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(var(--onebe-layout-form-width), 1fr);
+  min-height: 100vh;
+}
+
+.sign-in__board {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--onebe-space-48);
+  padding: var(--onebe-space-48);
+  background-color: var(--onebe-color-bg-app);
+  background-image:
+    linear-gradient(var(--onebe-color-border-subtle) 1px, transparent 1px),
+    linear-gradient(90deg, var(--onebe-color-border-subtle) 1px, transparent 1px);
+  background-size: var(--onebe-layout-board-grid) var(--onebe-layout-board-grid);
+  border-right: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  overflow: hidden;
+}
+
+.sign-in__logo {
+  height: var(--onebe-layout-logo-height-lockup-large);
+  width: auto;
+  align-self: flex-start;
+}
+
+.sign-in__route {
+  width: 100%;
+  max-width: var(--onebe-layout-illustration-max);
+  height: auto;
+}
+
+.sign-in__route .route-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: route-draw var(--onebe-motion-duration-route) var(--onebe-motion-easing-standard) both;
+}
+
+@keyframes route-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+.sign-in__purpose {
+  max-width: var(--onebe-layout-measure-display);
+  font-size: var(--onebe-font-style-heading-2-font-size);
+  line-height: var(--onebe-font-style-heading-2-line-height);
+  font-weight: var(--onebe-font-style-heading-2-font-weight);
+  font-stretch: var(--onebe-font-style-heading-2-font-stretch);
+}
+
+.sign-in__panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--onebe-space-48) var(--onebe-space-24);
+  background: var(--onebe-color-bg-surface);
+}
+
+.sign-in__form {
+  display: grid;
+  gap: var(--onebe-space-24);
+  width: 100%;
+  max-width: var(--onebe-layout-form-width);
+}
+
+.sign-in__form header {
+  display: grid;
+  gap: var(--onebe-space-8);
+}
+
+.sign-in__form h1 {
+  font-size: var(--onebe-font-style-heading-1-font-size);
+  line-height: var(--onebe-font-style-heading-1-line-height);
+  font-weight: var(--onebe-font-style-heading-1-font-weight);
+  font-stretch: var(--onebe-font-style-heading-1-font-stretch);
+}
+
+.sign-in__form .hint {
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+@media (max-width: 767px) {
+  .sign-in {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .sign-in__panel {
+    align-items: flex-start;
+    padding: var(--onebe-space-32) var(--onebe-space-16);
+  }
+
+  .sign-in__board {
+    gap: var(--onebe-space-16);
+    padding: var(--onebe-space-24) var(--onebe-space-16);
+    border-right: 0;
+    border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  }
+
+  .sign-in__route {
+    display: none;
+  }
+}
+
+/* ---- App shell -------------------------------------------------------------------------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--onebe-z-nav);
+  background: var(--onebe-color-bg-surface);
+  border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
+/* Same width and padding as .page, so the logo lines up with the page content. */
+.topbar__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--onebe-space-16);
+  max-width: var(--onebe-layout-content-max);
+  min-height: var(--onebe-layout-topbar-height);
+  margin: 0 auto;
+  padding: 0 var(--onebe-space-24);
+}
+
+.topbar__home {
+  display: inline-flex;
+  flex: none;
+  border-radius: var(--onebe-radius-sm);
+}
+
+.topbar__home img {
+  display: block;
+  height: var(--onebe-layout-logo-height-lockup);
+  width: auto;
+}
+
+.topbar__account {
+  display: flex;
+  align-items: center;
+  gap: var(--onebe-space-16);
+  min-width: 0;
+  margin-left: auto;
+}
+
+.topbar__user {
+  display: grid;
+  min-width: 0;
+  text-align: right;
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.topbar__user span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.topbar__user span:last-child {
+  color: var(--onebe-color-text-muted);
+}
+
+.page {
+  display: grid;
+  gap: var(--onebe-space-24);
+  max-width: var(--onebe-layout-content-max);
+  margin: 0 auto;
+  padding: var(--onebe-space-32) var(--onebe-space-24);
+}
+
+.page h1 {
+  font-size: var(--onebe-font-style-heading-1-font-size);
+  line-height: var(--onebe-font-style-heading-1-line-height);
+  font-weight: var(--onebe-font-style-heading-1-font-weight);
+  font-stretch: var(--onebe-font-style-heading-1-font-stretch);
+}
+
+/* Phones: the mark replaces the lockup, and the padding tightens, so the name, roles and
+   Sign out fit on one row down to 320 px (WCAG 1.4.10). */
+@media (max-width: 479px) {
+  .topbar__inner,
+  .page {
+    padding-left: var(--onebe-space-16);
+    padding-right: var(--onebe-space-16);
+  }
+
+  .topbar__inner {
+    gap: var(--onebe-space-8);
+  }
+
+  .topbar__account {
+    gap: var(--onebe-space-8);
+  }
+
+  .topbar__home img {
+    height: var(--onebe-layout-logo-height-mark);
+  }
+}
+
+/* ---- Not found (S21) -------------------------------------------------------------------- */
+.not-found {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--onebe-space-24);
+}
+
+.not-found__panel {
+  display: grid;
+  gap: var(--onebe-space-16);
+  justify-items: start;
+  max-width: var(--onebe-layout-panel-width);
+  padding: var(--onebe-space-32);
+  background: var(--onebe-color-bg-surface);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+}
+
+.not-found__panel h1 {
+  font-size: var(--onebe-font-style-heading-2-font-size);
+  line-height: var(--onebe-font-style-heading-2-line-height);
+  font-weight: var(--onebe-font-style-heading-2-font-weight);
+  font-stretch: var(--onebe-font-style-heading-2-font-stretch);
+}
+
+.not-found__panel p {
+  color: var(--onebe-color-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

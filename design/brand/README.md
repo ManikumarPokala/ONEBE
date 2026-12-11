@@ -33,15 +33,15 @@ Generated from one set of geometry by [tools/build_logo.py](tools/build_logo.py)
 
 **Clear space.** Keep space equal to the target ring's outer diameter (17 of the mark's 35 drawn units, so about half the mark's height) on every side of a lockup. Nothing else goes inside it.
 
-**Minimum size** (height of the artwork, which is the drawn mark's height for lockups and the mark):
+**Minimum size.** The limit is the target ring: once the mark is shorter than 24 px, the ring's centre fills in. Each minimum below is the total height of the artwork at which its mark is 24 px tall.
 
-| Asset | On screen | In print |
-| --- | --- | --- |
-| Horizontal lockup | 28 px tall | 8 mm tall |
-| Stacked lockup | 56 px tall | 16 mm tall |
-| Mark alone | 24 px | 7 mm |
+| Asset | Mark share of artwork height | On screen | In print |
+| --- | --- | --- | --- |
+| Horizontal lockup | all of it (48 of 48 units) | 24 px tall | 7 mm tall |
+| Stacked lockup | about half (64 of 122 units) | 46 px tall | 14 mm tall |
+| Mark alone (`onebe-mark-*.svg`) | 35 of 48 units (the asset is the mark's 48-unit board) | 33 px | 10 mm |
 
-Below these sizes the target ring's centre starts to fill in. Below 24 px, use the favicon. It is a reduced mark drawn on a 16-pixel grid with a solid target disc, because the ring's centre fills in with blended colour at that size.
+When the drawn mark would be shorter than 24 px, use the favicon instead. It is a reduced mark drawn on a 16-pixel grid with a solid target disc, because the ring's centre fills in with blended colour at that size.
 
 **Do not:**
 - recolour the logo outside its four variants (full colour; white, which is reversed with the amber target; white-mono; ink), or put the full-colour version on route green or ink;
@@ -135,6 +135,3 @@ python3 design/brand/tools/check_contrast.py      # WCAG check of palette.json
 ```
 
 CI regenerates the SVGs and fails if they differ from the committed files, so the SVGs are never edited by hand. The visual-language rules for components live in `docs/DESIGN_SYSTEM.md` (Phase 2, deliverable 4).
-
-```sh
-```

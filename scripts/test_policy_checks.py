@@ -30,6 +30,8 @@ class LicenceExpressions(unittest.TestCase):
         "PSFL; Python Software Foundation License",
         "BlueOak-1.0.0",
         "MPL-2.0",
+        "OFL-1.1",
+        "SIL Open Font License 1.1",
     ]
     REFUSED = [
         "MIT AND CC-BY-SA-4.0",
