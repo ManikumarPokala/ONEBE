@@ -191,7 +191,7 @@ class InlineRunRunner:
             if self._stopped:
                 return
             self._active_runs.add(run_id)
-            if self._thread is None:
+            if self._thread is None or not self._thread.is_alive():
                 self._thread = threading.Thread(
                     target=self._worker_loop, name="onebe-inline-runner", daemon=True
                 )
@@ -230,10 +230,14 @@ class InlineRunRunner:
             candidates = list(self._active_runs)
         if not candidates:
             return
-        with self._factory() as session:
-            rows = session.execute(
-                select(RunRow.id, RunRow.status).where(RunRow.id.in_(candidates))
-            ).all()
+        try:
+            with self._factory() as session:
+                rows = session.execute(
+                    select(RunRow.id, RunRow.status).where(RunRow.id.in_(candidates))
+                ).all()
+        except Exception:
+            logger.exception("failed to poll active inline run status")
+            return
         terminal = {
             row_id
             for row_id, status_val in rows
@@ -256,43 +260,50 @@ class InlineRunRunner:
 
     def _worker_loop(self) -> None:
         while True:
-            with self._cond:
-                while (
-                    not self._stopped
-                    and not self._active_runs
-                    and self._dispatcher.next_due() is None
-                ):
-                    self._cond.wait(timeout=0.5)
-                if self._stopped:
-                    return
+            try:
+                with self._cond:
+                    while (
+                        not self._stopped
+                        and not self._active_runs
+                        and self._dispatcher.next_due() is None
+                    ):
+                        self._cond.wait(timeout=0.5)
+                    if self._stopped:
+                        return
 
-            while True:
+                while True:
+                    with self._cond:
+                        if self._stopped:
+                            return
+                    step_id = self._pop_due_step()
+                    if step_id is None:
+                        break
+                    try:
+                        self._engine.executor.execute(step_id)
+                    except Exception:
+                        logger.exception("inline execution failed for step %s", step_id)
+                    self._settle_finished_runs()
+
+                self._settle_finished_runs()
+
+                next_due = self._dispatcher.next_due()
                 with self._cond:
                     if self._stopped:
                         return
-                step_id = self._pop_due_step()
-                if step_id is None:
-                    break
-                try:
-                    self._engine.executor.execute(step_id)
-                except Exception:
-                    logger.exception("inline execution failed for step %s", step_id)
-                self._settle_finished_runs()
-
-            self._settle_finished_runs()
-
-            next_due = self._dispatcher.next_due()
-            with self._cond:
-                if self._stopped:
-                    return
-                if not self._active_runs and next_due is None:
-                    continue
-                if next_due is None:
-                    self._cond.wait(timeout=0.05)
-                else:
-                    delay = (next_due - utcnow()).total_seconds()
-                    if delay > 0:
-                        self._cond.wait(timeout=min(delay + 0.02, 0.5))
+                    if not self._active_runs and next_due is None:
+                        continue
+                    if next_due is None:
+                        self._cond.wait(timeout=0.05)
+                    else:
+                        delay = (next_due - utcnow()).total_seconds()
+                        if delay > 0:
+                            self._cond.wait(timeout=min(delay + 0.02, 0.5))
+            except Exception:
+                logger.exception("inline runner loop iteration failed; retrying")
+                with self._cond:
+                    if self._stopped:
+                        return
+                    self._cond.wait(timeout=0.2)
 
 
 def _iso_utc(dt: datetime) -> str:
@@ -366,31 +377,61 @@ class CourseService:
     def _sync_finished_runs(self, course_id: str) -> None:
         """Idempotently materialize any terminal runs not yet synced to course rows."""
         with self._factory() as session:
+            course_status = session.execute(
+                select(CourseRow.status).where(CourseRow.id == course_id)
+            ).scalar_one_or_none()
+            if course_status is None:
+                return
             runs = session.execute(
-                select(RunRow)
-                .where(
-                    RunRow.course_id == course_id,
-                    RunRow.status.in_([RunStatus.SUCCEEDED.value, RunStatus.FAILED.value]),
-                )
+                select(RunRow.id, RunRow.kind, RunRow.status)
+                .where(RunRow.course_id == course_id)
                 .order_by(RunRow.created_at, RunRow.id)
-            ).scalars()
-            run_ids = [r.id for r in runs]
-        for run_id in run_ids:
+            ).all()
+            if not runs:
+                return
+            existing_markers = set(
+                session.scalars(
+                    select(CourseVersionRow.reason).where(
+                        CourseVersionRow.course_id == course_id,
+                        CourseVersionRow.reason.like("run:%"),
+                    )
+                ).all()
+            )
+        latest_run_id = runs[-1][0]
+        pending_ids = [
+            run_id
+            for run_id, kind_val, status_val in runs
+            if (
+                status_val == RunStatus.SUCCEEDED.value
+                and f"run:{run_id}:{kind_val}" not in existing_markers
+            )
+            or (
+                status_val == RunStatus.FAILED.value
+                and course_status in {"planning", "generating"}
+                and run_id == latest_run_id
+            )
+        ]
+        for run_id in pending_ids:
             self.materialize_run_outputs(run_id)
 
     def materialize_run_outputs(self, run_id: str) -> None:
         """Persist completed workflow outputs (plan or full course + lessons + items + QA)."""
         now = utcnow()
         with self._factory() as session:
-            run = session.get(RunRow, run_id)
-            if run is None:
-                return
-            if run.status not in {RunStatus.SUCCEEDED.value, RunStatus.FAILED.value}:
+            course_id = session.execute(
+                select(RunRow.course_id).where(RunRow.id == run_id)
+            ).scalar_one_or_none()
+            if course_id is None:
                 return
             course = session.execute(
-                select(CourseRow).where(CourseRow.id == run.course_id).with_for_update()
+                select(CourseRow).where(CourseRow.id == course_id).with_for_update()
             ).scalar_one_or_none()
             if course is None:
+                return
+            run = session.execute(
+                select(RunRow).where(RunRow.id == run_id).execution_options(populate_existing=True)
+            ).scalar_one_or_none()
+            if run is None or run.status not in {RunStatus.SUCCEEDED.value, RunStatus.FAILED.value}:
                 return
 
             if run.status == RunStatus.FAILED.value:
@@ -743,7 +784,9 @@ class CourseService:
     ) -> dict[str, Any]:
         self._sync_finished_runs(course_id)
         with self._factory() as session:
-            course = session.get(CourseRow, course_id)
+            course = session.execute(
+                select(CourseRow).where(CourseRow.id == course_id).with_for_update()
+            ).scalar_one_or_none()
             if course is None:
                 raise CourseNotFoundError(course_id)
             if stage == "plan":
@@ -758,6 +801,10 @@ class CourseService:
                 steps = build_full_steps(plan_doc=course.plan_doc, input_doc=course.input_doc)
                 kind = RunKind.FULL
                 next_status = "generating"
+            # Set course status inside the same transaction committed by engine.start_run so an
+            # external worker cannot complete before this transaction commits and get clobbered.
+            course.status = next_status
+            course.updated_at = utcnow()
             try:
                 view = self._engine.start_run(
                     session,
@@ -770,21 +817,6 @@ class CourseService:
                 raise CourseNotFoundError(course_id) from exc
             except RunConflictError as exc:
                 raise CourseStateError(str(exc)) from exc
-
-            # Re-check under course row lock so a fast external worker cannot have its completion
-            # overwritten back to planning/generating.
-            locked_course = session.execute(
-                select(CourseRow).where(CourseRow.id == course_id).with_for_update()
-            ).scalar_one_or_none()
-            fresh_run = session.get(RunRow, view.id)
-            if (
-                locked_course is not None
-                and fresh_run is not None
-                and fresh_run.status in {RunStatus.QUEUED.value, RunStatus.RUNNING.value}
-            ):
-                locked_course.status = next_status
-                locked_course.updated_at = utcnow()
-                session.commit()
 
         if self._runner is not None:
             self._runner.schedule(view.id)
@@ -805,22 +837,33 @@ class CourseService:
 
     def resume_run(self, run_id: str, *, actor: User) -> dict[str, Any]:
         with self._factory() as session:
+            target = session.execute(
+                select(RunRow.course_id, RunRow.kind).where(RunRow.id == run_id)
+            ).first()
+            if target is None:
+                raise RunNotFoundError(run_id)
+            course_id, kind_val = target
+            course = session.execute(
+                select(CourseRow).where(CourseRow.id == course_id).with_for_update()
+            ).scalar_one_or_none()
+            if course is None:
+                raise CourseNotFoundError(course_id)
+            latest_run_id = session.execute(
+                select(RunRow.id)
+                .where(RunRow.course_id == course_id)
+                .order_by(desc(RunRow.created_at), desc(RunRow.id))
+                .limit(1)
+            ).scalar_one_or_none()
+            if latest_run_id is not None and latest_run_id != run_id:
+                raise CourseStateError(
+                    f"Cannot resume run {run_id}: a newer run ({latest_run_id}) exists"
+                )
+            course.status = "planning" if kind_val == RunKind.PLAN.value else "generating"
+            course.updated_at = utcnow()
             try:
                 view = self._engine.resume_run(session, run_id=run_id, requested_by=actor.id)
             except (RunStateError, RunConflictError) as exc:
                 raise CourseStateError(str(exc)) from exc
-            locked_course = session.execute(
-                select(CourseRow).where(CourseRow.id == view.course_id).with_for_update()
-            ).scalar_one_or_none()
-            fresh_run = session.get(RunRow, view.id)
-            if (
-                locked_course is not None
-                and fresh_run is not None
-                and fresh_run.status in {RunStatus.QUEUED.value, RunStatus.RUNNING.value}
-            ):
-                locked_course.status = "planning" if view.kind is RunKind.PLAN else "generating"
-                locked_course.updated_at = utcnow()
-                session.commit()
 
         if self._runner is not None:
             self._runner.schedule(view.id)

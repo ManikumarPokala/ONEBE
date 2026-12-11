@@ -575,19 +575,36 @@ class AssessmentAgent:
             schema_name=schema_name,
         )
 
-        # Normalize MCQ single correct answer and assignment rubric descriptor keys cleanly.
+        # Normalize MCQ option IDs + single correct answer and assignment rubric level IDs/keys.
         if item_type == "multiple_choice":
             opts = list(raw["options"])
             correct_indices = [idx for idx, opt in enumerate(opts) if opt.get("correct")]
-            if not correct_indices:
-                opts[0] = {**opts[0], "correct": True}
-            elif len(correct_indices) > 1:
-                first_ok = correct_indices[0]
-                opts = [{**opt, "correct": idx == first_ok} for idx, opt in enumerate(opts)]
-            raw["options"] = opts
+            first_ok = correct_indices[0] if correct_indices else 0
+            raw["options"] = [
+                {
+                    **opt,
+                    "id": chr(ord("a") + idx),
+                    "correct": idx == first_ok,
+                }
+                for idx, opt in enumerate(opts)
+            ]
         elif item_type == "assignment":
-            levels = list(raw["rubric"]["levels"])
-            level_ids = [lvl["id"] for lvl in levels]
+            raw_levels = list(raw["rubric"]["levels"])
+            seen_level_ids: set[str] = set()
+            levels: list[dict[str, Any]] = []
+            id_remap: list[tuple[str, str]] = []
+            for idx, lvl in enumerate(raw_levels):
+                orig_id = str(lvl["id"]).strip() or f"lvl_{idx + 1}"
+                uniq_id = orig_id
+                if uniq_id in seen_level_ids:
+                    suffix = idx + 1
+                    prefix = orig_id[:16]
+                    while f"{prefix}_{suffix}" in seen_level_ids:
+                        suffix += 1
+                    uniq_id = f"{prefix}_{suffix}"
+                seen_level_ids.add(uniq_id)
+                levels.append({**lvl, "id": uniq_id})
+                id_remap.append((orig_id, uniq_id))
             fixed_criteria = []
             for crit in raw["rubric"]["criteria"]:
                 crit_objs = [
@@ -597,8 +614,12 @@ class AssessmentAgent:
                 ] or objective_ids
                 src_desc = dict(crit.get("descriptors", {}))
                 aligned = {
-                    lid: str(src_desc.get(lid) or f"{crit['name']} at {lid} level.")
-                    for lid in level_ids
+                    uniq_id: str(
+                        src_desc.get(uniq_id)
+                        or src_desc.get(orig_id)
+                        or f"{crit['name']} at {uniq_id} level."
+                    )
+                    for orig_id, uniq_id in id_remap
                 }
                 fixed_criteria.append(
                     {
@@ -869,7 +890,10 @@ def build_full_steps(
             obj_id = obj_ids[(m_idx * lessons_per_module + l_idx) % len(obj_ids)]
             quiz_type = (
                 "short_answer"
-                if (l_idx % 2 == 1 and "short_answer" in plan_doc.get("assessment_types", []))
+                if (
+                    (m_idx * lessons_per_module + l_idx) % 2 == 1
+                    and "short_answer" in plan_doc.get("assessment_types", [])
+                )
                 else "multiple_choice"
             )
             assessment_specs.append(

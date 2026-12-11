@@ -440,3 +440,159 @@ def test_resume_failed_run_without_rerunning_succeeded_steps(
             )
             is not None
         )
+
+
+def test_plan_edit_conflict_resume_conflict_pagination_and_unique_ids(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Cover 409 conflicts, 2-page course cursor pagination, and MCQ/rubric ID uniqueness."""
+    monkeypatch.setenv("ONEBE_ENGINE_BACKOFF_BASE_SECONDS", "0.02")
+    monkeypatch.setenv("ONEBE_ENGINE_BACKOFF_MAX_SECONDS", "0.05")
+    settings = Settings(
+        env=Environment.TEST,
+        auth_mode=AuthMode.DEV,
+        database_url=None,
+        _env_file=None,
+    )
+    app = create_app(settings)
+
+    real_generate = app.state.model_client.generate_json
+
+    def patched_generate(
+        *,
+        system: str,
+        user: str,
+        schema: dict[str, Any],
+        schema_name: str,
+        max_tokens: int = 2048,
+        temperature: float = 0.2,
+    ) -> Any:
+        res = real_generate(
+            system=system,
+            user=user,
+            schema=schema,
+            schema_name=schema_name,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+        if schema_name == "quiz_mcq":
+            res.document["options"] = [
+                {**opt, "id": "a" if idx < 2 else opt["id"], "correct": idx in (1, 2)}
+                for idx, opt in enumerate(res.document["options"])
+            ]
+        elif schema_name == "assessment_assignment":
+            res.document["rubric"]["levels"] = [
+                {**lvl, "id": "proficient" if idx < 2 else lvl["id"]}
+                for idx, lvl in enumerate(res.document["rubric"]["levels"])
+            ]
+        return res
+
+    object.__setattr__(app.state.model_client, "generate_json", patched_generate)
+
+    with TestClient(app) as client:
+        headers = sign_in(client, "designer")
+
+        # Create 3 courses to test multi-page cursor pagination (`limit=2`)
+        course_ids: list[str] = []
+        for idx, game in enumerate(("bgmi", "free-fire", "valorant")):
+            res = client.post(
+                "/api/v1/courses",
+                headers=headers,
+                json=_sample_input(game, f"Pagination Course {idx + 1}"),
+            )
+            assert res.status_code == 201
+            course_ids.append(res.json()["id"])
+
+        page1 = client.get("/api/v1/courses", params={"limit": 2})
+        assert page1.status_code == 200
+        body1 = page1.json()
+        _openapi_validator("CoursePage").validate(body1)
+        assert len(body1["items"]) == 2
+        assert body1["next_cursor"] is not None
+
+        page2 = client.get("/api/v1/courses", params={"limit": 2, "cursor": body1["next_cursor"]})
+        assert page2.status_code == 200
+        body2 = page2.json()
+        _openapi_validator("CoursePage").validate(body2)
+        assert len(body2["items"]) == 1
+        assert body2["next_cursor"] is None
+        seen_ids = {item["id"] for item in [*body1["items"], *body2["items"]]}
+        assert seen_ids == set(course_ids)
+
+        cid = course_ids[0]
+        plan_run_res = client.post(
+            f"/api/v1/courses/{cid}/runs", headers=headers, json={"stage": "plan"}
+        )
+        assert plan_run_res.status_code == 202
+        plan_run_id = plan_run_res.json()["id"]
+        plan_run = _wait_run(client, plan_run_id)
+        assert plan_run["status"] == "succeeded"
+        plan_doc = client.get(f"/api/v1/courses/{cid}/plan").json()
+
+        # Resuming a succeeded run -> 409 Conflict
+        assert client.post(f"/api/v1/runs/{plan_run_id}/resume", headers=headers).status_code == 409
+
+        # Edit plan to 2 modules, 1 lesson/module: alternates MCQ & short_answer across modules
+        edited = {**plan_doc, "module_count": 2, "lessons_per_module": 1}
+        assert (
+            client.put(f"/api/v1/courses/{cid}/plan", headers=headers, json=edited).status_code
+            == 200
+        )
+
+        full_run_res = client.post(
+            f"/api/v1/courses/{cid}/runs", headers=headers, json={"stage": "full"}
+        )
+        assert full_run_res.status_code == 202
+        full_run = _wait_run(client, full_run_res.json()["id"])
+        assert full_run["status"] == "succeeded"
+
+        items = client.get(f"/api/v1/courses/{cid}/assessment-items").json()
+        assert {item["type"] for item in items} == {"multiple_choice", "short_answer", "assignment"}
+        for item in items:
+            if item["type"] == "multiple_choice":
+                opt_ids = [opt["id"] for opt in item["options"]]
+                assert len(opt_ids) == len(set(opt_ids))
+                assert opt_ids == ["a", "b", "c", "d"]
+                assert sum(1 for opt in item["options"] if opt["correct"]) == 1
+            elif item["type"] == "assignment":
+                level_ids = [lvl["id"] for lvl in item["rubric"]["levels"]]
+                assert len(level_ids) == len(set(level_ids))
+                for crit in item["rubric"]["criteria"]:
+                    assert set(crit["descriptors"]) == set(level_ids)
+
+        # Explicitly verify 409 on PUT /plan during an active run AND 409 resuming an older run
+        with app.state.session_factory() as db:
+            from datetime import timedelta
+
+            from onebe_api.models import RunRow, new_id, utcnow
+
+            older_failed = RunRow(
+                id=new_id("run"),
+                course_id=cid,
+                kind="full",
+                status="failed",
+                telemetry={},
+                created_at=utcnow() - timedelta(hours=1),
+            )
+            active_run = RunRow(
+                id=new_id("run"),
+                course_id=cid,
+                kind="full",
+                status="running",
+                telemetry={},
+                created_at=utcnow(),
+            )
+            db.add_all([older_failed, active_run])
+            db.commit()
+            try:
+                conflict = client.put(f"/api/v1/courses/{cid}/plan", headers=headers, json=edited)
+                assert conflict.status_code == 409
+                _openapi_validator("Problem").validate(conflict.json())
+
+                superseded = client.post(f"/api/v1/runs/{older_failed.id}/resume", headers=headers)
+                assert superseded.status_code == 409
+                _openapi_validator("Problem").validate(superseded.json())
+            finally:
+                db.delete(active_run)
+                db.delete(older_failed)
+                db.commit()
