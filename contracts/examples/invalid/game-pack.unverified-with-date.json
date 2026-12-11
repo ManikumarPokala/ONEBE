@@ -1,0 +1,34 @@
+{
+  "id": "bgmi",
+  "name": "BGMI",
+  "edition": "Battlegrounds Mobile India (BGMI)",
+  "publisher": "KRAFTON, Inc.",
+  "trademark_notice": "BGMI and BATTLEGROUNDS MOBILE INDIA are trademarks of KRAFTON, Inc. This course is independent and is not affiliated with, endorsed by, or sponsored by KRAFTON.",
+  "patch_version": "2026-Q4-baseline",
+  "enabled": true,
+  "regions": ["India"],
+  "modes": ["Classic Squad (TPP)"],
+  "defaults": {
+    "module_count": 4,
+    "lessons_per_module": 3,
+    "target_video_minutes": 3.5
+  },
+  "knowledge_base": [
+    {
+      "id": "bgmi.core.unverified_dated",
+      "category": "mechanics",
+      "title": "Unverified entry with a verification date",
+      "fact": "An unverified entry must not carry a verified_at date.",
+      "tags": ["invalid"],
+      "status": "unverified",
+      "verified_at": "2026-12-10"
+    }
+  ],
+  "pronunciation_lexicon": [
+    { "term": "BGMI", "ipa": "biː dʒiː ɛm aɪ" }
+  ],
+  "real_map_and_location_names": {
+    "maps": ["Example Map Alpha"],
+    "locations": ["North Relay"]
+  }
+}

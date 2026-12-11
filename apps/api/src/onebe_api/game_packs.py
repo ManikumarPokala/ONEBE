@@ -75,7 +75,8 @@ def resolve_game_packs_dir(override: str | None = None) -> Path:
             raise GamePackError(msg)
         return path
 
-    repo_root = Path(__file__).resolve().parents[4]
+    parents = Path(__file__).resolve().parents
+    repo_root = parents[4] if len(parents) > 4 else parents[-1]
     for candidate in (
         repo_root / "game_packs",
         Path.cwd() / "game_packs",
@@ -180,6 +181,9 @@ class GamePackRegistry:
         schemas_dir: Path | None = None,
     ) -> GamePackRegistry:
         directory = packs_dir or resolve_game_packs_dir()
+        if not directory.is_dir():
+            msg = f"Game packs directory not found: {directory}"
+            raise GamePackError(msg)
         schema_root = schemas_dir or resolve_schemas_dir()
         loaded: dict[str, GamePack] = {}
         for path in sorted(directory.glob("*.json")):

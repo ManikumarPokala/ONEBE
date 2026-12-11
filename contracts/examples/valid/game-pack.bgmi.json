@@ -5,7 +5,7 @@
   "publisher": "KRAFTON, Inc.",
   "trademark_notice": "BGMI and BATTLEGROUNDS MOBILE INDIA are trademarks of KRAFTON, Inc. This course is independent and is not affiliated with, endorsed by, or sponsored by KRAFTON.",
   "patch_version": "2026-Q4-baseline",
-  "patch_notes": "Baseline pack awaiting GG Life Domain Reviewer confirmation of current live season patch notes.",
+  "patch_notes": "Baseline example pack awaiting GG Life Domain Reviewer confirmation of active patch notes.",
   "enabled": true,
   "regions": ["India", "South Asia"],
   "modes": ["Classic Squad (TPP)", "Classic Squad (FPP)", "Arena Training"],
@@ -16,18 +16,18 @@
   },
   "knowledge_base": [
     {
-      "id": "bgmi.core.modes",
-      "category": "rules",
-      "title": "Core match perspectives and team format",
-      "fact": "BGMI competitive and ranked Classic matches are played by squads of up to four players dropping onto an island to survive shrinking playzones, supporting both Third-Person Perspective (TPP) and First-Person Perspective (FPP).",
-      "tags": ["classic", "squad", "tpp", "fpp", "playzone"],
+      "id": "bgmi.pathway.scope",
+      "category": "strategy",
+      "title": "GG Life BGMI Rank-Up pathway focus areas",
+      "fact": "GG Life's BGMI Rank-Up Path focuses on rotations, engagements, and end-game basics, grounded in publicly documented game mechanics with a trademark and non-affiliation notice.",
+      "tags": ["rotations", "engagements", "end-game", "pathway"],
       "status": "verified",
       "source": {
         "kind": "official_url",
-        "label": "KRAFTON BGMI Official Portal",
-        "url": "https://www.battlegroundsmobileindia.com/"
+        "label": "GG Life BGMI Rank-Up Path",
+        "url": "https://gglife.app/bgmi"
       },
-      "verified_at": "2026-12-11"
+      "verified_at": "2026-12-10"
     },
     {
       "id": "bgmi.meta.weapon_tuning",
@@ -46,17 +46,13 @@
       "notes": "Spelled out letter by letter."
     },
     {
-      "term": "Erangel",
-      "ipa": "ɛˈræŋɡəl"
-    },
-    {
       "term": "IGL",
       "ipa": "aɪ dʒiː ɛl",
       "notes": "In-Game Leader."
     }
   ],
   "real_map_and_location_names": {
-    "maps": ["Erangel", "Miramar", "Sanhok", "Vikendi", "Livik"],
-    "locations": ["Pochinki", "Georgopol", "Sosnovka Military Base", "Pecado", "Bootcamp"]
+    "maps": ["Example Map Alpha"],
+    "locations": ["North Relay", "South Depot"]
   }
 }

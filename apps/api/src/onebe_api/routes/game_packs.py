@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -42,4 +43,4 @@ def get_game_pack(
     pack = registry.get(pack_id, include_disabled=include_disabled)
     if pack is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Game pack not found")
-    return dict(pack.raw)
+    return copy.deepcopy(pack.raw)

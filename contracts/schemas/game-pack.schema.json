@@ -185,7 +185,8 @@
         },
         "url": {
           "type": "string",
-          "format": "uri"
+          "format": "uri",
+          "pattern": "^https?://"
         }
       },
       "if": {
@@ -287,6 +288,14 @@
           "source",
           "verified_at"
         ]
+      },
+      "else": {
+        "properties": {
+          "verified_at": {
+            "not": {},
+            "description": "Not allowed on unverified entries."
+          }
+        }
       }
     },
     "lexiconEntry": {

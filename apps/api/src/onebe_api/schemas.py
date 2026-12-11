@@ -30,7 +30,8 @@ def resolve_schemas_dir(override: str | None = None) -> Path:
             raise FileNotFoundError(msg)
         return path
 
-    repo_root = Path(__file__).resolve().parents[4]
+    parents = Path(__file__).resolve().parents
+    repo_root = parents[4] if len(parents) > 4 else parents[-1]
     for candidate in (
         repo_root / "contracts" / "schemas",
         Path.cwd() / "contracts" / "schemas",
@@ -81,7 +82,10 @@ def validate_document(
     """Validate `document` against `contracts/schemas/<schema_name>.schema.json`."""
     root = schemas_dir or resolve_schemas_dir()
     validator = get_validator(schema_name, root)
-    errors = sorted(validator.iter_errors(document), key=lambda err: (list(err.path), err.message))
+    errors = sorted(
+        validator.iter_errors(document),
+        key=lambda err: ([str(p) for p in err.path], err.message),
+    )
     if errors:
         formatted = [
             f"{'.'.join(str(p) for p in err.path) or '$'}: {err.message}" for err in errors

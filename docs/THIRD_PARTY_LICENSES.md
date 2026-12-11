@@ -65,7 +65,7 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | ruff, mypy | 0.17.6, 2.4.1 | MIT | Lint, format, type-check (dev) |
 | certifi | 2026.11.20 | **MPL-2.0** | CA bundle for TLS verification, used unmodified (runtime via httpx, dev via httpx2) |
 | pathspec | 1.1.1 | **MPL-2.0** | Path matching for mypy, used unmodified (dev, transitive) |
-| jsonschema, referencing | see contracts/ | MIT | Runtime JSON Schema 2020-12 validation of game packs and contract documents (ADR 0010, E04-S01) |
+| jsonschema[format-nongpl], referencing | see contracts/ | MIT (format checkers include transitive `fqdn` **MPL-2.0**, used unmodified; see contracts/ above) | Runtime JSON Schema 2020-12 validation of game packs and contract documents (ADR 0010, E04-S01) |
 | PyYAML, types-jsonschema, types-PyYAML | see contracts/ | MIT / Apache-2.0 | Contract tests, type stubs (dev) |
 | pip-audit, pip-licenses | 2.10.1, 6.0.1 | Apache-2.0, MIT | Vulnerability and licence checks (dev; pip-licenses also in contracts/) |
 

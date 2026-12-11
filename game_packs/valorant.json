@@ -5,7 +5,7 @@
   "publisher": "Riot Games, Inc.",
   "trademark_notice": "VALORANT is a trademark of Riot Games, Inc. This course is independent and is not affiliated with, endorsed by, or sponsored by Riot Games.",
   "patch_version": "2026-Q4-baseline",
-  "patch_notes": "Baseline pack with verified core tactical rules; patch-specific agent ability costs, map pool rotations, and weapon balance values are marked unverified pending GG Life VALORANT coach review.",
+  "patch_notes": "Baseline pack. Riot Legal Jibber Jabber IP constraints are verified; gameplay rules, agent classes, economy, gunplay, tactical setups, and active Act map pool entries remain unverified until signed off by a GG Life VALORANT Domain Reviewer.",
   "enabled": true,
   "regions": ["India", "South Asia", "APAC", "EMEA", "Americas"],
   "modes": ["Competitive (5v5)", "Unrated (5v5)", "Swiftplay", "Deathmatch", "The Range"],
@@ -16,60 +16,54 @@
   },
   "knowledge_base": [
     {
+      "id": "val.rules.ip_and_branding",
+      "category": "rules",
+      "title": "Riot Games IP and non-affiliation constraints",
+      "fact": "Riot Games' Legal Jibber Jabber policy restricts commercial or business-run projects and forbids using Riot logos or trademarks without a written licence agreement; ONEBE courses use descriptive naming, original schematics, and an independent non-affiliation notice rather than Riot's fan-asset notice.",
+      "tags": ["rules", "riot", "trademark", "non-affiliation", "ip-policy"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Riot Games Legal Jibber Jabber",
+        "url": "https://www.riotgames.com/en/legal"
+      },
+      "verified_at": "2026-12-10"
+    },
+    {
       "id": "val.rules.match_format",
       "category": "rules",
       "title": "5v5 Spike plant/defuse tactical round structure",
       "fact": "Standard VALORANT matches pit two five-player teams (Attackers and Defenders) across 12-round halves, switching sides at halftime; the first team to win 13 rounds (or win by two in overtime) takes the match by planting and detonating the Spike, defusing it, or eliminating the opposing team.",
       "tags": ["5v5", "spike", "attackers", "defenders", "rounds", "overtime"],
-      "status": "verified",
-      "source": {
-        "kind": "official_url",
-        "label": "Riot Games VALORANT Official Portal",
-        "url": "https://playvalorant.com/en-us/"
-      },
-      "verified_at": "2026-12-11"
+      "status": "unverified",
+      "review_note": "Awaiting GG Life VALORANT Domain Reviewer confirmation against current official competitive rulebook."
     },
     {
       "id": "val.roles.agent_classes",
       "category": "roles",
       "title": "Four core Agent role classes",
-      "fact": "VALORANT organizes its playable Agents into four tactical classes: Duelists (self-sufficient space takers), Initiators (information and setup utility), Controllers (vision-blocking smokes and area denial), and Sentinels (flank watch and site anchor utility).",
+      "fact": "VALORANT organizes its playable Agents into four tactical classes: Duelists (space takers), Initiators (information and setup utility), Controllers (vision-blocking smokes and area denial), and Sentinels (flank watch and site anchor utility).",
       "tags": ["duelist", "initiator", "controller", "sentinel", "agents", "roles"],
-      "status": "verified",
-      "source": {
-        "kind": "official_url",
-        "label": "Riot Games VALORANT Official Portal",
-        "url": "https://playvalorant.com/en-us/"
-      },
-      "verified_at": "2026-12-11"
+      "status": "unverified",
+      "review_note": "Awaiting GG Life VALORANT coach sign-off and current official Agents reference."
     },
     {
       "id": "val.economy.credits",
       "category": "economy",
       "title": "Round-by-round credit economy and team buy synchronization",
-      "fact": "Players earn credits from round wins, escalating loss bonuses, Spike plants, and eliminations to purchase weapons, shields, and abilities; synchronized team buys (full buy, eco, bonus, and force rounds) prevent staggered economy collapse.",
+      "fact": "Players earn credits from round outcomes, escalating loss bonuses, Spike plants, and eliminations to buy weapons, shields, and abilities; synchronized team buys (full buy, eco, bonus, and force rounds) prevent staggered economy collapse.",
       "tags": ["economy", "credits", "eco", "full-buy", "bonus-round", "shields"],
-      "status": "verified",
-      "source": {
-        "kind": "official_url",
-        "label": "Riot Games VALORANT Official Portal",
-        "url": "https://playvalorant.com/en-us/"
-      },
-      "verified_at": "2026-12-11"
+      "status": "unverified",
+      "review_note": "Awaiting GG Life VALORANT coach confirmation of active patch credit and shield values."
     },
     {
       "id": "val.mechanics.gunplay",
       "category": "mechanics",
-      "title": "Movement inaccuracy, counter-strafing, and crosshair placement",
+      "title": "Movement inaccuracy, stopping discipline, and crosshair placement",
       "fact": "Rifles in VALORANT suffer heavy movement inaccuracy while running, so accurate engagements rely on pre-aiming head height at common angles, coming to a full stop before firing, and using disciplined short bursts or taps.",
       "tags": ["gunplay", "crosshair-placement", "movement", "peeking", "bursts"],
-      "status": "verified",
-      "source": {
-        "kind": "official_url",
-        "label": "Riot Games VALORANT Official Portal",
-        "url": "https://playvalorant.com/en-us/"
-      },
-      "verified_at": "2026-12-11"
+      "status": "unverified",
+      "review_note": "Awaiting GG Life VALORANT coach sign-off (named expert source)."
     },
     {
       "id": "val.strategy.trading_and_default",
@@ -77,13 +71,8 @@
       "title": "Default map control, refragging, and post-plant spacing",
       "fact": "High-percentage VALORANT rounds combine default setups to gather defender information, paired spacing so teammates immediately trade eliminations, and crossfire post-plant positions that play off Spike tap timing rather than isolated 1v1 peeks.",
       "tags": ["default", "trading", "refrag", "post-plant", "crossfire", "macro"],
-      "status": "verified",
-      "source": {
-        "kind": "official_url",
-        "label": "Riot Games VALORANT Official Portal",
-        "url": "https://playvalorant.com/en-us/"
-      },
-      "verified_at": "2026-12-11"
+      "status": "unverified",
+      "review_note": "Awaiting GG Life VALORANT coach sign-off (named expert source)."
     },
     {
       "id": "val.meta.active_map_pool",

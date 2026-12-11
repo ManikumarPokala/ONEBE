@@ -159,16 +159,43 @@ def test_registry_rejects_invalid_pack_files(tmp_path: Path) -> None:
     with pytest.raises(GamePackError, match="duplicate knowledge_base id"):
         GamePackRegistry.from_dir(tmp_path)
 
+    # Duplicate pronunciation_lexicon term (case-insensitive) fails fast.
+    (tmp_path / "dup-kb.json").unlink()
+    dup_lex = _minimal_pack("dup-lex")
+    dup_lex["pronunciation_lexicon"].append({"term": "boost", "ipa": "bu\u02d0st"})
+    (tmp_path / "dup-lex.json").write_text(json.dumps(dup_lex), encoding="utf-8")
+    with pytest.raises(GamePackError, match="duplicate pronunciation_lexicon term"):
+        GamePackRegistry.from_dir(tmp_path)
 
-def test_registry_lookup_helpers() -> None:
+    # Malformed JSON fails fast.
+    (tmp_path / "dup-lex.json").unlink()
+    (tmp_path / "broken.json").write_text("{not valid json", encoding="utf-8")
+    with pytest.raises(GamePackError, match="failed to read JSON"):
+        GamePackRegistry.from_dir(tmp_path)
+
+    # Missing explicit directory fails fast rather than returning an empty registry.
+    with pytest.raises(GamePackError, match="not found"):
+        GamePackRegistry.from_dir(tmp_path / "does-not-exist")
+
+
+def test_registry_lookup_helpers_and_response_isolation(client: TestClient) -> None:
     registry = GamePackRegistry.from_dir()
     bgmi = registry.get("bgmi")
     assert bgmi is not None
     assert "erangel" in bgmi.forbidden_map_terms()
     assert "pochinki" in bgmi.forbidden_map_terms()
-    assert "bgmi.rules.match_format" in bgmi.verified_source_ids()
+    assert "bgmi.pathway.scope" in bgmi.verified_source_ids()
     assert "bgmi.meta.live_weapon_stats" not in bgmi.verified_source_ids()
 
-    matches = registry.find_matching_kb_entries("bgmi", "TPP cover peeking", verified_only=True)
+    matches = registry.find_matching_kb_entries(
+        "bgmi", "rotations engagements end-game", verified_only=True
+    )
     assert matches
-    assert matches[0].id == "bgmi.mechanics.perspectives"
+    assert matches[0].id == "bgmi.pathway.scope"
+
+    # Mutating a fetched payload must not corrupt cached registry state.
+    sign_in(client, "viewer")
+    first = client.get("/api/v1/game-packs/bgmi").json()
+    first["modes"].append("mutated")
+    second = client.get("/api/v1/game-packs/bgmi").json()
+    assert "mutated" not in second["modes"]

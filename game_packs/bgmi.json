@@ -5,7 +5,7 @@
   "publisher": "KRAFTON, Inc.",
   "trademark_notice": "BGMI and BATTLEGROUNDS MOBILE INDIA are trademarks of KRAFTON, Inc. This course is independent and is not affiliated with, endorsed by, or sponsored by KRAFTON.",
   "patch_version": "2026-Q4-baseline",
-  "patch_notes": "Baseline pack with verified core mechanics; patch-specific weapon/item balance entries are marked unverified pending GG Life BGMI coach review.",
+  "patch_notes": "Baseline pack. Publicly verified GG Life pathway and KRAFTON guideline entries are marked verified; gameplay mechanics, coaching tactics, weapon balance, and tournament scoring entries remain unverified until signed off by a GG Life BGMI Domain Reviewer.",
   "enabled": true,
   "regions": ["India", "South Asia"],
   "modes": ["Classic Squad (TPP)", "Classic Squad (FPP)", "Arena / TDM", "Training Grounds"],
@@ -16,88 +16,77 @@
   },
   "knowledge_base": [
     {
-      "id": "bgmi.rules.match_format",
-      "category": "rules",
-      "title": "Battle royale squad structure and shrinking playzone",
-      "fact": "BGMI Classic matches drop squads of up to four players onto a large map where teams scavenge equipment and fight to be the last squad surviving inside a progressively shrinking playzone.",
-      "tags": ["classic", "squad", "playzone", "survival", "battle-royale"],
+      "id": "bgmi.pathway.scope",
+      "category": "strategy",
+      "title": "GG Life BGMI Rank-Up pathway scope",
+      "fact": "GG Life's public BGMI Rank-Up Path teaches rotations, engagements, and end-game basics for learners in India, described as original content grounded in publicly documented game mechanics with no rank guarantee.",
+      "tags": ["rotations", "engagements", "end-game", "pathway", "india"],
       "status": "verified",
       "source": {
         "kind": "official_url",
-        "label": "KRAFTON BGMI Official Portal",
-        "url": "https://www.battlegroundsmobileindia.com/"
+        "label": "GG Life BGMI Rank-Up Path",
+        "url": "https://gglife.app/bgmi"
       },
-      "verified_at": "2026-12-11"
+      "verified_at": "2026-12-10"
+    },
+    {
+      "id": "bgmi.rules.ip_and_branding",
+      "category": "rules",
+      "title": "KRAFTON BGMI content creation and non-affiliation rules",
+      "fact": "KRAFTON's BGMI Content Creation Guideline forbids presenting third-party content as official BGMI material, restricts paid gating of BGMI IP without official written permission, and requires clear trademark and non-affiliation notices.",
+      "tags": ["rules", "krafton", "trademark", "non-affiliation", "ip-policy"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "KRAFTON BGMI Content Creation Guideline",
+        "url": "https://terms.krafton.com/en/content_creation_guideline/bgmi"
+      },
+      "verified_at": "2026-12-10"
     },
     {
       "id": "bgmi.mechanics.perspectives",
       "category": "mechanics",
-      "title": "Third-Person (TPP) and First-Person (FPP) camera mechanics",
-      "fact": "BGMI supports Third-Person Perspective (TPP), where players can gather camera information around hard cover without exposing their hitbox, and First-Person Perspective (FPP), where line of sight requires direct peeking.",
+      "title": "Third-Person (TPP) and First-Person (FPP) peeking mechanics",
+      "fact": "Classic BGMI squads play in either Third-Person Perspective (TPP), where camera positioning around hard cover provides information before peeking, or First-Person Perspective (FPP), where vision requires direct exposure.",
       "tags": ["tpp", "fpp", "camera", "cover", "peeking"],
-      "status": "verified",
-      "source": {
-        "kind": "official_url",
-        "label": "KRAFTON BGMI Official Portal",
-        "url": "https://www.battlegroundsmobileindia.com/"
-      },
-      "verified_at": "2026-12-11"
+      "status": "unverified",
+      "review_note": "Awaiting GG Life BGMI Domain Reviewer sign-off and official mechanic citation."
     },
     {
       "id": "bgmi.roles.squad_division",
       "category": "roles",
       "title": "Competitive four-player squad responsibilities",
-      "fact": "Competitive BGMI squads commonly organize around four complementary roles: an In-Game Leader (IGL) directing zone rotations, an entry fragger taking initial duels, a support player managing utility and revives, and an assaulter or designated marksman holding angles.",
+      "fact": "Competitive BGMI squads commonly organize around four roles: an In-Game Leader (IGL) calling rotations, an entry fragger taking initial duels, a support player handling utility and revives, and an assaulter or designated marksman holding angles.",
       "tags": ["igl", "fragger", "support", "roles", "squad-play"],
-      "status": "verified",
-      "source": {
-        "kind": "official_url",
-        "label": "GG Life Esports BGMI Pathway Overview",
-        "url": "https://gglife.in/"
-      },
-      "verified_at": "2026-12-11"
+      "status": "unverified",
+      "review_note": "Awaiting GG Life BGMI coach sign-off (named expert source)."
     },
     {
       "id": "bgmi.strategy.rotations",
       "category": "strategy",
       "title": "Zone priority and vehicle rotation fundamentals",
-      "fact": "Early center rotations secure defensible compounds with vehicle cover before choke points become contested, while edge play relies on clearing a flank cleanly and timing movement with the blue-zone shrink.",
+      "fact": "Early center rotations prioritize defensible compounds with vehicle cover before choke points become contested, while edge play focuses on clearing a flank cleanly and timing movement with the blue-zone shrink.",
       "tags": ["rotations", "zones", "vehicles", "compounds", "macro"],
-      "status": "verified",
-      "source": {
-        "kind": "official_url",
-        "label": "GG Life Esports BGMI Pathway Overview",
-        "url": "https://gglife.in/"
-      },
-      "verified_at": "2026-12-11"
+      "status": "unverified",
+      "review_note": "Awaiting GG Life BGMI coach sign-off (named expert source)."
     },
     {
       "id": "bgmi.mechanics.utility",
       "category": "mechanics",
       "title": "Throwables for resets, pushes, and sightline denial",
-      "fact": "Smoke grenades create temporary cover for revives and open-field crossings, frag grenades force defenders off hard cover when cooked cleanly, and stun or Molotov utility delays enemy pushes through narrow entries.",
+      "fact": "Smoke grenades provide temporary visual cover for revives and open crossings, cooked frag grenades flush defenders off hard cover, and stun or Molotov utility delays enemy pushes through narrow entries.",
       "tags": ["utility", "smokes", "grenades", "molotov", "throwables"],
-      "status": "verified",
-      "source": {
-        "kind": "official_url",
-        "label": "KRAFTON BGMI Official Portal",
-        "url": "https://www.battlegroundsmobileindia.com/"
-      },
-      "verified_at": "2026-12-11"
+      "status": "unverified",
+      "review_note": "Awaiting GG Life BGMI coach verification for active patch utility timings."
     },
     {
       "id": "bgmi.mechanics.gyro_controls",
       "category": "mechanics",
-      "title": "Touch and gyroscope recoil control workflow",
-      "fact": "BGMI mobile controls support multi-finger claw layouts and optional device gyroscope input, enabling players to separate movement, aiming, peeking, and firing while compensating vertical spray recoil.",
+      "title": "Touch claw and gyroscope recoil control workflow",
+      "fact": "Multi-finger claw layouts paired with device gyroscope input let mobile players separate movement, peeking, aiming, and firing while compensating vertical spray recoil.",
       "tags": ["gyroscope", "claw", "recoil", "controls", "sensitivity"],
-      "status": "verified",
-      "source": {
-        "kind": "official_url",
-        "label": "KRAFTON BGMI Official Portal",
-        "url": "https://www.battlegroundsmobileindia.com/"
-      },
-      "verified_at": "2026-12-11"
+      "status": "unverified",
+      "review_note": "Awaiting GG Life BGMI coach sign-off (named expert source)."
     },
     {
       "id": "bgmi.meta.live_weapon_stats",

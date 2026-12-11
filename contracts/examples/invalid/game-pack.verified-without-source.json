@@ -27,7 +27,7 @@
     { "term": "BGMI", "ipa": "biː dʒiː ɛm aɪ" }
   ],
   "real_map_and_location_names": {
-    "maps": ["Erangel"],
-    "locations": ["Pochinki"]
+    "maps": ["Example Map Alpha"],
+    "locations": ["North Relay"]
   }
 }
