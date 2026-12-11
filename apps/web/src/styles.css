@@ -1,5 +1,8 @@
-/* ONEBE web styles. Values come from design tokens only (styles/tokens.css, generated from
-   design/tokens/tokens.json); see docs/DESIGN_SYSTEM.md. */
+/* ONEBE web styles. Colours, sizes, weights, radii, shadows and durations come from design tokens
+   (styles/tokens.css, generated from design/tokens/tokens.json); see docs/DESIGN_SYSTEM.md §1.
+   Allowed literals: 0, 1px hairlines, percentages, fr and angle units in grid and gradient syntax,
+   unitless SVG dash values (paths use pathLength="1"), viewport units, and media-query breakpoints,
+   which CSS custom properties cannot express (they mirror layout.breakpoint.*). */
 @import "@fontsource-variable/archivo/wdth.css";
 @import "./styles/tokens.css";
 
@@ -10,6 +13,8 @@
 }
 
 :root {
+  /* Keeps focused elements clear of the sticky top bar (WCAG 2.4.11). */
+  scroll-padding-top: calc(var(--onebe-layout-topbar-height) + var(--onebe-space-16));
   font-family: var(--onebe-font-family-brand);
   font-size: var(--onebe-font-style-body-font-size);
   line-height: var(--onebe-font-style-body-line-height);
@@ -32,12 +37,12 @@ p {
 
 a {
   color: var(--onebe-color-text-link);
-  text-underline-offset: 3px;
+  text-underline-offset: var(--onebe-space-4);
 }
 
 :focus-visible {
   outline: var(--onebe-border-width-focus) solid var(--onebe-color-border-focus);
-  outline-offset: 2px;
+  outline-offset: var(--onebe-space-2);
 }
 
 /* ---- Buttons ---------------------------------------------------------------------------- */
@@ -51,15 +56,20 @@ a {
   border: var(--onebe-border-width-default) solid transparent;
   border-radius: var(--onebe-radius-md);
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--onebe-font-weight-semibold);
+  white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
   transition: background-color var(--onebe-motion-duration-fast) var(--onebe-motion-easing-standard);
 }
 
 .button:disabled {
+  cursor: not-allowed;
+  opacity: var(--onebe-opacity-disabled);
+}
+
+.button[aria-busy="true"] {
   cursor: progress;
-  opacity: 0.7;
 }
 
 .button--primary {
@@ -88,7 +98,7 @@ a {
 }
 
 .field label {
-  font-weight: 600;
+  font-weight: var(--onebe-font-weight-semibold);
 }
 
 .field select,
@@ -115,7 +125,7 @@ a {
 
 .alert svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: var(--onebe-space-2);
 }
 
 .alert--danger {
@@ -134,7 +144,7 @@ a {
 /* ---- Sign-in (S01) ---------------------------------------------------------------------- */
 .sign-in {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(360px, 1fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(var(--onebe-layout-form-width), 1fr);
   min-height: 100vh;
 }
 
@@ -149,20 +159,20 @@ a {
   background-image:
     linear-gradient(var(--onebe-color-border-subtle) 1px, transparent 1px),
     linear-gradient(90deg, var(--onebe-color-border-subtle) 1px, transparent 1px);
-  background-size: 40px 40px;
+  background-size: var(--onebe-layout-board-grid) var(--onebe-layout-board-grid);
   border-right: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
   overflow: hidden;
 }
 
 .sign-in__logo {
-  height: 40px;
+  height: var(--onebe-layout-logo-height-lockup-large);
   width: auto;
   align-self: flex-start;
 }
 
 .sign-in__route {
   width: 100%;
-  max-width: 560px;
+  max-width: var(--onebe-layout-illustration-max);
   height: auto;
 }
 
@@ -179,7 +189,7 @@ a {
 }
 
 .sign-in__purpose {
-  max-width: 30ch;
+  max-width: var(--onebe-layout-measure-display);
   font-size: var(--onebe-font-style-heading-2-font-size);
   line-height: var(--onebe-font-style-heading-2-line-height);
   font-weight: var(--onebe-font-style-heading-2-font-weight);
@@ -198,7 +208,7 @@ a {
   display: grid;
   gap: var(--onebe-space-24);
   width: 100%;
-  max-width: 360px;
+  max-width: var(--onebe-layout-form-width);
 }
 
 .sign-in__form header {
@@ -222,11 +232,17 @@ a {
 @media (max-width: 767px) {
   .sign-in {
     grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .sign-in__panel {
+    align-items: flex-start;
+    padding: var(--onebe-space-32) var(--onebe-space-16);
   }
 
   .sign-in__board {
-    gap: var(--onebe-space-24);
-    padding: var(--onebe-space-24);
+    gap: var(--onebe-space-16);
+    padding: var(--onebe-space-24) var(--onebe-space-16);
     border-right: 0;
     border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
   }
@@ -241,22 +257,30 @@ a {
   position: sticky;
   top: 0;
   z-index: var(--onebe-z-nav);
-  display: flex;
-  align-items: center;
-  gap: var(--onebe-space-16);
-  min-height: 64px;
-  padding: 0 var(--onebe-space-24);
   background: var(--onebe-color-bg-surface);
   border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
 }
 
+/* Same width and padding as .page, so the logo lines up with the page content. */
+.topbar__inner {
+  display: flex;
+  align-items: center;
+  gap: var(--onebe-space-16);
+  max-width: var(--onebe-layout-content-max);
+  min-height: var(--onebe-layout-topbar-height);
+  margin: 0 auto;
+  padding: 0 var(--onebe-space-24);
+}
+
 .topbar__home {
   display: inline-flex;
+  flex: none;
   border-radius: var(--onebe-radius-sm);
 }
 
 .topbar__home img {
-  height: 28px;
+  display: block;
+  height: var(--onebe-layout-logo-height-lockup);
   width: auto;
 }
 
@@ -264,14 +288,22 @@ a {
   display: flex;
   align-items: center;
   gap: var(--onebe-space-16);
+  min-width: 0;
   margin-left: auto;
 }
 
 .topbar__user {
   display: grid;
+  min-width: 0;
   text-align: right;
   font-size: var(--onebe-font-style-small-font-size);
   line-height: var(--onebe-font-style-small-line-height);
+}
+
+.topbar__user span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .topbar__user span:last-child {
@@ -293,6 +325,28 @@ a {
   font-stretch: var(--onebe-font-style-heading-1-font-stretch);
 }
 
+/* Phones: the mark replaces the lockup, and the padding tightens, so the name, roles and
+   Sign out fit on one row down to 320 px (WCAG 1.4.10). */
+@media (max-width: 479px) {
+  .topbar__inner,
+  .page {
+    padding-left: var(--onebe-space-16);
+    padding-right: var(--onebe-space-16);
+  }
+
+  .topbar__inner {
+    gap: var(--onebe-space-8);
+  }
+
+  .topbar__account {
+    gap: var(--onebe-space-8);
+  }
+
+  .topbar__home img {
+    height: var(--onebe-layout-logo-height-mark);
+  }
+}
+
 /* ---- Not found (S21) -------------------------------------------------------------------- */
 .not-found {
   display: grid;
@@ -305,7 +359,7 @@ a {
   display: grid;
   gap: var(--onebe-space-16);
   justify-items: start;
-  max-width: 440px;
+  max-width: var(--onebe-layout-panel-width);
   padding: var(--onebe-space-32);
   background: var(--onebe-color-bg-surface);
   border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);

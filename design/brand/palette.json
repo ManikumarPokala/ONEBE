@@ -1,11 +1,11 @@
 {
-  "$comment": "ONEBE brand palette. Source of truth for design tokens (docs/DESIGN_SYSTEM.md). Contrast ratios are checked by design/brand/tools/check_contrast.py.",
+  "$comment": "ONEBE brand palette. Source of truth for brand colours: design/tokens/build.py fails if the base colours in design/tokens/tokens.json differ from these (see docs/DESIGN_SYSTEM.md). Contrast ratios are checked by design/brand/tools/check_contrast.py.",
   "colours": {
     "ink":          { "hex": "#17212B", "role": "Primary text, the wordmark, dark surfaces" },
     "muted":        { "hex": "#4D5B66", "role": "Secondary text, captions, metadata" },
     "board":        { "hex": "#F2F5F4", "role": "App background: the tactics board" },
     "surface":      { "hex": "#FFFFFF", "role": "Panels, sheets, inputs" },
-    "grid":         { "hex": "#D3DCD9", "role": "Board grid lines, dividers, input borders (non-text)" },
+    "grid":         { "hex": "#D3DCD9", "role": "Board grid lines and decorative dividers only (input borders use muted)" },
     "route":        { "hex": "#0D6A57", "role": "Primary brand colour: primary actions, links, the route in the mark" },
     "route_dark":   { "hex": "#094F41", "role": "Hover and pressed state of route" },
     "route_tint":   { "hex": "#E1F0EC", "role": "Selected rows, active navigation background" },
@@ -15,7 +15,11 @@
     "danger":       { "hex": "#B3261E", "role": "Errors, destructive actions" },
     "success":      { "hex": "#1E7A3C", "role": "Success states, passed checks" },
     "info":         { "hex": "#1F5EA8", "role": "Informational notices" },
-    "warning_text": { "hex": "#875400", "role": "Warning text and icons (pair with a marker-tinted background)" }
+    "warning_text": { "hex": "#875400", "role": "Warning text and icons" },
+    "warning_tint": { "hex": "#FBEFD6", "role": "Warning message background (pale marker)" },
+    "danger_tint":  { "hex": "#FBE9E7", "role": "Error message background" },
+    "success_tint": { "hex": "#E5F2E9", "role": "Success message background" },
+    "info_tint":    { "hex": "#E6EEF8", "role": "Information message background" }
   },
   "pairs": [
     { "fg": "ink",          "bg": "surface",  "min": 4.5,  "use": "Body text" },
@@ -37,8 +41,12 @@
     { "fg": "success",      "bg": "surface",  "min": 4.5,  "use": "Success text" },
     { "fg": "info",         "bg": "surface",  "min": 4.5,  "use": "Info text" },
     { "fg": "warning_text", "bg": "surface",  "min": 4.5,  "use": "Warning text" },
-    { "fg": "muted",        "bg": "grid",     "min": 3.0,  "use": "Icons on a grid-coloured chip (non-text)" },
-    { "fg": "grid",         "bg": "surface",  "min": 1.0,  "use": "Decorative dividers only; input borders use muted" }
+    { "fg": "warning_text", "bg": "warning_tint", "min": 4.5, "use": "Warning message" },
+    { "fg": "danger",       "bg": "danger_tint",  "min": 4.5, "use": "Error message" },
+    { "fg": "success",      "bg": "success_tint", "min": 4.5, "use": "Success message" },
+    { "fg": "info",         "bg": "info_tint",    "min": 4.5, "use": "Information message" },
+    { "fg": "muted",        "bg": "surface",  "min": 3.0,  "use": "Input borders (non-text, WCAG 1.4.11)" },
+    { "fg": "muted",        "bg": "grid",     "min": 3.0,  "use": "Icons on a grid-coloured chip (non-text)" }
   ],
   "fonts": {
     "brand": { "family": "Archivo", "package": "@fontsource-variable/archivo", "version": "5.3.1", "licence": "OFL-1.1", "axes": ["wdth", "wght"] }

@@ -66,7 +66,12 @@ export function SignIn() {
               ))}
             </select>
           </div>
-          <button className="button button--primary" type="submit" disabled={signIn.isPending}>
+          <button
+            className="button button--primary"
+            type="submit"
+            disabled={signIn.isPending}
+            aria-busy={signIn.isPending}
+          >
             <LogIn size={20} strokeWidth={2} aria-hidden="true" />
             {signIn.isPending ? "Signing in…" : "Sign in"}
           </button>

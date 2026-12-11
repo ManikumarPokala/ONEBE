@@ -1,5 +1,6 @@
 # Archivo (variable: width 62–125, weight 100–900)
 
+- **Sources:** the npm package `@fontsource-variable/archivo` 5.3.1 for the woff2 files, and the google/fonts repository for the TTF (see Files below). All files are unmodified.
 - **Upstream:** https://github.com/Omnibus-Type/Archivo
 - **Copyright:** 2020 The Archivo Project Authors.
 - **Licence:** SIL Open Font License 1.1, in [OFL.txt](OFL.txt). No Reserved Font Name is declared.

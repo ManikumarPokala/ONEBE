@@ -15,6 +15,10 @@
   --onebe-base-success: #1E7A3C;
   --onebe-base-info: #1F5EA8;
   --onebe-base-warning_text: #875400;
+  --onebe-base-warning_tint: #FBEFD6;
+  --onebe-base-danger_tint: #FBE9E7;
+  --onebe-base-success_tint: #E5F2E9;
+  --onebe-base-info_tint: #E6EEF8;
   --onebe-color-text-default: #17212B;
   --onebe-color-text-muted: #4D5B66;
   --onebe-color-text-inverse: #FFFFFF;
@@ -72,6 +76,8 @@
   --onebe-font-style-caption-line-height: 16px;
   --onebe-font-style-caption-font-weight: 500;
   --onebe-font-style-caption-font-stretch: 100%;
+  --onebe-font-weight-regular: 400;
+  --onebe-font-weight-semibold: 600;
   --onebe-space-0: 0px;
   --onebe-space-2: 2px;
   --onebe-space-4: 4px;
@@ -99,6 +105,7 @@
   --onebe-icon-size-md: 20px;
   --onebe-icon-size-lg: 24px;
   --onebe-icon-stroke: 2;
+  --onebe-layout-breakpoint-compact: 480px;
   --onebe-layout-breakpoint-tablet: 768px;
   --onebe-layout-breakpoint-desktop: 1024px;
   --onebe-layout-breakpoint-wide: 1440px;
@@ -107,9 +114,19 @@
   --onebe-layout-measure: 72ch;
   --onebe-layout-target-min: 24px;
   --onebe-layout-control-height: 40px;
+  --onebe-layout-topbar-height: 64px;
+  --onebe-layout-form-width: 360px;
+  --onebe-layout-panel-width: 440px;
+  --onebe-layout-illustration-max: 560px;
+  --onebe-layout-board-grid: 40px;
+  --onebe-layout-logo-height-lockup: 28px;
+  --onebe-layout-logo-height-lockup-large: 40px;
+  --onebe-layout-logo-height-mark: 33px;
+  --onebe-layout-measure-display: 30ch;
   --onebe-z-nav: 10;
   --onebe-z-overlay: 100;
   --onebe-z-toast: 200;
+  --onebe-opacity-disabled: 0.7;
 }
 
 .onebe-text-display { font-family: var(--onebe-font-family-brand); font-size: var(--onebe-font-style-display-font-size); line-height: var(--onebe-font-style-display-line-height); font-weight: var(--onebe-font-style-display-font-weight); font-stretch: var(--onebe-font-style-display-font-stretch); }

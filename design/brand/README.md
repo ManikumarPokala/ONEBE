@@ -19,30 +19,32 @@ Generated from one set of geometry by [tools/build_logo.py](tools/build_logo.py)
 | File | Use |
 | --- | --- |
 | `logo/onebe-lockup-horizontal-full.svg` | Default: app header, documents, slides on white or board |
-| `logo/onebe-lockup-horizontal-white.svg` | On route green, ink or photography-free dark surfaces |
-| `logo/onebe-lockup-horizontal-ink.svg` | Single-colour print, embossing, fax-grade output |
+| `logo/onebe-lockup-horizontal-white.svg` | Reversed: white with the amber target, on route green or ink |
+| `logo/onebe-lockup-horizontal-white-mono.svg` | Single-colour white on dark (one-colour print, etching) |
+| `logo/onebe-lockup-horizontal-ink.svg` | Single-colour ink (one-colour print, embossing) |
 | `logo/onebe-lockup-stacked-*.svg` | Square spaces: title slides, video end cards, social avatars |
 | `logo/onebe-mark-*.svg` | The mark alone, where the name already appears nearby |
-| `logo/onebe-wordmark-*.svg` | The name alone, for very narrow spaces |
-| `app-icon/onebe-app-icon.svg`, `app-icon/png/` | Installed app, PWA manifest (512, 192), Apple touch icon (180) |
+| `logo/onebe-wordmark-ink.svg`, `-white.svg` | The name alone, for very narrow spaces |
+| `app-icon/onebe-app-icon.svg`, `app-icon/png/` | Installed app and PWA manifest (512, 192), with rounded corners |
+| `app-icon/onebe-app-icon-square.svg`, `app-icon/png/apple-touch-icon-180.png` | Full-bleed square for platforms that round the corners themselves (iOS fills transparent corners with black) |
 | `favicon/favicon.svg`, `favicon/favicon.ico`, `favicon/png/` | Browser tab |
 
 **The wordmark is drawn, not typeset.** The letters are built on the mark's grid (stem 8, cap height 40). The logo therefore has no font dependency and renders the same everywhere.
 
-**Clear space.** Keep space equal to the target ring's outer diameter (about a third of the mark's height) on every side of a lockup. Nothing else goes inside it.
+**Clear space.** Keep space equal to the target ring's outer diameter (17 of the mark's 35 drawn units, so about half the mark's height) on every side of a lockup. Nothing else goes inside it.
 
-**Minimum size.**
+**Minimum size.** The limit is the target ring: once the mark is shorter than 24 px, the ring's centre fills in. Each minimum below is the total height of the artwork at which its mark is 24 px tall.
 
-| Asset | On screen | In print |
-| --- | --- | --- |
-| Horizontal lockup | 20 px tall | 6 mm tall |
-| Stacked lockup | 48 px tall | 14 mm tall |
-| Mark alone | 24 px | 7 mm |
+| Asset | Mark share of artwork height | On screen | In print |
+| --- | --- | --- | --- |
+| Horizontal lockup | all of it (48 of 48 units) | 24 px tall | 7 mm tall |
+| Stacked lockup | about half (64 of 122 units) | 46 px tall | 14 mm tall |
+| Mark alone (`onebe-mark-*.svg`) | 35 of 48 units (the asset is the mark's 48-unit board) | 33 px | 10 mm |
 
-Below 24 px, use the favicon. It is a reduced mark drawn on a 16-pixel grid with a solid target disc, because the ring's centre fills in with blended colour at that size.
+When the drawn mark would be shorter than 24 px, use the favicon instead. It is a reduced mark drawn on a 16-pixel grid with a solid target disc, because the ring's centre fills in with blended colour at that size.
 
 **Do not:**
-- recolour the mark outside the three variants (full, white, ink), or put the full-colour version on route green or ink;
+- recolour the logo outside its four variants (full colour; white, which is reversed with the amber target; white-mono; ink), or put the full-colour version on route green or ink;
 - set the name in a typeface instead of using the wordmark files;
 - stretch, rotate, outline, add shadows or gradients, or rearrange the mark and wordmark;
 - place the logo on game art, screenshots or busy images;
@@ -68,7 +70,8 @@ Source of truth: [palette.json](palette.json). [tools/check_contrast.py](tools/c
 | Danger | `#B3261E` | Errors, destructive actions |
 | Success | `#1E7A3C` | Success, passed checks |
 | Info | `#1F5EA8` | Informational notices |
-| Warning text | `#875400` | Warning text and icons, on a pale marker background |
+| Warning text | `#875400` | Warning text and icons |
+| Message tints | `#FBEFD6` warning, `#FBE9E7` danger, `#E5F2E9` success, `#E6EEF8` info | Backgrounds for messages, each paired only with its own text colour (all 4.5:1 and up, checked) |
 
 Key contrast results (from `check_contrast.py --markdown`):
 
@@ -83,9 +86,9 @@ Key contrast results (from `check_contrast.py --markdown`):
 | Teal / ember on surface | 4.84:1 / 5.34:1 | Diagram marks (non-text) |
 
 Rules:
-- **Marker amber is never text on a light background** (1.89:1 on white). In diagrams on light surfaces, it carries an ink centre or label. In the logo it is exempt as part of a logotype (WCAG 1.4.11).
+- **Marker amber is never text on a light background** (1.89:1 on white). In diagrams on light surfaces, it carries an ink centre or label. The logo is exempt: logotypes are excepted in WCAG 1.4.3, and the mark's colours are essential to the brand (the 1.4.11 exception).
 - **Teal and ember are 1.1:1 against each other.** Never rely on colour alone to tell the two sides apart: side A uses circles and side B triangles, and every route has a label.
-- **Grid is decorative.** Input borders and dividers that carry meaning use muted (5.0:1 on grid, 6.99:1 on white).
+- **Grid is decorative.** Input borders and dividers that carry meaning use muted (6.99:1 on white).
 - **No gradients.** Flat colour only. Gradients are reserved for nothing.
 
 ## Typography
@@ -116,6 +119,12 @@ Rules:
 - **Motion.** Short and purposeful: a route draws from origin to target (about 400 ms) when a diagram first appears, and nothing loops. It respects `prefers-reduced-motion`.
 - **No avatars, presenters or stock imagery** (CLAUDE.md). Video uses diagrams, text and narration.
 
+## Open points for the PO
+
+These are not defects, and they come up at the brand approval (hard stop 1):
+- **No trademark search has been done** on the name ONEBE or the route-and-target mark. Route and waypoint marks are common in navigation icons, so a clearance search is advisable before external use.
+- **Amber on near-black** echoes the yellow-on-black look of one battle-royale franchise. The route-green background is proposed as the main dark presentation (app icon, video end cards), with ink as the secondary one.
+
 ## Regenerating
 
 ```sh
@@ -124,3 +133,5 @@ node design/brand/tools/export_png.mjs            # PNGs and preview/brand-board
 python3 design/brand/tools/make_ico.py            # favicon.ico from the PNGs
 python3 design/brand/tools/check_contrast.py      # WCAG check of palette.json
 ```
+
+CI regenerates the SVGs and fails if they differ from the committed files, so the SVGs are never edited by hand. The visual-language rules for components live in `docs/DESIGN_SYSTEM.md` (Phase 2, deliverable 4).
