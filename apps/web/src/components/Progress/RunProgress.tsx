@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { Alert } from "../Alert/Alert";
 import { Button } from "../Button/Button";
@@ -39,13 +39,18 @@ export interface RunProgressProps {
   /** Retries the failed and pending steps only. Shown when a step has failed. */
   onResume?: () => void;
   resumePending?: boolean;
+  /**
+   * Replaces the failure text. Use it when Resume is not offered (gap G3), so the text never
+   * promises an action that is not there.
+   */
+  failureNote?: ReactNode;
 }
 
 /**
  * A generation run's steps with status icons and elapsed time. The route motif links completed
  * steps. Step changes are announced politely; a failure offers Resume (DESIGN_SYSTEM.md section 3).
  */
-export function RunProgress({ title, steps, onResume, resumePending = false }: RunProgressProps) {
+export function RunProgress({ title, steps, onResume, resumePending = false, failureNote }: RunProgressProps) {
   const titleId = useId();
   const announcement = useStepAnnouncement(steps);
   const failed = steps.find((step) => step.status === "failed");
@@ -105,7 +110,7 @@ export function RunProgress({ title, steps, onResume, resumePending = false }: R
             )
           }
         >
-          Completed steps are kept. Resume retries only the failed and waiting steps.
+          {failureNote ?? "Completed steps are kept. Resume retries only the failed and waiting steps."}
         </Alert>
       )}
       <p className="onebe-visually-hidden" role="status" aria-live="polite">

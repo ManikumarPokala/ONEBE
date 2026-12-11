@@ -1,0 +1,25 @@
+/* Save state: quiet while things are fine, danger text with Retry when a save fails. */
+.onebe-save-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--onebe-space-8) var(--onebe-space-12);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.onebe-save-status__text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--onebe-space-4);
+  color: var(--onebe-color-text-muted);
+}
+
+.onebe-save-status--saved .onebe-save-status__text svg {
+  color: var(--onebe-color-text-success);
+}
+
+.onebe-save-status--error .onebe-save-status__text {
+  color: var(--onebe-color-text-danger);
+  font-weight: var(--onebe-font-weight-semibold);
+}

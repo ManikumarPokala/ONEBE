@@ -11,6 +11,8 @@ import { expect, type Locator, type Page } from "@playwright/test";
  * - `overlay`: capture the whole viewport (dialogs, toasts, the app shell);
  * - `tablet`: use an 820 px wide viewport;
  * - `vw-<width>` (for example `vw-320`): use that viewport width, captured whole like `overlay`;
+ * - `screen`: a whole screen design (Screens/*), captured at the full height of the page;
+ *   with `overlay` too (an open dialog), only the viewport is captured;
  * - `no-visual`: live demos with timers, checked by axe but not screenshotted.
  */
 export interface StoryEntry {
@@ -108,4 +110,14 @@ export async function storyClip(page: Page) {
       height: Math.ceil(bottom - top),
     };
   });
+}
+
+/** Grows the viewport to the page's full height (at least 800 px), keeping its width. */
+export async function fitViewportToPage(page: Page): Promise<void> {
+  const width = page.viewportSize()?.width ?? 1280;
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width, height: Math.max(800, Math.ceil(height)) });
+  // A second pass: the page can grow once the shell's 100vh parts follow the new height.
+  const settled = await page.evaluate(() => document.documentElement.scrollHeight);
+  if (settled > height) await page.setViewportSize({ width, height: Math.ceil(settled) });
 }

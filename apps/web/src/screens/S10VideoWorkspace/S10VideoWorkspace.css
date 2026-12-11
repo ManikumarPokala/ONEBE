@@ -1,0 +1,148 @@
+/* S10 Video workspace. */
+.video-scenes {
+  display: grid;
+  gap: var(--onebe-space-12);
+}
+
+.video-scenes__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-surface);
+  list-style: none;
+}
+
+.video-scenes__list li + li {
+  border-top: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
+.video-scene {
+  display: grid;
+  grid-template-columns: var(--onebe-space-24) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--onebe-space-12);
+  width: 100%;
+  padding: var(--onebe-space-12) var(--onebe-space-16);
+  border: 0;
+  border-left: var(--onebe-space-4) solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.video-scene:hover {
+  background: var(--onebe-color-bg-app);
+}
+
+.video-scene--current,
+.video-scene--current:hover {
+  border-left-color: var(--onebe-color-action-primary);
+  background: var(--onebe-color-bg-selected);
+}
+
+.video-scene__order {
+  color: var(--onebe-color-text-muted);
+  font-weight: var(--onebe-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.video-scene__text {
+  display: grid;
+  gap: var(--onebe-space-2);
+  min-width: 0;
+}
+
+.video-scene__failed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--onebe-space-4);
+  color: var(--onebe-color-text-danger);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.video-scene__time {
+  color: var(--onebe-color-text-muted);
+}
+
+.video-preview {
+  display: grid;
+  gap: var(--onebe-space-8);
+  margin: 0;
+}
+
+/* Non-map previews: a 16:9 board with the scene's words. */
+.video-card {
+  display: grid;
+  align-content: center;
+  gap: var(--onebe-space-12);
+  aspect-ratio: 16 / 9;
+  padding: var(--onebe-space-40);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background-color: var(--onebe-color-diagram-board);
+  background-image:
+    linear-gradient(var(--onebe-color-border-subtle) 1px, transparent 1px),
+    linear-gradient(90deg, var(--onebe-color-border-subtle) 1px, transparent 1px);
+  background-size: var(--onebe-layout-board-grid) var(--onebe-layout-board-grid);
+}
+
+.video-card__title {
+  font-size: var(--onebe-font-style-heading-2-font-size);
+  line-height: var(--onebe-font-style-heading-2-line-height);
+  font-weight: var(--onebe-font-style-heading-2-font-weight);
+  font-stretch: var(--onebe-font-style-heading-2-font-stretch);
+}
+
+.video-card--title .video-card__title {
+  font-size: var(--onebe-font-style-display-font-size);
+  line-height: var(--onebe-font-style-display-line-height);
+  font-stretch: var(--onebe-font-style-display-font-stretch);
+}
+
+.video-card--split {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--onebe-space-32);
+}
+
+.video-card--callout {
+  justify-items: start;
+  border-left: var(--onebe-space-4) solid var(--onebe-color-diagram-target);
+}
+
+.video-narration {
+  display: grid;
+  gap: var(--onebe-space-12);
+  padding-top: var(--onebe-space-16);
+  border-top: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
+.video-narration__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--onebe-space-8);
+}
+
+.video-timing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--onebe-space-4);
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+.video-timing--over {
+  color: var(--onebe-color-text-warning);
+  font-weight: var(--onebe-font-weight-semibold);
+}

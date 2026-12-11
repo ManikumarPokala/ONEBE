@@ -1,0 +1,25 @@
+/* S15 Generation history. */
+.history-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--onebe-space-4);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.history-status--success {
+  color: var(--onebe-color-text-success);
+}
+
+.history-status--danger {
+  color: var(--onebe-color-text-danger);
+}
+
+.history-status--info {
+  color: var(--onebe-color-text-info);
+}
+
+.history-status--muted {
+  color: var(--onebe-color-text-muted);
+}

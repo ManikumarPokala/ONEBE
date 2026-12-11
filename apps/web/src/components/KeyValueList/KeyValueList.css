@@ -1,0 +1,43 @@
+/* Key and value list. Rows are separated by grid hairlines, like a table without the frame. */
+.onebe-kv {
+  display: grid;
+  margin: 0;
+}
+
+.onebe-kv__item {
+  display: grid;
+  gap: var(--onebe-space-2);
+  padding: var(--onebe-space-8) 0;
+  border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
+.onebe-kv__item:last-child {
+  border-bottom: 0;
+}
+
+.onebe-kv--rows .onebe-kv__item {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--onebe-space-16);
+}
+
+.onebe-kv__term {
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.onebe-kv--stacked .onebe-kv__term {
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.onebe-kv__value {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.onebe-kv__item--numeric .onebe-kv__value {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}

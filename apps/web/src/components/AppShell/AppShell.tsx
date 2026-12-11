@@ -45,6 +45,8 @@ export interface AppShellProps {
   /** The open course's sections, in workflow order (§2.2). */
   courseNav?: CourseNavigation;
   account: ShellAccount;
+  /** Optional status pill shown before the primary action, for example an active RunIndicator. */
+  status?: ReactNode;
   /**
    * The top bar's primary action, for example New course for designers. Pass a
    * ShellPrimaryAction so it collapses to an icon button on phones; a ReactNode is drawn as it is
@@ -70,7 +72,7 @@ function isPrimarySpec(value: AppShellProps["primaryAction"]): value is ShellPri
  * ellipsis (the drawer shows them in full), the roles give way below 480 px, and below 768 px
  * Sign out and a ShellPrimaryAction become icon buttons that keep their words as name and tooltip.
  */
-export function AppShell({ nav, courseNav, account, primaryAction, onSignOut, signOutPending, children }: AppShellProps) {
+export function AppShell({ nav, courseNav, account, status, primaryAction, onSignOut, signOutPending, children }: AppShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const navigation = (onNavigate?: () => void) => (
@@ -85,7 +87,7 @@ export function AppShell({ nav, courseNav, account, primaryAction, onSignOut, si
       <a className="onebe-shell__skip" href="#main">
         Skip to main content
       </a>
-      <header className="onebe-topbar">
+      <header className={status ? "onebe-topbar onebe-topbar--has-status" : "onebe-topbar"}>
         <span className="onebe-topbar__menu">
           {/* Below 480 px the word is visually hidden (still the accessible name) and the
               tooltip shows it instead, to leave room for the account name. */}
@@ -111,6 +113,7 @@ export function AppShell({ nav, courseNav, account, primaryAction, onSignOut, si
           </picture>
         </Link>
         <div className="onebe-topbar__end">
+          {status}
           {isPrimarySpec(primaryAction) ? <PrimaryAction action={primaryAction} /> : primaryAction}
           <div className="onebe-topbar__account">
             <span className="onebe-topbar__user">

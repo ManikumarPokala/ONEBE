@@ -79,8 +79,16 @@ Each component lists its anatomy, variants and states. Every interactive compone
 | **Global and course nav** | Icon 20 px plus label. Active item: route tint background and route text | A disabled section stays visible with its reason as helper text under the label (UI_UX_GUIDELINES §2.2). The reason is always visible rather than in a tooltip, so keyboard and touch users see it too. A disabled item is `role="link"` with `aria-disabled="true"`, out of the Tab order, with the reason linked by `aria-describedby`; ids come from `useId`, so the side nav and the drawer never share one. Below 1024 px the same navigation opens in a **Menu** drawer (a modal `<dialog>`; Esc closes it) | [AppShell.tsx](../apps/web/src/components/AppShell/AppShell.tsx), [NavList.tsx](../apps/web/src/components/AppShell/NavList.tsx); Layout/App shell and navigation |
 | **Empty state** | Short headline, one sentence on what to do, one primary action | Says what to do next ("Create your first course"), not just that the list is empty | [EmptyState.tsx](../apps/web/src/components/EmptyState/EmptyState.tsx), [illustrations.tsx](../apps/web/src/components/EmptyState/illustrations.tsx); Feedback/Empty state |
 | **Skeleton** | Grid-coloured blocks in the shape of the coming content | Used after 300 ms of waiting. A spinner only inside buttons | [Skeleton.tsx](../apps/web/src/components/Skeleton/Skeleton.tsx), [useDelayedFlag.ts](../apps/web/src/components/Skeleton/useDelayedFlag.ts); Feedback/Skeleton |
-| **Progress (generation run)** | Steps with status icons and elapsed time. The route motif links completed steps | Live region announces step changes politely. Failure shows **Resume** (retry failed steps only) | [RunProgress.tsx](../apps/web/src/components/Progress/RunProgress.tsx); Feedback/Progress (generation run) |
-| **Diagram canvas** | Board background, grid, zones, routes, markers (design/brand visual language) | Text alternative for every diagram (`role="img"` plus a description). Sides differ by shape | Not built yet (diagram work, Phase 5) |
+| **Progress (generation run)** | Steps with status icons and elapsed time. The route motif links completed steps | Live region announces step changes politely. Failure shows **Resume** (retry failed steps only). `failureNote` replaces the default failure text while Resume does not exist (gap G3) | [RunProgress.tsx](../apps/web/src/components/Progress/RunProgress.tsx); Feedback/Progress (generation run) |
+| **Diagram canvas** | Board background, grid, zones, routes, markers (design/brand visual language) | Text alternative for every diagram (`role="img"` plus a description). Sides differ by shape | Editing canvas not built yet (diagram work, Phase 5). The read-only preview is **Board schematic** below |
+| **Page header** | Breadcrumb, the page's only h1 with an optional status badge, one meta line, quiet aside (save state) and actions on the right, hairline below | Secondary actions first, the one primary last. Wraps under the title on narrow screens | [PageHeader.tsx](../apps/web/src/components/PageHeader/PageHeader.tsx); Layout/Page header |
+| **Panel** | Surface with a hairline border, h2 or h3 title, optional description and actions. Tones: default, next (route rule on the left, for the next step), flush (no body padding, for row lists) | A `section` labelled by its title | [Panel.tsx](../apps/web/src/components/Panel/Panel.tsx); Layout/Panel |
+| **Save status** | Icon and short text: saving, saved, couldn't save | `role="status"`; the error state has **Retry** and keeps the edit | [SaveStatus.tsx](../apps/web/src/components/SaveStatus/SaveStatus.tsx); Feedback/Save status |
+| **Run indicator** | Top-bar link (via `AppShell.status`) with the running icon, what is running and where it is | Shown only while a run is active; opens its monitor (S05). Below 1024 px the status word is visually hidden (kept in the accessible name) and Sign out collapses to its labelled icon button so the account name stays legible down to 768 px; below 480 px only the icon shows visually | [RunIndicator.tsx](../apps/web/src/components/RunIndicator/RunIndicator.tsx); Navigation/Run indicator |
+| **Meter** | Label, the numbers as text, percentage, a thin bar | The bar is decorative: the text carries the value (never colour alone) | [Meter.tsx](../apps/web/src/components/Meter/Meter.tsx); Data/Meter |
+| **Step indicator** | Numbered steps on the route line; done, current (outlined marker) and to come | An ordered list in a `nav`; done steps are buttons, the current step has `aria-current="step"` | [StepIndicator.tsx](../apps/web/src/components/StepIndicator/StepIndicator.tsx); Navigation/Step indicator |
+| **Key value list** | Term and value in rows (telemetry) or stacked (answers, inputs); optional tabular numbers | A `dl` | [KeyValueList.tsx](../apps/web/src/components/KeyValueList/KeyValueList.tsx); Data/Key value list |
+| **Board schematic** | A `tactical_map` scene spec drawn on the 16:9 board: grid, zones by style (hatch for danger), ally circle, enemy triangle, objective ring, item square, routes by style, labels | `role="img"` with the map's title and a description. Original schematic only, never a game map | [BoardSchematic.tsx](../apps/web/src/components/BoardSchematic/BoardSchematic.tsx); Data/Board schematic |
 
 ## 4. Icons
 
@@ -103,7 +111,7 @@ One icon per meaning across the product:
 | Settings | `settings` |
 | Sign in / sign out | `log-in` / `log-out` |
 | Home (not-found page) | `house` |
-| Plan (course outline) | `list-tree` |
+| Plan (course outline, inferences) | `list-tree` |
 | Generate, regenerate | `sparkles` is **not** used (generic AI look). Use `play` / `refresh-cw` |
 | Lesson | `file-text` |
 | Assessment | `list-checks` |
@@ -120,6 +128,21 @@ One icon per meaning across the product:
 | Edit | `pencil` |
 | Delete | `trash-2` |
 | Version history | `git-compare` |
+| Course overview | `panels-top-left` |
+| Curriculum | `layout-list` |
+| Preview | `eye` |
+| Add (objective, lesson, item) | `plus` |
+| Slide deck | `presentation` |
+| Handout (PDF) | `printer` |
+| Subtitles | `captions` |
+| Export manifest | `file-braces` |
+| Users / invite user | `users` / `user-plus` |
+| Audit log | `scroll-text` |
+| Game pack | `package` |
+| Models | `cpu` |
+| Cost | `coins` |
+| Read-only | `lock` |
+| External link (licence, docs) | `external-link` |
 
 Interface controls (also in the icon map):
 
@@ -132,6 +155,11 @@ Interface controls (also in the icon map):
 | Run step waiting / running / skipped | `circle-dashed` / `circle-dot` / `circle-minus` (done and failed use Success and Error) |
 | Elapsed time | `timer` |
 | Resume a failed run | `rotate-cw` |
+| Search | `search` |
+| Move up / move down (reorder without dragging, SC 2.5.7) | `move-up` / `move-down` |
+| More actions | `ellipsis` |
+| Previous / next (lesson, step) | `chevron-left` / `chevron-right` |
+| Back to a previous screen | `arrow-left` |
 
 ### Empty-state illustrations (E15-S05)
 

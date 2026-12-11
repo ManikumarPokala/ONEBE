@@ -1,0 +1,81 @@
+/* Wizard steps: waypoints on a route. Done steps join with a solid route line, the rest dotted. */
+.onebe-steps__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--onebe-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onebe-steps__step {
+  display: flex;
+  align-items: center;
+  gap: var(--onebe-space-8);
+}
+
+.onebe-steps__step:not(:last-child)::after {
+  width: var(--onebe-space-24);
+  border-top: var(--onebe-space-2) dotted var(--onebe-color-border-default);
+  content: "";
+}
+
+.onebe-steps__step--done:not(:last-child)::after {
+  border-top-style: solid;
+  border-top-color: var(--onebe-color-action-primary);
+}
+
+.onebe-steps__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--onebe-space-8);
+  min-height: var(--onebe-layout-control-height);
+  padding: 0 var(--onebe-space-8) 0 var(--onebe-space-4);
+  border: 0;
+  border-radius: var(--onebe-radius-md);
+  background: transparent;
+  color: var(--onebe-color-text-muted);
+  font: inherit;
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+button.onebe-steps__item {
+  color: var(--onebe-color-text-link);
+  cursor: pointer;
+}
+
+button.onebe-steps__item:hover {
+  background: var(--onebe-color-bg-selected);
+  text-decoration: underline;
+}
+
+.onebe-steps__step--current .onebe-steps__item {
+  color: var(--onebe-color-text-default);
+}
+
+.onebe-steps__marker {
+  display: inline-grid;
+  place-items: center;
+  width: var(--onebe-space-24);
+  height: var(--onebe-space-24);
+  border: var(--onebe-space-2) solid var(--onebe-color-border-default);
+  border-radius: var(--onebe-radius-pill);
+  background: var(--onebe-color-bg-surface);
+  font-size: var(--onebe-font-style-caption-font-size);
+  line-height: var(--onebe-font-style-caption-line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+.onebe-steps__step--done .onebe-steps__marker {
+  border-color: var(--onebe-color-action-primary);
+  background: var(--onebe-color-action-primary);
+  color: var(--onebe-color-action-on-primary);
+}
+
+.onebe-steps__step--current .onebe-steps__marker {
+  border-color: var(--onebe-color-action-primary);
+  color: var(--onebe-color-text-link);
+  outline: var(--onebe-space-4) solid var(--onebe-color-bg-selected);
+}

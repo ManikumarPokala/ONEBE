@@ -1,0 +1,38 @@
+/* S14 Export. */
+.export-contents {
+  display: grid;
+}
+
+.export-contents li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--onebe-space-12);
+  padding: var(--onebe-space-12) 0;
+  border-top: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
+.export-contents li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.export-contents li > svg {
+  grid-row: span 2;
+  margin-top: var(--onebe-space-2);
+  color: var(--onebe-color-text-muted);
+}
+
+.export-running,
+.export-ready {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--onebe-space-12);
+}
+
+.export-running__icon {
+  color: var(--onebe-color-text-info);
+}
+
+.export-ready > svg {
+  color: var(--onebe-color-text-success);
+}

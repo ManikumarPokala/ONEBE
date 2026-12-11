@@ -1,0 +1,110 @@
+/* S12 QA and review. */
+.screen-rows > .review-check {
+  display: grid;
+  grid-template-columns: calc(var(--onebe-space-80) + var(--onebe-space-12)) minmax(0, 1fr) auto;
+}
+
+.review-check__severity {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--onebe-space-4);
+  align-self: start;
+  padding-top: var(--onebe-space-2);
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.review-check--critical .review-check__severity,
+.review-check--high .review-check__severity {
+  color: var(--onebe-color-text-danger);
+}
+
+.review-check--medium .review-check__severity {
+  color: var(--onebe-color-text-warning);
+}
+
+.review-passed {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--onebe-space-12);
+  padding: var(--onebe-space-24);
+  color: var(--onebe-color-text-success);
+}
+
+.review-passed p {
+  color: var(--onebe-color-text-default);
+}
+
+.review-passed .screen-muted {
+  color: var(--onebe-color-text-muted);
+}
+
+.review-coverage {
+  display: grid;
+  gap: var(--onebe-space-12);
+}
+
+.review-coverage__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--onebe-space-8);
+  color: var(--onebe-color-text-success);
+}
+
+.review-coverage__row > span {
+  display: grid;
+  gap: var(--onebe-space-2);
+  color: var(--onebe-color-text-default);
+}
+
+.review-coverage__row--gap {
+  color: var(--onebe-color-text-warning);
+}
+
+.review-coverage__row--gap .screen-caption {
+  color: var(--onebe-color-text-warning);
+}
+
+.review-quote {
+  margin: 0;
+  padding: var(--onebe-space-8) var(--onebe-space-12);
+  border-left: var(--onebe-space-4) solid var(--onebe-color-border-default);
+  background: var(--onebe-color-bg-app);
+}
+
+/* Review context first in reading order; on wide screens it sits above the summary on the right. */
+.review-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "main context"
+    "main aside";
+  align-items: start;
+  gap: var(--onebe-space-24);
+}
+
+.review-context {
+  grid-area: context;
+}
+
+.review-main {
+  grid-area: main;
+}
+
+.review-aside {
+  grid-area: aside;
+}
+
+@media (max-width: 1023px) {
+  .review-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      "context"
+      "main"
+      "aside";
+  }
+}

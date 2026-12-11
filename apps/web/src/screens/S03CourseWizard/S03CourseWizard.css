@@ -1,0 +1,106 @@
+/* S03 Course wizard: the form at reading width, and a short route of what comes next. */
+.wizard-layout {
+  display: grid;
+  grid-template-columns: minmax(0, var(--onebe-layout-measure)) minmax(0, var(--onebe-layout-form-width));
+  align-items: start;
+  gap: var(--onebe-space-32);
+}
+
+.wizard-empty {
+  padding: var(--onebe-space-24) 0;
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-surface);
+}
+
+.wizard-objectives {
+  display: grid;
+  gap: var(--onebe-space-16);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wizard-objective {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--onebe-space-8);
+}
+
+.wizard-objective__tools {
+  display: flex;
+  gap: var(--onebe-space-2);
+}
+
+.wizard-answer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--onebe-space-16);
+  padding-bottom: var(--onebe-space-16);
+  border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
+.wizard-answer:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.wizard-aside {
+  display: grid;
+  gap: var(--onebe-space-16);
+  padding: var(--onebe-space-20);
+  border: var(--onebe-border-width-default) dashed var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+}
+
+/* A planned route: dotted between waypoints, the first one solid. */
+.wizard-route {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wizard-route__step {
+  position: relative;
+  display: grid;
+  gap: var(--onebe-space-2);
+  padding: 0 0 var(--onebe-space-20) var(--onebe-space-32);
+}
+
+.wizard-route__step::before {
+  position: absolute;
+  top: var(--onebe-space-4);
+  left: 0;
+  width: var(--onebe-space-12);
+  height: var(--onebe-space-12);
+  border: var(--onebe-space-2) solid var(--onebe-color-action-primary);
+  border-radius: var(--onebe-radius-pill);
+  background: var(--onebe-color-bg-surface);
+  content: "";
+}
+
+.wizard-route__step--current::before {
+  background: var(--onebe-color-action-primary);
+}
+
+.wizard-route__step:not(:last-child)::after {
+  position: absolute;
+  top: var(--onebe-space-20);
+  bottom: var(--onebe-space-2);
+  left: calc(var(--onebe-space-4) + var(--onebe-border-width-default));
+  border-left: var(--onebe-space-2) dotted var(--onebe-color-border-default);
+  content: "";
+}
+
+.wizard-route__step:last-child {
+  padding-bottom: 0;
+}
+
+@media (max-width: 1023px) {
+  .wizard-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

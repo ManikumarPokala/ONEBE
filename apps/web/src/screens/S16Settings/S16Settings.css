@@ -1,0 +1,59 @@
+/* S16-S18 Settings. */
+.settings-tab {
+  padding-top: var(--onebe-space-24);
+}
+
+.settings-person {
+  display: grid;
+  gap: var(--onebe-space-2);
+}
+
+.settings-invited,
+.settings-enabled,
+.settings-error {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--onebe-space-4);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.settings-invited {
+  color: var(--onebe-color-text-info);
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.settings-enabled {
+  color: var(--onebe-color-text-success);
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.settings-error {
+  color: var(--onebe-color-text-danger);
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.settings-roles {
+  display: grid;
+  gap: var(--onebe-space-12);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings-roles legend {
+  margin-bottom: var(--onebe-space-8);
+  padding: 0;
+}
+
+.settings-budget {
+  display: grid;
+  gap: var(--onebe-space-12);
+  max-width: var(--onebe-layout-measure);
+}
+
+.settings-section-head {
+  display: grid;
+  gap: var(--onebe-space-4);
+  max-width: var(--onebe-layout-measure);
+}

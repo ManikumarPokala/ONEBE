@@ -1,0 +1,32 @@
+/* S05 Generation monitor. */
+.monitor-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--onebe-layout-target-min);
+  color: var(--onebe-color-text-default);
+  font-weight: var(--onebe-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.monitor-status--running {
+  color: var(--onebe-color-text-link);
+}
+
+.monitor-status--failed {
+  color: var(--onebe-color-text-danger);
+}
+
+.monitor-status--succeeded {
+  color: var(--onebe-color-text-success);
+}
+
+.monitor-leave {
+  padding-top: var(--onebe-space-16);
+  border-top: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
+.monitor-skeleton-step {
+  display: flex;
+  align-items: center;
+  gap: var(--onebe-space-12);
+}

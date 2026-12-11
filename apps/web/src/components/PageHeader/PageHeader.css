@@ -1,0 +1,65 @@
+/* Page header (docs/design/WIREFRAMES.md §0): breadcrumb, title, meta and actions. */
+.onebe-page-header {
+  display: grid;
+  gap: var(--onebe-space-12);
+  padding-bottom: var(--onebe-space-24);
+  border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
+.onebe-page-header__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--onebe-space-16) var(--onebe-space-24);
+}
+
+.onebe-page-header__heading {
+  display: grid;
+  gap: var(--onebe-space-8);
+  min-width: 0;
+  max-width: var(--onebe-layout-measure);
+}
+
+.onebe-page-header__title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--onebe-space-8) var(--onebe-space-16);
+}
+
+.onebe-page-header__title {
+  overflow-wrap: anywhere;
+  font-size: var(--onebe-font-style-heading-1-font-size);
+  line-height: var(--onebe-font-style-heading-1-line-height);
+  font-weight: var(--onebe-font-style-heading-1-font-weight);
+  font-stretch: var(--onebe-font-style-heading-1-font-stretch);
+}
+
+.onebe-page-header__meta {
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+.onebe-page-header__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--onebe-space-12) var(--onebe-space-16);
+  margin-left: auto;
+}
+
+.onebe-page-header__aside {
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.onebe-page-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--onebe-space-12);
+}
