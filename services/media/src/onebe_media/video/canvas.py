@@ -237,6 +237,23 @@ def triangle(
     return mob
 
 
+def arrowhead(tip: Px, tail: Px, size: float, fill: str) -> Polygon:
+    """A filled arrowhead with its point at ``tip``, aimed along ``tail`` -> ``tip``."""
+    dx, dy = tip[0] - tail[0], tip[1] - tail[1]
+    norm = float(np.hypot(dx, dy)) or 1.0
+    ux, uy = dx / norm, dy / norm
+    base = (tip[0] - ux * size, tip[1] - uy * size)
+    half = size * 0.6
+    points = [
+        pos(*tip),
+        pos(base[0] - uy * half, base[1] + ux * half),
+        pos(base[0] + uy * half, base[1] - ux * half),
+    ]
+    mob = Polygon(*points)
+    mob.set_fill(color(fill), opacity=1).set_stroke(width=0)
+    return mob
+
+
 def rounded_polyline(points: Sequence[Px], radius: float) -> VMobject:
     """An open polyline with circular-looking corners, in px."""
     mob = VMobject()

@@ -7,6 +7,7 @@ from pypdf import PdfReader
 from onebe_media.handout import build_handout
 from onebe_media.samples import LESSON
 from tests.pdf_utils import pdf_fonts
+from tests.worst_case import FULL_KEY_BOARD
 
 
 def test_handout_pages_and_embedded_archivo(
@@ -29,3 +30,15 @@ def test_handout_pages_and_embedded_archivo(
     assert "Learning objectives" in text
     assert "not affiliated" in text  # guardrail 2 notice
     assert "Page 2 of 2" in text
+
+
+def test_a_board_with_all_eight_key_entries_keeps_the_handout_layout(
+    tmp_path: Path, placeholder_assets: dict[str, Path]
+) -> None:
+    lesson = LESSON.model_copy(update={"diagram": FULL_KEY_BOARD})
+    pdf = build_handout(lesson, tmp_path / "handout.pdf", placeholder_assets["diagram"])
+    reader = PdfReader(str(pdf))
+    assert len(reader.pages) == 2  # the key's second row comes out of the figure, not the page
+    first = reader.pages[0].extract_text()
+    for label in ("Retreat", "Throwable", "Line of sight", "Figure 1."):
+        assert label in first, label

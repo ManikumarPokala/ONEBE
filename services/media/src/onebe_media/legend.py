@@ -7,8 +7,10 @@ Pure data (no drawing), so every medium lists the same key for the same board:
   drawn solid and ends at the target ring. A board with neither style has no primary route
   and no target ring;
 * every other ``movement`` or ``rotation`` path is an **alternative route**, dotted teal;
-* ``retreat`` (dotted, muted), ``throwable`` (dotted, ink) and ``line_of_sight`` (dashed,
-  muted) each have their own key entry.
+* ``retreat`` (long muted dashes ending in an arrowhead), ``throwable`` (dotted ink ending in
+  a landing ring) and ``line_of_sight`` (short thin muted dashes) each have their own key
+  entry. They differ by pattern and end marker, not only by colour, so the difference
+  survives greyscale print and colour-vision deficiency.
 """
 
 from __future__ import annotations

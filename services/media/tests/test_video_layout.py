@@ -28,7 +28,7 @@ from onebe_media.video.scenes import (
     compose,
     text_boxes,
 )
-from tests.worst_case import caps, sentence
+from tests.worst_case import FULL_KEY_BOARD, caps, sentence
 
 TEXTS = pytest.mark.parametrize("text", [caps, sentence], ids=["caps", "sentence"])
 
@@ -100,6 +100,17 @@ def test_tactical_map_fits_the_longest_title(text: Callable[[int], str]) -> None
         id="m",
         template="tactical_map",
         visual=DIAGRAM.model_copy(update={"title": text(100)}),
+        lesson_label=text(LESSON_LABEL_MAX_CHARS),
+    )
+    _assert_safe(spec)
+
+
+@TEXTS
+def test_tactical_map_fits_all_eight_key_entries(text: Callable[[int], str]) -> None:
+    spec = SceneSpec(
+        id="m",
+        template="tactical_map",
+        visual=FULL_KEY_BOARD.model_copy(update={"title": text(100)}),
         lesson_label=text(LESSON_LABEL_MAX_CHARS),
     )
     _assert_safe(spec)

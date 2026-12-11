@@ -262,12 +262,30 @@ class _Key(Flowable):  # type: ignore[misc]
                     c.setStrokeColor(t.color(colour))
                     c.setLineWidth(1.2 if kind == "sight" else 2.5)
                     c.setLineCap(1)
-                    if kind in {"alternative", "retreat", "throwable"}:
+                    end = cx + 7
+                    if kind in {"alternative", "throwable"}:
                         c.setDash([0.01, 5])
+                        end = cx + 3 if kind == "throwable" else end
+                    elif kind == "retreat":  # long dashes ending in an arrowhead
+                        c.setLineCap(0)
+                        c.setDash([4, 2])
+                        end = cx + 3
                     elif kind == "sight":
                         c.setDash([4, 3])
-                    c.line(cx - 7, cy, cx + 7, cy)
+                    c.line(cx - 7, cy, end, cy)
                     c.setDash([])
+                    if kind == "retreat":
+                        c.setFillColor(t.color(colour))
+                        path = c.beginPath()
+                        path.moveTo(cx + 9, cy)
+                        path.lineTo(cx + 3, cy + 3.5)
+                        path.lineTo(cx + 3, cy - 3.5)
+                        path.close()
+                        c.drawPath(path, stroke=0, fill=1)
+                    elif kind == "throwable":  # dots ending in a landing ring
+                        c.setFillColor(t.color("surface"))
+                        c.setLineWidth(1.4)
+                        c.circle(cx + 7, cy, 2.6, stroke=1, fill=1)
                 c.setFillColor(t.color("ink"))
                 c.setFont(self.font, self.style.size)
                 c.drawString(x + 22, baseline, LEGEND_TEXT[kind])
@@ -343,7 +361,11 @@ def build_handout(lesson: LessonDocument, path: Path, diagram_png: Path) -> Path
         _RouteList("Learning objectives", lesson.objectives, t, fill=t.color("board")),
     ]
     frame_w = PAGE_W - 2 * MARGIN_X
-    figure_w = frame_w - MEASURE_INDENT - 60  # within the body measure, leaving room for the key
+    key = _Key(legend_kinds(lesson.diagram), t)
+    # Within the body measure, leaving room for the key; a key that wraps to a second row
+    # takes its height from the figure, so the block is the same height for every board.
+    extra_rows = len(key._entries(frame_w)) - 1
+    figure_w = frame_w - MEASURE_INDENT - 60 - extra_rows * key.row_h * 16 / 9
     image = Image(str(diagram_png), width=figure_w, height=figure_w * 9 / 16, hAlign="LEFT")
     story += [
         Spacer(0, 14),
@@ -351,7 +373,7 @@ def build_handout(lesson: LessonDocument, path: Path, diagram_png: Path) -> Path
             [
                 image,
                 Spacer(0, 6),
-                _Key(legend_kinds(lesson.diagram), t),
+                key,
                 Paragraph(
                     f"Figure 1. {_esc(lesson.diagram_caption)} "
                     "Original schematic, not a real map layout.",

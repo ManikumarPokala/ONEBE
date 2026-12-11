@@ -45,7 +45,7 @@ clipped; the tested limits are in [services/media/README.md](../../services/medi
 **Diagram rules** (brand README, "Visual language"):
 - Side A is shown as teal circles and side B as ember triangles, so the sides never rely on colour alone.
 - Zones are plain rounded shapes. Cover is a grey block. Objective areas are hatched, safe zones are route tint, danger zones are pale red, and buildings are outlined.
-- The primary route is a solid stroke. Alternatives are dotted and line of sight is dashed.
+- The primary route is a solid stroke. Alternatives are dotted teal. Retreat is long grey dashes ending in an arrowhead, a throwable is ink dots ending in a landing ring, and line of sight is short thin grey dashes, so these never rely on colour alone either.
 - The target is an amber ring with an ink centre.
 - A key, built from the elements present, and the note "Original schematic, not a real map layout" sit beside the board.
 
@@ -61,7 +61,8 @@ Every slide type has text limits in its model (the title slide takes a title of 
 characters, a subtitle of up to 160 and an eyebrow of up to 60). Long text steps down the token
 sizes, and quiz rows grow with their options, so each slide stays clear of the footer without
 overlapping; text that still does not fit raises an error. The diagram slide's key lists the
-same entries as the video key. The limits are in
+same entries as the video key; with many entries it steps down to caption size, so a board with
+all eight entries fits at the heading and caption limits. The limits are in
 [services/media/README.md](../../services/media/README.md).
 
 | | |

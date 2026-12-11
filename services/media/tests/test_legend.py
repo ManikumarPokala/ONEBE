@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from onebe_media.legend import legend_kinds, primary_chain
 from onebe_media.models import MapPath, Marker, TacticalMap
+from tests.worst_case import FULL_KEY_BOARD
 
 
 def _map(paths: list[MapPath], markers: list[Marker] | None = None) -> TacticalMap:
@@ -47,3 +48,16 @@ def test_retreat_and_throwable_have_their_own_entries() -> None:
         [Marker(id="o", at=(0.9, 0.1), role="objective")],
     )
     assert legend_kinds(data) == ["retreat", "throwable", "target"]
+
+
+def test_the_full_key_board_has_all_eight_entries() -> None:
+    assert legend_kinds(FULL_KEY_BOARD) == [
+        "side_a",
+        "side_b",
+        "primary",
+        "alternative",
+        "retreat",
+        "throwable",
+        "sight",
+        "target",
+    ]

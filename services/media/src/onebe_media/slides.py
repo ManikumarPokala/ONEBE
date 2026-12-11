@@ -14,6 +14,7 @@ from __future__ import annotations
 import io
 import zipfile
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from lxml import etree
@@ -174,6 +175,7 @@ class _Painter:
         dotted: bool = False,
         dashed: bool = False,
         round_cap: bool = True,
+        arrow: bool = False,
     ) -> None:
         conn = self.slide.shapes.add_connector(
             MSO_CONNECTOR.STRAIGHT, Pt(x1), Pt(y1), Pt(x2), Pt(y2)
@@ -186,6 +188,11 @@ class _Painter:
             conn.line.dash_style = MSO_LINE_DASH_STYLE.DASH
         if round_cap:
             conn.line._get_or_add_ln().set("cap", "rnd")
+        if arrow:  # a triangle arrowhead at the end point
+            end = etree.SubElement(conn.line._get_or_add_ln(), qn("a:tailEnd"))
+            end.set("type", "triangle")
+            end.set("w", "med")
+            end.set("len", "med")
 
     def text(
         self,
@@ -365,21 +372,25 @@ def _section(
 HEADING_TOP = 56.0
 
 
-def _heading(p: _Painter, text: str) -> float:
+HEADING_STEPS = ("heading-1", "heading-2", "heading-3")
+
+
+def _heading_style(t: Theme, text: str, first: int = 0) -> tuple[TypeStyle, list[str]]:
+    """The heading's style and lines, from ``HEADING_STEPS[first]`` down, within two lines."""
+    ladder = [(t.slide_type(name), 2) for name in HEADING_STEPS[first:]]
+    return _fit(text, ladder, CONTENT_W, "heading")
+
+
+def _heading_height(t: Theme, text: str, first: int = 0) -> float:
+    style, lines = _heading_style(t, text, first)
+    return len(lines) * style.line_height
+
+
+def _heading(p: _Painter, text: str, first: int = 0) -> float:
     """The slide heading, stepped down to stay within two lines. Returns its bottom."""
-    t = p.t
-    style, _ = _fit(
-        text,
-        [
-            (t.slide_type("heading-1"), 2),
-            (t.slide_type("heading-2"), 2),
-            (t.slide_type("heading-3"), 2),
-        ],
-        CONTENT_W,
-        "heading",
-    )
+    style, _ = _heading_style(p.t, text, first)
     return HEADING_TOP + p.text(
-        MARGIN, HEADING_TOP, CONTENT_W, text, style, t.color("ink"), balance=True
+        MARGIN, HEADING_TOP, CONTENT_W, text, style, p.t.color("ink"), balance=True
     )
 
 
@@ -441,62 +452,146 @@ def _content(p: _Painter, s: ContentSlide, deck: Deck, number: int) -> None:
     _footer(p, deck, number)
 
 
+@dataclass(frozen=True)
+class KeyStyle:
+    text: TypeStyle
+    note: TypeStyle  # the "original schematic" note under the key
+    gap: float  # between rows
+    header_gap: float
+    scale: float  # symbol size
+
+
+SCHEMATIC_NOTE = "Original schematic, not a real map layout."
+NOTE_W = 210.0
+
+
+def _key_styles(t: Theme) -> list[KeyStyle]:
+    caption = t.slide_type("caption").weighted(400)
+    return [
+        KeyStyle(t.slide_type("small").weighted(400), caption, 10.0, 14.0, 1.0),
+        KeyStyle(t.slide_type("caption").weighted(400), caption, 5.0, 8.0, 0.8),
+    ]
+
+
+def _key_height(kinds: Sequence[str], k: KeyStyle, column_w: float) -> float:
+    note = len(slide_lines(SCHEMATIC_NOTE, k.note, NOTE_W)) * k.note.line_height
+    rows = len(kinds) * (k.text.line_height + k.gap)
+    return k.text.line_height + k.header_gap + rows + 6 + note
+
+
+def _diagram_key(
+    p: _Painter, kinds: Sequence[str], k: KeyStyle, lx: float, y: float, image_bottom: float
+) -> None:
+    t = p.t
+    column_w = SLIDE_W - MARGIN - lx
+    p.text(lx, y, column_w, "Key", k.text.weighted(700), t.color("muted"))
+    ly = y + k.text.line_height + k.header_gap
+    q = k.scale
+    for kind in kinds:
+        cy = ly + k.text.line_height / 2
+        cx = lx + 10
+        if kind == "side_a":
+            p.oval(cx, cy, 6.5 * q, t.color("teal"))
+        elif kind == "side_b":
+            p.rect(
+                cx - 7.5 * q,
+                cy - 6.5 * q,
+                15 * q,
+                13 * q,
+                t.color("ember"),
+                shape=MSO_SHAPE.ISOSCELES_TRIANGLE,
+            )
+        elif kind == "primary":
+            p.line(cx - 9, cy, cx + 9, cy, t.color("teal"), 3.5 * q)
+        elif kind == "alternative":
+            p.line(cx - 9, cy, cx + 9, cy, t.color("teal"), 3.5 * q, dotted=True)
+        elif kind == "retreat":  # long dashes ending in an arrowhead
+            p.line(
+                cx - 10,
+                cy,
+                cx + 10,
+                cy,
+                t.color("muted"),
+                2.5 * q,
+                dashed=True,
+                arrow=True,
+                round_cap=False,
+            )
+        elif kind == "throwable":  # dots ending in a landing ring
+            p.line(cx - 10, cy, cx + 4, cy, t.color("ink"), 3 * q, dotted=True)
+            p.oval(cx + 8, cy, 3.2 * q, t.color("board"), line=t.color("ink"), line_pt=1.5 * q)
+        elif kind == "sight":
+            p.line(cx - 9, cy, cx + 9, cy, t.color("muted"), 1.5 * q, dashed=True)
+        else:
+            p.target(cx, cy, 0.85 * q)
+        p.text(lx + 30, ly, column_w - 30, LEGEND_TEXT[kind], k.text, t.color("ink"))
+        ly += k.text.line_height + k.gap
+    note_h = len(slide_lines(SCHEMATIC_NOTE, k.note, NOTE_W)) * k.note.line_height
+    p.text(
+        lx,
+        max(ly + 6, image_bottom - note_h),
+        NOTE_W,
+        SCHEMATIC_NOTE,
+        k.note,
+        t.color("muted"),
+    )
+
+
+def _diagram_fit(
+    t: Theme,
+    text: str | None,
+    kinds: Sequence[str],
+    y: float,
+    caption: TypeStyle,
+    first: int,
+) -> tuple[int, float, KeyStyle] | None:
+    """The first image width and key style that fit below ``y`` (or None)."""
+    for width in DIAGRAM_WIDTHS:
+        caption_h = 8 + len(slide_lines(text, caption, width)) * caption.line_height if text else 0
+        if y + width * 9 / 16 + caption_h > CONTENT_BOTTOM:
+            continue
+        column_w = SLIDE_W - MARGIN - (MARGIN + width + 40)
+        for key_style in _key_styles(t):
+            if y + _key_height(kinds, key_style, column_w) <= CONTENT_BOTTOM:
+                return first, width, key_style
+    return None
+
+
+DIAGRAM_WIDTHS = (528.0, 480.0, 432.0, 384.0)
+
+
 def _diagram(
     p: _Painter, s: DiagramSlide, deck: Deck, number: int, assets: dict[str, Path]
 ) -> None:
     t = p.t
     p.background(t.color("board"))
-    y = _heading(p, s.heading) + 20
     caption = t.slide_type("caption").weighted(400)
-    # The largest image (16:9) that leaves room for its caption above the footer.
-    for width in (528.0, 480.0, 432.0, 384.0):
-        caption_h = (
-            8 + len(slide_lines(s.caption, caption, width)) * caption.line_height
-            if s.caption
-            else 0
-        )
-        if y + width * 9 / 16 + caption_h <= CONTENT_BOTTOM:
+    kinds = legend_kinds(s.diagram)
+    # The largest image (16:9) that leaves room for its caption above the footer, with a key
+    # that fits beside it. The key steps down to caption size for boards with many entries;
+    # if even the smallest image does not fit, the heading steps down a size.
+    chosen: tuple[int, float, KeyStyle] | None = None
+    for first in range(len(HEADING_STEPS)):
+        try:
+            y = HEADING_TOP + _heading_height(t, s.heading, first) + 20
+        except SlideLayoutError:
             break
-    else:
-        raise SlideLayoutError("diagram slide: heading, image and caption do not fit; shorten")
+        chosen = _diagram_fit(t, s.caption, kinds, y, caption, first)
+        if chosen:
+            break
+    if chosen is None:
+        raise SlideLayoutError(
+            "diagram slide: heading, image, caption and key do not fit; shorten the heading or "
+            "caption"
+        )
+    first, width, key = chosen
+    y = _heading(p, s.heading, first) + 20
     p.picture(assets["diagram"], MARGIN, y, width)
     image_bottom = y + width * 9 / 16
     if s.caption:
         p.text(MARGIN, image_bottom + 8, width, s.caption, caption, t.color("muted"))
     # Key: the same entries and symbols as the video key (onebe_media.legend).
-    small = t.slide_type("small").weighted(400)
-    lx = MARGIN + width + 40
-    p.text(lx, y, 200, "Key", small.weighted(700), t.color("muted"))
-    ly = y + small.line_height + 14
-    for kind in legend_kinds(s.diagram):
-        cy = ly + small.line_height / 2
-        cx = lx + 10
-        if kind == "side_a":
-            p.oval(cx, cy, 6.5, t.color("teal"))
-        elif kind == "side_b":
-            p.rect(cx - 7.5, cy - 6.5, 15, 13, t.color("ember"), shape=MSO_SHAPE.ISOSCELES_TRIANGLE)
-        elif kind == "primary":
-            p.line(cx - 9, cy, cx + 9, cy, t.color("teal"), 3.5)
-        elif kind in {"alternative", "retreat", "throwable"}:
-            colour = {"alternative": "teal", "retreat": "muted", "throwable": "ink"}[kind]
-            p.line(cx - 9, cy, cx + 9, cy, t.color(colour), 3.5, dotted=True)
-        elif kind == "sight":
-            p.line(cx - 9, cy, cx + 9, cy, t.color("muted"), 1.5, dashed=True)
-        else:
-            p.target(cx, cy, 0.85)
-        p.text(lx + 30, ly, 180, LEGEND_TEXT[kind], small, t.color("ink"))
-        ly += small.line_height + 10
-    note = t.slide_type("caption").weighted(400)
-    note_text = "Original schematic, not a real map layout."
-    note_h = len(slide_lines(note_text, note, 210)) * note.line_height
-    p.text(
-        lx,
-        max(ly + 6, image_bottom - note_h),
-        210,
-        note_text,
-        note,
-        t.color("muted"),
-    )
+    _diagram_key(p, legend_kinds(s.diagram), key, MARGIN + width + 40, y, image_bottom)
     _footer(p, deck, number)
 
 

@@ -11,6 +11,7 @@ rendering of the PPTX.
 from __future__ import annotations
 
 import io
+import math
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from pptx import Presentation
 from pptx.enum.dml import MSO_FILL, MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_SHAPE, MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 
@@ -111,13 +113,28 @@ def _draw_shape(c: Canvas, shape: Any, height: float) -> None:
             c.setDash([width * 4, width * 3])
         else:
             c.setDash([])
-        c.line(
-            _pt(shape.begin_x),
-            height - _pt(shape.begin_y),
-            _pt(shape.end_x),
-            height - _pt(shape.end_y),
-        )
+        x1, y1 = _pt(shape.begin_x), height - _pt(shape.begin_y)
+        x2, y2 = _pt(shape.end_x), height - _pt(shape.end_y)
+        tail = ln.find(qn("a:tailEnd"))
+        arrow = tail is not None and tail.get("type") == "triangle"
+        length = math.hypot(x2 - x1, y2 - y1) or 1.0
+        ux, uy = (x2 - x1) / length, (y2 - y1) / length
+        size = max(width * 3, 4.0)  # PowerPoint's "med" arrowhead is about 3 line widths
+        if arrow:  # stop the line where the arrowhead starts
+            x2, y2 = x2 - ux * size * 0.8, y2 - uy * size * 0.8
+        c.line(x1, y1, x2, y2)
         c.setDash([])
+        if arrow:
+            tip = (_pt(shape.end_x), height - _pt(shape.end_y))
+            bx, by = tip[0] - ux * size, tip[1] - uy * size
+            half = size * 0.55
+            path = c.beginPath()
+            path.moveTo(*tip)
+            path.lineTo(bx - uy * half, by + ux * half)
+            path.lineTo(bx + uy * half, by - ux * half)
+            path.close()
+            c.setFillColor(colour)
+            c.drawPath(path, stroke=0, fill=1)
         return
     if kind == MSO_SHAPE_TYPE.AUTO_SHAPE:
         x, y = _pt(shape.left), _pt(shape.top)

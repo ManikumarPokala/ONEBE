@@ -13,7 +13,7 @@ Every scope change needs PO approval, recorded under the release where it lands 
   - Slide decks with six slide types, produced as a python-pptx 16:9 PPTX and a 16:9 PDF (drawn by ReportLab from the PPTX geometry, Archivo embedded, no speaker notes), and a ReportLab A4 handout with Archivo embedded.
   - Render telemetry per scene and per video (wall and CPU seconds), a determinism test (frame hashes) and a samples CLI.
   - Every template fits its text or raises: type steps down a ladder, video text stays out of the subtitle band, and tests cover each template at its limits. The tested limits, and the gap with the contract's `bullet_points` maximum, are in `services/media/README.md`.
-  - Video end card on route green with the reversed lockup; one diagram key for video, slides and handout; BT.709 colour tags on the MP4; escaped WebVTT cue text.
+  - Video end card on route green with the reversed lockup; one diagram key for video, slides and handout, which fits boards with all eight entries and draws retreat, throwable and line of sight with distinct patterns and end markers; BT.709 colour tags on the MP4; escaped WebVTT cue text.
   - ADR 0014 (document and slide toolchain). Licence exceptions for free-text metadata are pinned to the reviewed version.
   - The official Archivo variable TTF (OFL-1.1, unmodified), with its source and sha256 recorded.
   - Stills and a description in `design/templates/`.

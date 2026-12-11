@@ -133,9 +133,12 @@ def _path(path: MapPath, board: Board, t: Theme, primary: bool) -> VMobject:
         return cv.style_stroke(mob, teal, 8 * s) if primary else cv.dotted(mob, teal, 8 * s)
     if path.style == "line_of_sight":
         return cv.dashed(mob, muted, 3 * s, 18 * s)
-    if path.style == "throwable":
-        return cv.dotted(mob, ink, 5 * s)
-    return cv.dotted(mob, muted, 6 * s)  # retreat
+    pts = [board.at(p) for p in path.points]
+    if path.style == "throwable":  # dotted ink arc ending in a landing ring
+        return VGroup(cv.dotted(mob, ink, 5 * s), cv.ring(pts[-1], 9 * s, ink, 3 * s))
+    # retreat: long muted dashes ending in an arrowhead (line of sight: short, thin dashes)
+    tip = pts[-1]
+    return VGroup(cv.dashed(mob, muted, 6 * s, 34 * s), cv.arrowhead(tip, pts[-2], 22 * s, muted))
 
 
 def _path_label(path: MapPath, board: Board, t: Theme) -> VMobject | None:
@@ -277,9 +280,11 @@ def legend_swatch(kind: str, center: Px, t: Theme) -> VGroup:
     elif kind == "alternative":
         group.add(cv.dotted(Line(cv.pos(x - 24, y), cv.pos(x + 24, y)), t.color("teal"), 8, 2.0))
     elif kind == "retreat":
-        group.add(cv.dotted(Line(cv.pos(x - 24, y), cv.pos(x + 24, y)), t.color("muted"), 6, 2.4))
+        group.add(cv.dashed(Line(cv.pos(x - 30, y), cv.pos(x + 6, y)), t.color("muted"), 6, 18))
+        group.add(cv.arrowhead((x + 26, y), (x, y), 18, t.color("muted")))
     elif kind == "throwable":
-        group.add(cv.dotted(Line(cv.pos(x - 24, y), cv.pos(x + 24, y)), t.color("ink"), 5, 2.4))
+        group.add(cv.dotted(Line(cv.pos(x - 26, y), cv.pos(x + 12, y)), t.color("ink"), 5, 2.4))
+        group.add(cv.ring((x + 20, y), 7, t.color("ink"), 3))
     elif kind == "sight":
         group.add(cv.dashed(Line(cv.pos(x - 22, y), cv.pos(x + 22, y)), t.color("muted"), 3, 18))
     else:

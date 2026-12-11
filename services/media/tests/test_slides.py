@@ -42,7 +42,7 @@ from onebe_media.models import (
 from onebe_media.samples import DIAGRAM, LESSON, deck
 from onebe_media.slides import SlideLayoutError, build_deck
 from tests.pdf_utils import pdf_fonts
-from tests.worst_case import caps, sentence
+from tests.worst_case import FULL_KEY_BOARD, caps, sentence
 
 
 def _build(tmp_path: Path, assets: dict[str, Path]) -> Path:
@@ -377,3 +377,28 @@ def test_deck_is_byte_reproducible(tmp_path: Path, placeholder_assets: dict[str,
     assert Presentation(str(tmp_path / "a.pptx")).slides  # still opens
     with zipfile.ZipFile(tmp_path / "a.pptx") as archive:  # no wall-clock timestamps
         assert {i.date_time for i in archive.infolist()} == {(1980, 1, 1, 0, 0, 0)}
+
+
+@pytest.mark.parametrize("text", [caps, sentence], ids=["caps", "sentence"])
+@pytest.mark.parametrize("heading", [20, 40, 60, 80, HEADING_MAX_CHARS])
+@pytest.mark.parametrize("caption", [0, CAPTION_MAX_CHARS])
+def test_diagram_slide_fits_all_eight_key_entries(
+    tmp_path: Path,
+    placeholder_assets: dict[str, Path],
+    text: Callable[[int], str],
+    heading: int,
+    caption: int,
+) -> None:
+    slide = DiagramSlide(
+        heading=text(heading), diagram=FULL_KEY_BOARD, caption=text(caption) if caption else None
+    )
+    spec = Deck(title="t", footer=text(FOOTER_MAX_CHARS), slides=[slide])
+    pptx = build_deck(spec, tmp_path / "key.pptx", placeholder_assets)  # raises on overflow
+    slide_xml = Presentation(str(pptx)).slides[0]
+    _assert_no_overlap(slide_xml, "diagram")
+    labels = {b[0] for b in _boxes(slide_xml)}
+    for label in ("Side A", "Side B", "Retreat", "Throwable", "Line of sight"):
+        assert any(t.startswith(label) for t in labels), label
+    for _, _, _, _, bottom in _boxes(slide_xml):
+        assert bottom <= 540 - 8
+    build_deck_pdf(pptx, tmp_path / "key.pdf")  # and the PDF sets every line inside its box

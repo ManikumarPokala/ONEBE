@@ -88,10 +88,10 @@ PPTX is written with fixed zip timestamps, so the same input gives byte-identica
   | --- | --- |
   | Video title card | title 100, subtitle 160, lesson label 60 (the contract's `title_card` limits) |
   | Video objectives and key points | heading 100 with 6 items of 75, or 5 items of 120 |
-  | Video tactics board | title 100 (wraps to two lines and scales the board) |
+  | Video tactics board | title 100 (wraps to two lines and scales the board), all 8 key entries |
   | Video end card | heading 80, next up 120, notice 240 |
   | Title slide | title 100, subtitle 160, eyebrow 60 |
-  | Other slides | heading 100, eyebrow 60, section title 60, 6 bullets of 100, 6 summary points of 80, caption 160, quiz stem 120 with 2 to 5 options of 80, notice 240, footer 60 |
+  | Other slides | heading 100, eyebrow 60, section title 60, 6 bullets of 100, 6 summary points of 80, caption 160 (the diagram slide with all 8 key entries), quiz stem 120 with 2 to 5 options of 80, notice 240, footer 60 |
 
   The slide limits are enforced by the slide models. **Gap with the contract:** the storyboard
   `bullet_points` visual allows 6 items of 120 characters. The objectives and key-points scenes
@@ -122,6 +122,16 @@ PPTX is written with fixed zip timestamps, so the same input gives byte-identica
   paths that continue it are the primary route, drawn solid to the target ring; other movement
   or rotation paths are dotted alternatives; retreat, throwable and line of sight have their own
   entries. A board with no movement or rotation path has no primary route and no target ring.
+  Retreat (long grey dashes ending in an arrowhead), throwable (ink dots ending in a landing
+  ring) and line of sight (short thin grey dashes, no end marker) differ by pattern and end
+  marker as well as colour, so they stay distinct in greyscale and for colour-blind readers.
+- **Many key entries.** A board can have up to eight key entries. Tests set a board with all
+  eight (`FULL_KEY_BOARD` in `tests/worst_case.py`) in every medium: the video tactics board at
+  title 100; the diagram slide at headings of 20 to 100 characters, with and without a
+  160-character caption, in capitals and sentence case; and the handout. On the slide the key
+  steps down to caption size, then the image narrows, then the heading steps down a size; the
+  slide raises only if none of these fit. In the handout, a key that wraps to a second row
+  takes its height from the figure, so the page layout does not change.
 - **Colour and subtitles.** The MP4's frames are tagged BT.709 (primaries, transfer, matrix)
   and limited range, and ffprobe checks all four in the render tests. WebVTT cue text escapes
   `&`, `<` and `>`.
