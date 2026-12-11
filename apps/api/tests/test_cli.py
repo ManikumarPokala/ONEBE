@@ -9,7 +9,7 @@ from alembic.autogenerate import compare_metadata
 from alembic.runtime.migration import MigrationContext
 
 from onebe_api import cli
-from onebe_api.db import get_engine
+from onebe_api.db import alembic_include_object, get_engine
 from onebe_api.models import Base
 
 
@@ -28,7 +28,7 @@ def test_cli_migrate_seed_admin_and_downgrade(
 
     # Confirm Alembic migration matches SQLAlchemy models with zero metadata drift.
     with get_engine(db_url).connect() as conn:
-        ctx = MigrationContext.configure(conn)
+        ctx = MigrationContext.configure(conn, opts={"include_object": alembic_include_object})
         assert compare_metadata(ctx, Base.metadata) == []
 
     # Invalid email or blank name is rejected by seed-admin.

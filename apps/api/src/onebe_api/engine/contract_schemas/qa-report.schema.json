@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QA report",
+  "description": "Automated quality report for a course (PRD §5 Quality): structure, objective coverage, unverified claims and media checks, plus the human domain-review status (PRD §8).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "course_id",
+    "course_version",
+    "generated_at",
+    "summary",
+    "objective_coverage",
+    "checks",
+    "review"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "course_id": {
+      "$ref": "common.schema.json#/$defs/id"
+    },
+    "course_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "generated_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "passed",
+        "warnings",
+        "failures",
+        "unverified_claims"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "pass",
+            "warn",
+            "fail"
+          ]
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warnings": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failures": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unverified_claims": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "objective_coverage": {
+      "description": "For each objective, which lessons and assessment items cover it.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "objective_id",
+          "lesson_ids",
+          "assessment_item_ids",
+          "covered"
+        ],
+        "properties": {
+          "objective_id": {
+            "$ref": "common.schema.json#/$defs/objectiveId"
+          },
+          "lesson_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/id"
+            }
+          },
+          "assessment_item_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "common.schema.json#/$defs/id"
+            }
+          },
+          "covered": {
+            "description": "True when at least one lesson and at least one assessment item cover the objective.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "check_id",
+          "category",
+          "status",
+          "severity",
+          "message"
+        ],
+        "properties": {
+          "check_id": {
+            "type": "string",
+            "pattern": "^[a-z0-9_.]{3,60}$"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "structure",
+              "objective_coverage",
+              "unverified_claims",
+              "content",
+              "assessment",
+              "media",
+              "accessibility",
+              "ip_safety"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "warn",
+              "fail"
+            ]
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ]
+          },
+          "message": {
+            "$ref": "common.schema.json#/$defs/shortText"
+          },
+          "target": {
+            "description": "Where the issue is, so the UI can link to it.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "id"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "course",
+                  "module",
+                  "lesson",
+                  "assessment_item",
+                  "scene",
+                  "asset"
+                ]
+              },
+              "id": {
+                "$ref": "common.schema.json#/$defs/id"
+              }
+            }
+          },
+          "measured": {
+            "description": "Optional measured value, e.g. loudness in LUFS or subtitle drift in ms.",
+            "type": [
+              "number",
+              "string",
+              "boolean"
+            ],
+            "pattern": "\\S"
+          }
+        }
+      }
+    },
+    "review": {
+      "description": "Human domain review. Final export requires status approved (PRD §8).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "not_requested",
+            "pending",
+            "approved",
+            "rejected",
+            "changes_requested"
+          ]
+        },
+        "reviewer_id": {
+          "$ref": "common.schema.json#/$defs/userId"
+        },
+        "decided_at": {
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "comment": {
+          "type": "string",
+          "maxLength": 4000,
+          "pattern": "\\S"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "approved",
+                  "rejected",
+                  "changes_requested"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "reviewer_id",
+              "decided_at"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -15,6 +15,28 @@ class InvalidCursorError(ValueError):
     """Raised when a pagination cursor does not reference a known audit record."""
 
 
+def build_entry(
+    *,
+    action: str,
+    target_kind: str,
+    actor_id: str | None = None,
+    actor_email: str | None = None,
+    target_id: str | None = None,
+    details: dict[str, Any] | None = None,
+) -> AuditLogRow:
+    """Build an audit record for a caller that adds it to its own transaction."""
+    return AuditLogRow(
+        id=new_id("aud"),
+        actor_id=actor_id,
+        actor_email=actor_email,
+        action=action,
+        target_kind=target_kind,
+        target_id=target_id,
+        details=dict(details) if details else {},
+        created_at=utcnow(),
+    )
+
+
 class AuditService:
     """Writes immutable audit records and supports Admin inspection."""
 
@@ -31,15 +53,13 @@ class AuditService:
         target_id: str | None = None,
         details: dict[str, Any] | None = None,
     ) -> AuditLogRow:
-        row = AuditLogRow(
-            id=new_id("aud"),
-            actor_id=actor_id,
-            actor_email=actor_email,
+        row = build_entry(
             action=action,
             target_kind=target_kind,
+            actor_id=actor_id,
+            actor_email=actor_email,
             target_id=target_id,
-            details=dict(details) if details else {},
-            created_at=utcnow(),
+            details=details,
         )
         with self._factory() as db:
             db.add(row)

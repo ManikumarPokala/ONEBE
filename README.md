@@ -80,6 +80,25 @@ Screenshot baselines are per platform, and only the Linux set in `apps/web/catal
 
 The integration test for `/ready` with a real database runs when `ONEBE_TEST_DATABASE_URL` is set, for example with the Compose database: `ONEBE_TEST_DATABASE_URL=postgresql+psycopg://onebe:onebe-local-only@localhost:5432/onebe`.
 
+### Running the worker
+
+Generation runs execute in a separate worker process: the durable step engine of [ADR 0004](docs/adr/0004-workflow-engine.md) on PostgreSQL, with [Procrastinate](https://procrastinate.readthedocs.io/) (MIT) as the job queue. The worker needs `ONEBE_DATABASE_URL` and a migrated database (`onebe-api migrate`, or `ONEBE_AUTO_MIGRATE=true` on the API), because migration 0002 installs the queue tables.
+
+```sh
+cd apps/api
+export ONEBE_DATABASE_URL=postgresql+psycopg://onebe:onebe-local-only@localhost:5432/onebe
+uv run python -m onebe_api.cli migrate
+uv run python -m onebe_api.worker            # runs jobs until Ctrl+C (finishes running jobs first)
+uv run python -m onebe_api.worker --drain    # exits once active runs finish (Cloud Run Job style)
+uv run python -m onebe_api.cli worker        # the same, through the operational CLI
+```
+
+With Docker Compose the worker is opt-in: `docker compose --profile worker up --build`. It is a profile because the default stack (and the CI Compose job) does not need it yet, and Docker is not available on the machine where this was written (B-004), so the profile has not been run.
+
+Tuning uses `ONEBE_ENGINE_*` variables: `LEASE_SECONDS` (300), `HEARTBEAT_SECONDS` (60), `DEFAULT_MAX_ATTEMPTS` (3), `BACKOFF_BASE_SECONDS` (5), `BACKOFF_MAX_SECONDS` (300), `SWEEP_CRON` (every minute) and `WORKER_CONCURRENCY` (4). Until the runtime agents land, the production agent registry is empty, so a worker has nothing to run except the periodic sweep.
+
+The engine's PostgreSQL tests (including one that kills a worker process with SIGKILL mid-step) run with the other integration tests when `ONEBE_TEST_DATABASE_URL` is set. Without Docker, a throwaway cluster works too, for example with Homebrew PostgreSQL: `initdb -D /tmp/pg -U onebe --auth=trust && pg_ctl -D /tmp/pg -o "-p 55432" start && createdb -p 55432 -U onebe onebe_test`, then `ONEBE_TEST_DATABASE_URL=postgresql+psycopg://onebe@127.0.0.1:55432/onebe_test`.
+
 ### Running a local model
 
 Unit tests and CI never call a model: they use the deterministic `FakeModelClient`. To try the runtime agents against a real model on your own machine, use [Ollama](https://ollama.com) (MIT) with Qwen3-8B (Apache-2.0), as [ADR 0015](docs/adr/0015-local-development-model-server.md) describes. Production uses vLLM on a GCP GPU instead (ADR 0005), through the same client.
