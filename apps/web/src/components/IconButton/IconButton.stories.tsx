@@ -45,7 +45,8 @@ export const TooltipsAtViewportEdges: Story = {
   ),
 };
 
-export const TooltipAboveAtRightEdge: Story = {
+/** A tooltip placed to the right flips to the left when the control is at the right edge. */
+export const TooltipFlipsSideAtEdge: Story = {
   parameters: { layout: "fullscreen" },
   render: () => (
     <div className="catalogue-edges catalogue-edges--bottom">
