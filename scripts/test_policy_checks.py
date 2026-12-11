@@ -72,6 +72,11 @@ class LicenceExpressions(unittest.TestCase):
         self.assertIsNone(check_licences.verdict("python", "psycopg", "LGPL-3.0-only"))
         self.assertIsNotNone(check_licences.verdict("python", "psycopg", "GPL-3.0-only"))
 
+    def test_multiline_exception_matches_its_title_line_only(self) -> None:
+        title = "BSD License; Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers."
+        self.assertIsNone(check_licences.verdict("python", "scipy", f"{title}\n All rights"))
+        self.assertIsNotNone(check_licences.verdict("python", "scipy", "GPL-3.0\n" + title))
+
 
 class PaidAiHosts(unittest.TestCase):
     def test_hosts_are_found_in_any_text_file(self) -> None:

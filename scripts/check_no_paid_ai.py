@@ -50,7 +50,7 @@ DENIED_HOSTS = re.compile(
     re.IGNORECASE,
 )
 
-LOCKFILES = ["apps/api/uv.lock", "contracts/uv.lock", "pnpm-lock.yaml"]
+LOCKFILES = ["apps/api/uv.lock", "contracts/uv.lock", "services/media/uv.lock", "pnpm-lock.yaml"]
 # Every tracked or new text file is scanned, whatever its name: Dockerfiles, shell scripts,
 # .jsx, .env.example and docs included. Binary files (a NUL byte early on) are skipped.
 MAX_BYTES = 5 * 1024 * 1024

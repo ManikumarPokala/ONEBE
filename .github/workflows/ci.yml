@@ -122,6 +122,33 @@ jobs:
             apps/web/test-results
           retention-days: 7
 
+  media:
+    name: Media templates (video, slides, handout)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: services/media
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: System packages for Manim (FFmpeg CLI, Cairo, Pango)
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg libcairo2-dev libpango1.0-dev pkg-config
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy src tests
+      - name: Unit tests (theme, fonts, contracts, VTT, slides, handout)
+        run: uv run pytest -m "not render"
+      - name: Render tests (Manim scenes, FFmpeg assembly, determinism, loudness)
+        run: uv run pytest -m render
+
   compose:
     name: Docker Compose stack
     runs-on: ubuntu-24.04
@@ -171,7 +198,8 @@ jobs:
           grep " osv-scanner_linux_amd64\$" osv-scanner_SHA256SUMS | sha256sum --check
           chmod +x osv-scanner_linux_amd64
           ./osv-scanner_linux_amd64 scan source \
-            --lockfile apps/api/uv.lock --lockfile contracts/uv.lock --lockfile pnpm-lock.yaml
+            --lockfile apps/api/uv.lock --lockfile contracts/uv.lock \
+            --lockfile services/media/uv.lock --lockfile pnpm-lock.yaml
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: ${{ env.UV_VERSION }}
@@ -179,11 +207,17 @@ jobs:
         working-directory: apps/api
       - run: uv sync --frozen
         working-directory: contracts
+      - name: System packages to build services/media (pycairo needs Cairo headers)
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libcairo2-dev libpango1.0-dev pkg-config
+      - run: uv sync --frozen
+        working-directory: services/media
       - name: Python vulnerabilities (pip-audit on the locked requirements, with hashes)
         working-directory: apps/api
         run: |
           set -euo pipefail
-          for project in . ../../contracts; do
+          for project in . ../../contracts ../../services/media; do
             uv export --frozen --no-emit-project --format requirements-txt --project "$project" > "$RUNNER_TEMP/req.txt"
             uv run pip-audit --strict --disable-pip --require-hashes -r "$RUNNER_TEMP/req.txt"
           done

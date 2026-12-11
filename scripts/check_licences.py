@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Dependency licence gate (CLAUDE.md Rules 4 and 5, E18-S04).
 
-Lists the licences of every installed Python package (apps/api, contracts) and every npm
+Lists the licences of every installed Python package (apps/api, contracts, services/media) and every npm
 package (pnpm workspace), then fails on anything not on the allow-list. Copyleft or
 unrecognised licences pass only through a named exception below, which must match the exact
 licence string and be recorded in docs/THIRD_PARTY_LICENSES.md. A licence change therefore
 fails the gate until someone reviews it.
 
-Run from the repository root after `uv sync` (apps/api, contracts) and `pnpm install`:
+Run from the repository root after `uv sync` (apps/api, contracts, services/media) and `pnpm install`:
     python3 scripts/check_licences.py
 """
 
@@ -20,8 +20,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PYTHON_PROJECTS = ["apps/api", "contracts"]
-OWN_PACKAGES = {"onebe-api", "onebe-contracts", "@onebe/web", "onebe"}
+PYTHON_PROJECTS = ["apps/api", "contracts", "services/media"]
+OWN_PACKAGES = {"onebe-api", "onebe-contracts", "onebe-media", "@onebe/web", "onebe"}
 
 ALLOWED = re.compile(
     r"\b(MIT|BSD|Apache|ISC|PSFL?|Python Software Foundation|Python-2\.0|MPL|Mozilla Public"
@@ -50,6 +50,26 @@ EXCEPTIONS: dict[tuple[str, str], tuple[str, str]] = {
     ("python", "psycopg-binary"): (
         "LGPL-3.0-only",
         "Binary build of psycopg, used unmodified in internal services (ADR 0003)",
+    ),
+    # services/media (ADR 0007). Each is permissive by its LICENSE file, but its metadata
+    # string is free text the parser cannot judge. Multi-line metadata matches on its title line.
+    ("python", "pyglet"): (
+        "UNKNOWN",
+        "BSD-3-Clause per its bundled LICENSE file; metadata declares no licence (via Manim)",
+    ),
+    ("python", "reportlab"): (
+        "BSD License; BSD license (see license.txt for details), Copyright (c) 2000-2025, "
+        "ReportLab Inc.",
+        "BSD-3-Clause toolkit (LICENSE file); PDF handouts",
+    ),
+    ("python", "scipy"): (
+        "BSD License; Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers.",
+        "BSD-3-Clause (LICENSE.txt); bundled libraries are BSD/MIT-style (via Manim)",
+    ),
+    ("python", "pypdfium2"): (
+        "BSD-3-Clause, Apache-2.0, dependency licenses",
+        "Apache-2.0 / BSD-3-Clause; bundles PDFium (BSD-3-Clause) and permissive dependency "
+        "licences; docs CC-BY-4.0. Dev only: renders review stills",
     ),
     ("npm", "caniuse-lite"): (
         "CC-BY-4.0",
@@ -148,7 +168,8 @@ def verdict(ecosystem: str, name: str, licence: str) -> str | None:
     exception = EXCEPTIONS.get((ecosystem, name.lower()))
     if exception:
         expected, _reason = exception
-        return None if licence == expected else f"exception expects {expected!r}"
+        title = next((line.strip() for line in licence.splitlines() if line.strip()), "")
+        return None if expected in (licence, title) else f"exception expects {expected!r}"
     if "\n" in licence.strip():
         # Some packages put the whole licence text in the metadata; judge it by its title line.
         licence = next(line for line in licence.splitlines() if line.strip())
