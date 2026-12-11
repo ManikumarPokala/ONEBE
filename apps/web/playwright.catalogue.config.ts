@@ -15,8 +15,9 @@ export default defineConfig({
   retries: 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never", outputFolder: "playwright-report-catalogue" }]] : "list",
   outputDir: "test-results-catalogue",
-  // A missing baseline is written and the test fails, everywhere. CI uploads the written files
-  // so they can be reviewed and committed (.github/workflows/ci.yml, "Visual regression").
+  // A missing baseline is written and that test passes (Playwright 1.65). CI therefore fails in a
+  // separate step when new files appear under __screenshots__/linux/, and uploads them for review
+  // (.github/workflows/ci.yml, "Visual regression").
   updateSnapshots: "missing",
   expect: {
     toHaveScreenshot: { animations: "disabled", caret: "hide", scale: "css" },

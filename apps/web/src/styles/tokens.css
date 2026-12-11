@@ -100,6 +100,7 @@
   --onebe-motion-duration-fast: 120ms;
   --onebe-motion-duration-base: 200ms;
   --onebe-motion-duration-route: 400ms;
+  --onebe-motion-duration-spinner: 800ms;
   --onebe-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
   --onebe-icon-size-sm: 16px;
   --onebe-icon-size-md: 20px;
@@ -118,6 +119,8 @@
   --onebe-layout-form-width: 360px;
   --onebe-layout-panel-width: 440px;
   --onebe-layout-illustration-max: 560px;
+  --onebe-layout-illustration-empty: 240px;
+  --onebe-layout-textarea-min-height: 96px;
   --onebe-layout-board-grid: 40px;
   --onebe-layout-logo-height-lockup: 28px;
   --onebe-layout-logo-height-lockup-large: 40px;

@@ -94,7 +94,7 @@
 }
 
 .onebe-switch {
-  width: calc(var(--onebe-icon-size-md) * 2);
+  width: var(--onebe-space-40);
   height: var(--onebe-icon-size-md);
   border-radius: var(--onebe-radius-pill);
   background: var(--onebe-color-bg-surface);

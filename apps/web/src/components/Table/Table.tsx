@@ -145,7 +145,7 @@ export function Table<Row>({
               <tr key={`loading-${String(index)}`} className="onebe-table__loading-row">
                 {columns.map((column, columnIndex) => (
                   <td key={column.key} className={cx(column.numeric && "onebe-table__numeric")}>
-                    <Skeleton width={column.numeric ? "4ch" : columnIndex === 0 ? `${String(60 + ((index * 17) % 30))}%` : "50%"} />
+                    <Skeleton width={column.numeric ? "var(--onebe-space-32)" : columnIndex === 0 ? `${String(60 + ((index * 17) % 30))}%` : "50%"} />
                   </td>
                 ))}
               </tr>

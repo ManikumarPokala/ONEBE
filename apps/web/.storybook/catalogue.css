@@ -27,7 +27,7 @@
 
 .catalogue-icons {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(var(--onebe-space-80) * 2.5), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--onebe-layout-nav-width), 1fr));
   gap: var(--onebe-space-8);
   margin: 0;
   padding: 0;

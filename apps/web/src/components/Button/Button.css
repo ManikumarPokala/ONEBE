@@ -104,7 +104,7 @@
 
 .onebe-button__spinner {
   flex: none;
-  animation: onebe-spin calc(var(--onebe-motion-duration-route) * 2) linear infinite;
+  animation: onebe-spin var(--onebe-motion-duration-spinner) linear infinite;
 }
 
 @keyframes onebe-spin {

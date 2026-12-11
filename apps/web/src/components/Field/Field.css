@@ -54,7 +54,7 @@
 }
 
 .onebe-field__control--multiline {
-  min-height: calc(var(--onebe-layout-control-height) * 2.4);
+  min-height: var(--onebe-layout-textarea-min-height);
   padding: var(--onebe-space-8) var(--onebe-space-12);
   resize: vertical;
 }
