@@ -1,0 +1,143 @@
+/* S08 Lesson editor: the text on a sheet at reading width, sources and claims beside it. */
+.lesson-sheet {
+  display: grid;
+  gap: var(--onebe-space-24);
+  padding: var(--onebe-space-32);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-surface);
+}
+
+.lesson-objectives {
+  display: grid;
+  gap: var(--onebe-space-8);
+  padding-bottom: var(--onebe-space-16);
+  border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
+.lesson-objective {
+  display: flex;
+  align-items: center;
+  gap: var(--onebe-space-8);
+}
+
+/* An unverified claim, flagged in place: icon and words, the marker colour as an edge only. */
+.lesson-claim {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--onebe-space-12);
+  max-width: var(--onebe-layout-measure);
+  padding: var(--onebe-space-16);
+  border: var(--onebe-border-width-default) dashed var(--onebe-color-text-warning);
+  border-left: var(--onebe-space-4) solid var(--onebe-color-diagram-target);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-warning);
+  color: var(--onebe-color-text-default);
+}
+
+.lesson-claim > svg {
+  margin-top: var(--onebe-space-2);
+  color: var(--onebe-color-text-warning);
+}
+
+.lesson-block {
+  display: grid;
+  gap: var(--onebe-space-12);
+  padding-top: var(--onebe-space-24);
+  border-top: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
+.lesson-block__title {
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.lesson-invalid {
+  outline: var(--onebe-space-2) solid var(--onebe-color-action-danger);
+  outline-offset: var(--onebe-space-4);
+  border-radius: var(--onebe-radius-sm);
+}
+
+.lesson-takeaway {
+  max-width: var(--onebe-layout-measure);
+  padding: var(--onebe-space-12) var(--onebe-space-16);
+  border-left: var(--onebe-space-4) solid var(--onebe-color-action-primary);
+  background: var(--onebe-color-bg-selected);
+}
+
+.lesson-sources {
+  display: grid;
+  gap: var(--onebe-space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lesson-sources li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--onebe-space-12);
+}
+
+.lesson-sources__number {
+  display: inline-grid;
+  place-items: center;
+  width: var(--onebe-space-24);
+  height: var(--onebe-space-24);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-default);
+  border-radius: var(--onebe-radius-sm);
+  font-size: var(--onebe-font-style-caption-font-size);
+  line-height: var(--onebe-font-style-caption-line-height);
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.lesson-claims {
+  display: grid;
+  gap: var(--onebe-space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lesson-claims li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--onebe-space-8);
+}
+
+.lesson-claims li > svg {
+  margin-top: var(--onebe-space-2);
+}
+
+.lesson-claims__ok > svg {
+  color: var(--onebe-color-text-success);
+}
+
+.lesson-claims__open > svg {
+  color: var(--onebe-color-text-warning);
+}
+
+.lesson-claims__open .screen-small {
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.lesson-next {
+  flex-direction: row-reverse;
+}
+
+.lesson-skeleton {
+  display: grid;
+  gap: var(--onebe-space-12);
+  padding: var(--onebe-space-32);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-surface);
+}
+
+@media (max-width: 1023px) {
+  .lesson-sheet {
+    padding: var(--onebe-space-24);
+  }
+}
