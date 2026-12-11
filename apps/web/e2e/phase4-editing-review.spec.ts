@@ -178,11 +178,11 @@ for (const c of GAME_CASES) {
     await page.getByRole("dialog").getByRole("button", { name: "Approve course" }).click();
     await expect(page.getByText(/Approved on/i)).toBeVisible();
 
-    // 8. Designer starts export (202 queued)
+    // 8. Designer starts export (202 -> packaged ZIP ready)
     await signInAs(page, "designer");
     await page.goto(`${courseUrl}/export`);
     await page.getByRole("button", { name: "Start export" }).click();
-    await expect(page.getByText("Export job queued")).toBeVisible();
+    await expect(page.getByText("Course export bundle ready")).toBeVisible({ timeout: 30_000 });
     await expectNoA11yViolations(page);
   });
 }

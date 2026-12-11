@@ -835,151 +835,38 @@ class MediaService:
         session.add(row)
         return row
 
-    def _render_lesson_bundle(
+    def _upsert_computed_lesson_assets(
         self,
         session: Session,
         *,
         course: CourseRow,
-        pack: GamePack,
-        lesson_row: LessonRow,
-        scenes: Sequence[StoryboardSceneRow],
-        reuse_clips: bool,
-        forced_scene_ids: set[str] | None,
+        lesson_id: str,
+        planned: Sequence[tuple[str | None, str, str, str, str, bytes, dict[str, Any]]],
+        active_map_scene_ids: set[str],
         now: datetime,
-    ) -> tuple[list[MediaAssetRow], int, int, list[str]]:
-        # Check prior rendered fingerprints from stored telemetry_json (incremental E11-S04).
-        prior_telemetry = session.execute(
-            select(MediaAssetRow).where(
-                MediaAssetRow.course_id == course.id,
-                MediaAssetRow.lesson_id == lesson_row.id,
-                MediaAssetRow.kind == "telemetry_json",
-            )
-        ).scalar_one_or_none()
-        prior_fps: dict[str, str] = {}
-        if prior_telemetry is not None:
-            raw_fps = prior_telemetry.metadata_doc.get("scene_fingerprints")
-            if isinstance(raw_fps, dict):
-                prior_fps = {str(k): str(v) for k, v in raw_fps.items()}
-
-        reused_count = 0
-        rendered_count = 0
-        current_fps: dict[str, str] = {}
-        for row in scenes:
-            fp = row.fingerprint
-            current_fps[row.id] = fp
-            force_this = forced_scene_ids is not None and row.id in forced_scene_ids
-            if reuse_clips and not force_this and prior_fps.get(row.id) == fp:
-                reused_count += 1
-            else:
-                rendered_count += 1
-
-        scene_docs = [s.scene_doc for s in scenes]
-        vtt_text, wav_bytes, applied_terms, total_dur_s = build_webvtt_and_wav(
-            scene_docs, pack.pronunciation_lexicon
-        )
-        mp4_bytes, rendered_1080p = render_lesson_mp4(total_dur_s, wav_bytes)
-        lesson_title = str(lesson_row.doc.get("title", "Lesson"))
-        thumb_bytes = render_thumbnail_png(f"{lesson_row.id}:{lesson_title}")
-
+    ) -> list[MediaAssetRow]:
         assets: list[MediaAssetRow] = []
-        prefix = f"courses/{course.id}/lessons/{lesson_row.id}"
-        assets.append(
-            self._upsert_asset(
-                session,
-                course=course,
-                lesson_id=lesson_row.id,
-                scene_id=None,
-                kind="audio_wav",
-                title=f"{lesson_title} — Narration Audio (WAV)",
-                mime_type="audio/wav",
-                storage_key=f"{prefix}/narration.wav",
-                payload=wav_bytes,
-                metadata={"sample_rate": SAMPLE_RATE, "lexicon_terms": applied_terms},
-                now=now,
-            )
-        )
-        assets.append(
-            self._upsert_asset(
-                session,
-                course=course,
-                lesson_id=lesson_row.id,
-                scene_id=None,
-                kind="subtitles_vtt",
-                title=f"{lesson_title} — WebVTT Subtitles",
-                mime_type="text/vtt",
-                storage_key=f"{prefix}/subtitles.vtt",
-                payload=vtt_text.encode("utf-8"),
-                metadata={"max_lines": 2, "max_chars": 42, "sync_max_delta_ms": 0},
-                now=now,
-            )
-        )
-        assets.append(
-            self._upsert_asset(
-                session,
-                course=course,
-                lesson_id=lesson_row.id,
-                scene_id=None,
-                kind="video_mp4",
-                title=(
-                    f"{lesson_title} — Lesson Video (1080p MP4)"
-                    if rendered_1080p
-                    else f"{lesson_title} — Lesson Video (MP4)"
-                ),
-                mime_type="video/mp4",
-                storage_key=f"{prefix}/lesson.mp4",
-                payload=mp4_bytes,
-                metadata={
-                    "duration_s": total_dur_s,
-                    "fps": FPS,
-                    "resolution": "1920x1080" if rendered_1080p else "fallback_container",
-                    "reused_scene_count": reused_count,
-                    "rendered_scene_count": rendered_count,
-                },
-                now=now,
-            )
-        )
-        assets.append(
-            self._upsert_asset(
-                session,
-                course=course,
-                lesson_id=lesson_row.id,
-                scene_id=None,
-                kind="thumbnail_lesson",
-                title=f"{lesson_title} — Lesson Thumbnail",
-                mime_type="image/png",
-                storage_key=f"{prefix}/thumbnail.png",
-                payload=thumb_bytes,
-                metadata={"width": 320, "height": 180},
-                now=now,
-            )
-        )
-        active_map_scene_ids: set[str] = set()
-        for s_row in scenes:
-            vis = s_row.scene_doc.get("visual") or {}
-            if vis.get("kind") == "tactical_map":
-                active_map_scene_ids.add(s_row.id)
-                svg_bytes = render_tactical_map_svg(vis, lesson_title)
-                svg_title = str(vis.get("title") or f"{lesson_title} Tactical Schematic")
-                assets.append(
-                    self._upsert_asset(
-                        session,
-                        course=course,
-                        lesson_id=lesson_row.id,
-                        scene_id=s_row.id,
-                        kind="diagram_svg",
-                        title=svg_title,
-                        mime_type="image/svg+xml",
-                        storage_key=f"{prefix}/scene_{s_row.id}.svg",
-                        payload=svg_bytes,
-                        metadata={"scene_order": s_row.scene_order},
-                        now=now,
-                    )
+        for scene_id, kind, title, mime_type, storage_key, payload, metadata in planned:
+            assets.append(
+                self._upsert_asset(
+                    session,
+                    course=course,
+                    lesson_id=lesson_id,
+                    scene_id=scene_id,
+                    kind=kind,
+                    title=title,
+                    mime_type=mime_type,
+                    storage_key=storage_key,
+                    payload=payload,
+                    metadata=metadata,
+                    now=now,
                 )
+            )
         stale_svgs = (
             session.execute(
                 select(MediaAssetRow).where(
                     MediaAssetRow.course_id == course.id,
-                    MediaAssetRow.lesson_id == lesson_row.id,
+                    MediaAssetRow.lesson_id == lesson_id,
                     MediaAssetRow.kind == "diagram_svg",
                 )
             )
@@ -990,9 +877,126 @@ class MediaService:
             if svg_row.scene_id not in active_map_scene_ids:
                 self._storage.delete(svg_row.storage_key)
                 session.execute(delete(MediaAssetRow).where(MediaAssetRow.id == svg_row.id))
+        return assets
+
+    @staticmethod
+    def _prior_fingerprints(session: Session, *, course_id: str, lesson_id: str) -> dict[str, str]:
+        prior_telemetry = session.execute(
+            select(MediaAssetRow).where(
+                MediaAssetRow.course_id == course_id,
+                MediaAssetRow.lesson_id == lesson_id,
+                MediaAssetRow.kind == "telemetry_json",
+            )
+        ).scalar_one_or_none()
+        if prior_telemetry is None:
+            return {}
+        raw_fps = prior_telemetry.metadata_doc.get("scene_fingerprints")
+        return {str(k): str(v) for k, v in raw_fps.items()} if isinstance(raw_fps, dict) else {}
+
+    @staticmethod
+    def _compute_lesson_bundle(
+        *,
+        course_id: str,
+        lexicon: Mapping[str, str],
+        lesson_id: str,
+        lesson_title: str,
+        scenes: Sequence[tuple[str, int, str, dict[str, Any]]],
+        prior_fps: Mapping[str, str],
+        reuse_clips: bool,
+        forced_scene_ids: set[str] | None,
+    ) -> tuple[
+        list[tuple[str | None, str, str, str, str, bytes, dict[str, Any]]],
+        set[str],
+        int,
+        int,
+        list[str],
+    ]:
+        reused_count = 0
+        rendered_count = 0
+        current_fps: dict[str, str] = {}
+        for s_id, _s_order, fp, _s_doc in scenes:
+            current_fps[s_id] = fp
+            force_this = forced_scene_ids is not None and s_id in forced_scene_ids
+            if reuse_clips and not force_this and prior_fps.get(s_id) == fp:
+                reused_count += 1
+            else:
+                rendered_count += 1
+
+        scene_docs = [s_doc for _s_id, _s_order, _fp, s_doc in scenes]
+        vtt_text, wav_bytes, applied_terms, total_dur_s = build_webvtt_and_wav(scene_docs, lexicon)
+        mp4_bytes, rendered_1080p = render_lesson_mp4(total_dur_s, wav_bytes)
+        thumb_bytes = render_thumbnail_png(f"{lesson_id}:{lesson_title}")
+
+        prefix = f"courses/{course_id}/lessons/{lesson_id}"
+        planned: list[tuple[str | None, str, str, str, str, bytes, dict[str, Any]]] = [
+            (
+                None,
+                "audio_wav",
+                f"{lesson_title} — Narration Audio (WAV)",
+                "audio/wav",
+                f"{prefix}/narration.wav",
+                wav_bytes,
+                {"sample_rate": SAMPLE_RATE, "lexicon_terms": applied_terms},
+            ),
+            (
+                None,
+                "subtitles_vtt",
+                f"{lesson_title} — WebVTT Subtitles",
+                "text/vtt",
+                f"{prefix}/subtitles.vtt",
+                vtt_text.encode("utf-8"),
+                {"max_lines": 2, "max_chars": 42, "sync_max_delta_ms": 0},
+            ),
+            (
+                None,
+                "video_mp4",
+                (
+                    f"{lesson_title} — Lesson Video (1080p MP4)"
+                    if rendered_1080p
+                    else f"{lesson_title} — Lesson Video (MP4)"
+                ),
+                "video/mp4",
+                f"{prefix}/lesson.mp4",
+                mp4_bytes,
+                {
+                    "duration_s": total_dur_s,
+                    "fps": FPS,
+                    "resolution": "1920x1080" if rendered_1080p else "fallback_container",
+                    "reused_scene_count": reused_count,
+                    "rendered_scene_count": rendered_count,
+                },
+            ),
+            (
+                None,
+                "thumbnail_lesson",
+                f"{lesson_title} — Lesson Thumbnail",
+                "image/png",
+                f"{prefix}/thumbnail.png",
+                thumb_bytes,
+                {"width": 320, "height": 180},
+            ),
+        ]
+        active_map_scene_ids: set[str] = set()
+        for s_id, s_order, _fp, s_doc in scenes:
+            vis = s_doc.get("visual") or {}
+            if vis.get("kind") == "tactical_map":
+                active_map_scene_ids.add(s_id)
+                svg_bytes = render_tactical_map_svg(vis, lesson_title)
+                svg_title = str(vis.get("title") or f"{lesson_title} Tactical Schematic")
+                planned.append(
+                    (
+                        s_id,
+                        "diagram_svg",
+                        svg_title,
+                        "image/svg+xml",
+                        f"{prefix}/scene_{s_id}.svg",
+                        svg_bytes,
+                        {"scene_order": s_order},
+                    )
+                )
 
         telemetry_payload = {
-            "lesson_id": lesson_row.id,
+            "lesson_id": lesson_id,
             "duration_s": total_dur_s,
             "reused_scene_count": reused_count,
             "rendered_scene_count": rendered_count,
@@ -1002,22 +1006,18 @@ class MediaService:
             "tokens": 0,
             "gpu_seconds": 0.0,
         }
-        assets.append(
-            self._upsert_asset(
-                session,
-                course=course,
-                lesson_id=lesson_row.id,
-                scene_id=None,
-                kind="telemetry_json",
-                title=f"{lesson_title} — Render Telemetry",
-                mime_type="application/json",
-                storage_key=f"{prefix}/telemetry.json",
-                payload=(json.dumps(telemetry_payload, indent=2) + "\n").encode("utf-8"),
-                metadata=telemetry_payload,
-                now=now,
+        planned.append(
+            (
+                None,
+                "telemetry_json",
+                f"{lesson_title} — Render Telemetry",
+                "application/json",
+                f"{prefix}/telemetry.json",
+                (json.dumps(telemetry_payload, indent=2) + "\n").encode("utf-8"),
+                telemetry_payload,
             )
         )
-        return assets, reused_count, rendered_count, applied_terms
+        return planned, active_map_scene_ids, reused_count, rendered_count, applied_terms
 
     def produce_media(
         self,
@@ -1031,6 +1031,11 @@ class MediaService:
         started = time.perf_counter()
         now = utcnow()
         forced = set(scene_ids) if scene_ids else None
+        targets: list[
+            tuple[str, str, list[tuple[str, int, str, dict[str, Any]]], dict[str, str]]
+        ] = []
+
+        # Phase 1 (short DB session): read course/lessons, seed missing storyboards, snapshot data.
         with self._factory() as session:
             course, pack = self._require_course_and_pack(session, self._packs, course_id)
             self._require_media_editable(session, course)
@@ -1049,28 +1054,9 @@ class MediaService:
 
             course_title = str(course.title or course.topic)
             run_ref = new_id("run")
-            produced_assets: list[MediaAssetRow] = []
-            total_scenes = 0
-            total_reused = 0
-            total_rendered = 0
-            all_terms: list[str] = []
-
-            course_thumb = render_thumbnail_png(f"{course.id}:{course_title}")
-            produced_assets.append(
-                self._upsert_asset(
-                    session,
-                    course=course,
-                    lesson_id=None,
-                    scene_id=None,
-                    kind="thumbnail_course",
-                    title=f"{course_title} — Course Thumbnail",
-                    mime_type="image/png",
-                    storage_key=f"courses/{course.id}/thumbnail.png",
-                    payload=course_thumb,
-                    metadata={"width": 320, "height": 180},
-                    now=now,
-                )
-            )
+            lexicon = dict(pack.pronunciation_lexicon)
+            pack_id = pack.id
+            seeded_storyboards = False
 
             for lesson_row in lesson_rows:
                 existing_scenes = list(
@@ -1110,23 +1096,88 @@ class MediaService:
                         )
                         session.add(sc_row)
                         existing_scenes.append(sc_row)
-                    session.flush()
+                    seeded_storyboards = True
 
-                total_scenes += len(existing_scenes)
-                bundle, reused, rendered, terms = self._render_lesson_bundle(
+                prior_fps = self._prior_fingerprints(
+                    session, course_id=course.id, lesson_id=lesson_row.id
+                )
+
+                scene_snaps = [
+                    (s.id, s.scene_order, s.fingerprint, deepcopy(s.scene_doc))
+                    for s in existing_scenes
+                ]
+                targets.append(
+                    (
+                        lesson_row.id,
+                        str(lesson_row.doc.get("title", "Lesson")),
+                        scene_snaps,
+                        prior_fps,
+                    )
+                )
+
+            if seeded_storyboards:
+                session.commit()
+
+        # Phase 2 (no DB connection held): run TTS/FFmpeg/SVG/PNG rendering without blocking pool.
+        course_thumb = render_thumbnail_png(f"{course_id}:{course_title}")
+        total_scenes = 0
+        total_reused = 0
+        total_rendered = 0
+        all_terms: list[str] = []
+        rendered_bundles: list[
+            tuple[
+                str,
+                list[tuple[str | None, str, str, str, str, bytes, dict[str, Any]]],
+                set[str],
+            ]
+        ] = []
+        for target_lid, target_title, scene_snaps, prior_fps in targets:
+            total_scenes += len(scene_snaps)
+            planned, active_map_ids, reused, rendered, terms = self._compute_lesson_bundle(
+                course_id=course_id,
+                lexicon=lexicon,
+                lesson_id=target_lid,
+                lesson_title=target_title,
+                scenes=scene_snaps,
+                prior_fps=prior_fps,
+                reuse_clips=reuse_clips,
+                forced_scene_ids=forced,
+            )
+            total_reused += reused
+            total_rendered += rendered
+            all_terms.extend(terms)
+            rendered_bundles.append((target_lid, planned, active_map_ids))
+
+        # Phase 3 (short DB write transaction): persist artifacts, refresh QA, and audit log.
+        with self._factory() as session:
+            course, pack = self._require_course_and_pack(session, self._packs, course_id)
+            self._require_media_editable(session, course)
+            produced_assets: list[MediaAssetRow] = [
+                self._upsert_asset(
                     session,
                     course=course,
-                    pack=pack,
-                    lesson_row=lesson_row,
-                    scenes=existing_scenes,
-                    reuse_clips=reuse_clips,
-                    forced_scene_ids=forced,
+                    lesson_id=None,
+                    scene_id=None,
+                    kind="thumbnail_course",
+                    title=f"{course_title} — Course Thumbnail",
+                    mime_type="image/png",
+                    storage_key=f"courses/{course.id}/thumbnail.png",
+                    payload=course_thumb,
+                    metadata={"width": 320, "height": 180},
                     now=now,
                 )
-                produced_assets.extend(bundle)
-                total_reused += reused
-                total_rendered += rendered
-                all_terms.extend(terms)
+            ]
+            for target_lid, planned, active_map_ids in rendered_bundles:
+                produced_assets.extend(
+                    self._upsert_computed_lesson_assets(
+                        session,
+                        course=course,
+                        lesson_id=target_lid,
+                        planned=planned,
+                        active_map_scene_ids=active_map_ids,
+                        now=now,
+                    )
+                )
 
             session.flush()
             self._refresh_course_qa(session, course, pack)
@@ -1151,7 +1202,7 @@ class MediaService:
                 "course_id": course.id,
                 "scenes_count": total_scenes,
                 "assets": [
-                    _format_asset(a, course_title=course_title, game_pack_id=pack.id)
+                    _format_asset(a, course_title=course_title, game_pack_id=pack_id)
                     for a in produced_assets
                 ],
                 "telemetry": {
@@ -1291,14 +1342,28 @@ class MediaService:
                 .scalars()
                 .all()
             )
-            self._render_lesson_bundle(
-                session,
-                course=course,
-                pack=pack,
-                lesson_row=lesson_row,
-                scenes=lesson_scenes,
+            prior_fps = self._prior_fingerprints(
+                session, course_id=course.id, lesson_id=lesson_row.id
+            )
+            scene_snaps = [
+                (s.id, s.scene_order, s.fingerprint, deepcopy(s.scene_doc)) for s in lesson_scenes
+            ]
+            planned, active_map_ids, _, _, _ = self._compute_lesson_bundle(
+                course_id=course.id,
+                lexicon=pack.pronunciation_lexicon,
+                lesson_id=lesson_row.id,
+                lesson_title=str(lesson_row.doc.get("title", "Lesson")),
+                scenes=scene_snaps,
+                prior_fps=prior_fps,
                 reuse_clips=True,
                 forced_scene_ids={scene_row.id},
+            )
+            self._upsert_computed_lesson_assets(
+                session,
+                course=course,
+                lesson_id=lesson_row.id,
+                planned=planned,
+                active_map_scene_ids=active_map_ids,
                 now=now,
             )
             session.flush()
