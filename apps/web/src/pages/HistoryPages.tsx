@@ -260,9 +260,6 @@ export function GlobalHistoryPage({ user }: { user: User }) {
 
   const courses = (coursesQuery.data ?? []).map(toCourseListItem);
   const loadState = coursesQuery.isError ? "error" : coursesQuery.isPending ? "loading" : "ready";
-  const newestTimestamp =
-    courses.reduce((latest, item) => (item.updated_at > latest ? item.updated_at : latest), "") ||
-    new Date().toISOString();
 
   return (
     <ShellLayout user={user}>
@@ -271,7 +268,7 @@ export function GlobalHistoryPage({ user }: { user: User }) {
         state={loadState}
         courses={courses}
         gameName={(gameId) => formatGameName(packsQuery.data, gameId)}
-        now={newestTimestamp}
+        now={new Date().toISOString()}
         onRetry={() => {
           void packsQuery.refetch();
           void coursesQuery.refetch();

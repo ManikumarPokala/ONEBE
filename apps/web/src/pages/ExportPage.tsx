@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useParams } from "react-router";
 
 import { api, ApiError, type ExportJob, type User } from "../api";
-import { Alert, Button, KeyValueList, LinkButton, PageHeader, Panel, StatusBadge, icons } from "../components";
+import { Alert, Button, COURSE_STATUS_LABELS, KeyValueList, LinkButton, PageHeader, Panel, StatusBadge, icons } from "../components";
 import { emptyCoursePlaceholder, useCourseBase } from "./courseHelpers";
 import { extractProblemMessage } from "./errorHelpers";
 import { ShellLayout } from "./ShellLayout";
@@ -83,9 +83,20 @@ function ExportPageInner({ courseId, user }: { courseId: string; user: User }) {
             announce
             title={isApprovalBlocked ? "Domain Reviewer approval required before export" : "Export request failed"}
             action={
-              <LinkButton to={`/courses/${courseId}/review`} variant="secondary" icon={icons.review}>
-                Open QA & review
-              </LinkButton>
+              isApprovalBlocked ? (
+                <LinkButton to={`/courses/${courseId}/review`} variant="secondary" icon={icons.review}>
+                  Open QA & review
+                </LinkButton>
+              ) : (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    startMutation.mutate();
+                  }}
+                >
+                  Try again
+                </Button>
+              )
             }
           >
             {exportError}
@@ -132,7 +143,11 @@ function ExportPageInner({ courseId, user }: { courseId: string; user: User }) {
         >
           <KeyValueList
             items={[
-              { id: "status", term: "Review status", value: approved ? "Approved for export" : `Not approved (${course.status})` },
+              {
+                id: "status",
+                term: "Review status",
+                value: approved ? "Approved for export" : `Not approved (${COURSE_STATUS_LABELS[course.status]})`,
+              },
               { id: "version", term: "Course version", value: String(course.meta?.version ?? 1), numeric: true },
               { id: "bundle", term: "Package contents", value: "Lessons, assessments, claims summary, and Phase 5 media ZIP" },
             ]}

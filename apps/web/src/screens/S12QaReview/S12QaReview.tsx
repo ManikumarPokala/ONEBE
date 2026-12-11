@@ -454,16 +454,20 @@ export function S12QaReview({
             </>
           }
         >
-          {confirmError && (
-            <Alert tone="danger" announce>
-              {confirmError}
-            </Alert>
-          )}
-          {comment.trim() !== "" && (
-            <blockquote className="review-quote">
-              <p className="screen-small">{comment}</p>
-            </blockquote>
-          )}
+          {confirmError || comment.trim() !== "" ? (
+            <>
+              {confirmError && (
+                <Alert tone="danger" announce>
+                  {confirmError}
+                </Alert>
+              )}
+              {comment.trim() !== "" && (
+                <blockquote className="review-quote">
+                  <p className="screen-small">{comment}</p>
+                </blockquote>
+              )}
+            </>
+          ) : undefined}
         </Dialog>
       )}
     </div>

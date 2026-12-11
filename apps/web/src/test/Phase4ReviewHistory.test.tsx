@@ -238,13 +238,29 @@ describe("Phase 4 review queue, QA workflow, export gate, and version compare", 
     expect(screen.queryByText("Already Approved Course")).not.toBeInTheDocument();
   });
 
-  it("enforces comment/guardrail rules, surfaces dialog errors, supports lesson comments & designer resubmit", async () => {
+  it("denies non-reviewers on /review without querying courses", async () => {
+    const requestedUrls: string[] = [];
+    fetchMock.mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+      requestedUrls.push(url);
+      if (url === "/api/v1/auth/session") return Promise.resolve(json(200, DESIGNER));
+      return Promise.resolve(json(404, { type: "about:blank", title: "Not Found", status: 404 }));
+    });
+
+    renderAt("/review");
+    expect(await screen.findByRole("heading", { name: "Your role can't open this page" })).toBeInTheDocument();
+    expect(requestedUrls.some((u) => u.startsWith("/api/v1/courses"))).toBe(false);
+  });
+
+  it("enforces comment/guardrail rules, surfaces dialog errors, supports lesson comments, designer resubmit, and Round 2 prior-review diff", async () => {
     const user = userEvent.setup();
     let actor: User = REVIEWER;
     let course = makeCourse("in_review", 3);
     let report = makeQaReport({ status: "pending", round: 1, self_approval: true });
+    let versions = VERSIONS;
     let failNextSubmit = true;
     const reviewBodies: Record<string, unknown>[] = [];
+    const compareUrls: string[] = [];
     let resubmitCalls = 0;
 
     fetchMock.mockImplementation((input, init) => {
@@ -256,8 +272,11 @@ describe("Phase 4 review queue, QA workflow, export gate, and version compare", 
       }
       if (url === `/api/v1/courses/${COURSE_ID}` && method === "GET") return Promise.resolve(json(200, course));
       if (url === `/api/v1/courses/${COURSE_ID}/history`) return Promise.resolve(json(200, RUNS));
-      if (url === `/api/v1/courses/${COURSE_ID}/versions`) return Promise.resolve(json(200, VERSIONS));
-      if (url.startsWith(`/api/v1/courses/${COURSE_ID}/versions/compare`)) return Promise.resolve(json(200, DIFF));
+      if (url === `/api/v1/courses/${COURSE_ID}/versions`) return Promise.resolve(json(200, versions));
+      if (url.startsWith(`/api/v1/courses/${COURSE_ID}/versions/compare`)) {
+        compareUrls.push(url);
+        return Promise.resolve(json(200, DIFF));
+      }
       if (url === `/api/v1/courses/${COURSE_ID}/qa-report`) return Promise.resolve(json(200, report));
       if (url === `/api/v1/courses/${COURSE_ID}/reviews` && method === "POST") {
         const rawBody = typeof init?.body === "string" ? init.body : "{}";
@@ -331,12 +350,56 @@ describe("Phase 4 review queue, QA workflow, export gate, and version compare", 
     // Switch to Designer and resubmit for review
     view.unmount();
     actor = DESIGNER;
-    renderAt(`/courses/${COURSE_ID}/review`);
+    const designerView = renderAt(`/courses/${COURSE_ID}/review`);
     const resubmitBtn = await screen.findByRole("button", { name: "Submit for review" });
     await user.click(resubmitBtn);
     await waitFor(() => {
       expect(resubmitCalls).toBe(1);
     });
+    designerView.unmount();
+
+    // Round 2 Reviewer: verify changedSinceLastRound compares against prior `review.changes_requested` (v4), not `lesson.edit` (v5)
+    actor = REVIEWER;
+    versions = [
+      {
+        version: 6,
+        reason: "review.resubmitted",
+        actor_id: DESIGNER.id,
+        actor_name: "Dev Designer",
+        created_at: "2026-12-11T04:45:00Z",
+        status: "in_review",
+        lesson_count: 2,
+        assessment_count: 2,
+      },
+      {
+        version: 5,
+        reason: "lesson.edit",
+        actor_id: DESIGNER.id,
+        actor_name: "Dev Designer",
+        created_at: "2026-12-11T04:40:00Z",
+        status: "changes_requested",
+        lesson_count: 2,
+        assessment_count: 2,
+      },
+      {
+        version: 4,
+        reason: "review.changes_requested",
+        actor_id: REVIEWER.id,
+        actor_name: "Ananya Reviewer",
+        created_at: "2026-12-11T04:30:00Z",
+        status: "changes_requested",
+        lesson_count: 2,
+        assessment_count: 2,
+      },
+      ...VERSIONS,
+    ];
+    report = makeQaReport({ status: "pending", round: 1 });
+    course = makeCourse("in_review", 6);
+    renderAt(`/courses/${COURSE_ID}/review`);
+    expect(await screen.findByText("First Circle Priority")).toBeInTheDocument();
+    expect(
+      compareUrls.some((u) => u.endsWith("from_version=4&to_version=6")),
+    ).toBe(true);
   });
 
   it("enforces export approval gate (409 vs 202) without SCORM copy", async () => {

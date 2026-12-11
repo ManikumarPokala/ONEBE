@@ -45,8 +45,18 @@ function ReviewPageInner({ courseId, user }: { courseId: string; user: User }) {
 
   const versions = versionsQuery.data ?? [];
   const latestVersion = versions[0]?.version;
+  const priorReviewVersion =
+    latestVersion !== undefined
+      ? versions.find(
+          (v) =>
+            v.version !== latestVersion &&
+            v.reason.startsWith("review.") &&
+            v.reason !== "review.resubmitted",
+        )?.version
+      : undefined;
   const previousVersion =
-    latestVersion !== undefined ? versions.find((v) => v.version !== latestVersion)?.version : undefined;
+    priorReviewVersion ??
+    (latestVersion !== undefined ? versions.find((v) => v.version !== latestVersion)?.version : undefined);
 
   const qaReport = qaQuery.data;
   const round =
@@ -91,8 +101,13 @@ function ReviewPageInner({ courseId, user }: { courseId: string; user: User }) {
       setConfirm(undefined);
       setConfirmError(undefined);
       setComment("");
+      setCommentError(undefined);
       setLessonComments([]);
+      setLessonNote("");
+      setLessonNoteError(undefined);
       setMapLayoutVerified(false);
+      setMapVerifyError(undefined);
+      setResubmitError(undefined);
       await invalidateReviewQueries();
     },
     onError: (err) => {
@@ -184,6 +199,7 @@ function ReviewPageInner({ courseId, user }: { courseId: string; user: User }) {
             <TextField
               label="Lesson comment"
               placeholder="Note a tactical claim or adjustment for this lesson"
+              maxLength={2000}
               value={lessonNote}
               error={lessonNoteError}
               onChange={(event) => {
