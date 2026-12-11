@@ -111,7 +111,7 @@ One icon per meaning across the product:
 | Settings | `settings` |
 | Sign in / sign out | `log-in` / `log-out` |
 | Home (not-found page) | `house` |
-| Plan (course outline) | `list-tree` |
+| Plan (course outline, inferences) | `list-tree` |
 | Generate, regenerate | `sparkles` is **not** used (generic AI look). Use `play` / `refresh-cw` |
 | Lesson | `file-text` |
 | Assessment | `list-checks` |
@@ -129,7 +129,6 @@ One icon per meaning across the product:
 | Delete | `trash-2` |
 | Version history | `git-compare` |
 | Course overview | `panels-top-left` |
-| Plan (inferences) | `list-tree` |
 | Curriculum | `layout-list` |
 | Preview | `eye` |
 | Add (objective, lesson, item) | `plus` |
