@@ -107,9 +107,12 @@ export function AppShell({ nav, courseNav, account, primaryAction, onSignOut, si
   );
 }
 
+const DRAWER_FOCUS = ['.onebe-nav a[aria-current="page"]', ".onebe-nav a"] as const;
+
 function NavDrawer({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const { onKeyDown, onCancel } = useModalDialog(ref, open, onClose);
+  // Focus lands on the current page's link, so the drawer opens where the person is.
+  const { onKeyDown, onCancel } = useModalDialog(ref, open, onClose, DRAWER_FOCUS);
   if (!open) return null;
   return (
     // Esc, the Tab trap and backdrop clicks are handled on the dialog (WAI-ARIA dialog pattern).

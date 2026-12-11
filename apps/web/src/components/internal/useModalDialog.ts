@@ -16,7 +16,9 @@ function focusables(root: HTMLElement): HTMLElement[] {
 /**
  * Modal behaviour on a native <dialog> (Dialog and the navigation drawer):
  * - opens with showModal(), so the rest of the page is inert and the dialog sits in the top layer;
- * - moves focus inside (the given element, else the first focusable one, else the dialog);
+ * - moves focus inside (the given element or the first selector that matches, else the first
+ *   focusable one,
+ *   else the dialog);
  * - keeps Tab and Shift+Tab inside the dialog (WAI-ARIA dialog pattern);
  * - Esc calls onClose (the parent decides; the dialog never closes itself);
  * - returns focus to the element that had it before opening.
@@ -25,7 +27,7 @@ export function useModalDialog(
   ref: RefObject<HTMLDialogElement | null>,
   open: boolean,
   onClose: () => void,
-  initialFocus?: RefObject<HTMLElement | null>,
+  initialFocus?: RefObject<HTMLElement | null> | readonly string[],
 ) {
   const returnFocus = useRef<HTMLElement | null>(null);
 
@@ -34,7 +36,13 @@ export function useModalDialog(
     if (!dialog || !open) return;
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!dialog.open) dialog.showModal();
-    const target = initialFocus?.current ?? focusables(dialog)[0] ?? dialog;
+    const preferred =
+      initialFocus === undefined
+        ? null
+        : "current" in initialFocus
+          ? initialFocus.current
+          : initialFocus.map((selector) => dialog.querySelector<HTMLElement>(selector)).find(Boolean);
+    const target = preferred ?? focusables(dialog)[0] ?? dialog;
     target.focus();
     return () => {
       if (dialog.open) dialog.close();

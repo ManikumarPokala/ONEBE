@@ -89,7 +89,7 @@ export function AssetsIllustration() {
     <Board>
       <rect x="24" y="24" width="72" height="48" rx="6" fill={SURFACE} stroke={MUTED} strokeWidth="1.5" strokeDasharray="4 4" />
       <rect x="144" y="72" width="72" height="48" rx="6" fill={SURFACE} stroke={MUTED} strokeWidth="1.5" strokeDasharray="4 4" />
-      <rect x="108" y="36" width="24" height="12" rx="2" fill={GRID} stroke={MUTED} strokeWidth="1" />
+      <rect x="108" y="72" width="24" height="36" rx="3" fill={GRID} stroke={MUTED} strokeWidth="1" />
       <path
         d="M72 48H156C169.3 48 180 58.7 180 72V84"
         stroke={ROUTE}

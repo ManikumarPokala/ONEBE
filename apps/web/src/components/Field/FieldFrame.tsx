@@ -41,7 +41,8 @@ export function FieldFrame({ id, label, hint, error, required, className, childr
     <div className={cx("onebe-field", Boolean(error) && "onebe-field--error", className)}>
       <label className="onebe-field__label" htmlFor={controlId}>
         {label}
-        {required && <span className="onebe-field__required"> (required)</span>}
+        {required && " "}
+        {required && <span className="onebe-field__required">(required)</span>}
       </label>
       {hint && (
         <p className="onebe-field__hint" id={hintId}>

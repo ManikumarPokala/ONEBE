@@ -2,8 +2,8 @@
 .onebe-tabs__list {
   display: flex;
   gap: var(--onebe-space-4);
+  flex-wrap: wrap;
   border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
-  overflow-x: auto;
 }
 
 .onebe-tabs__tab {
@@ -35,10 +35,6 @@
 .onebe-tabs__tab--selected:hover:not(:disabled) {
   color: var(--onebe-color-text-link);
   border-bottom-color: var(--onebe-color-action-primary);
-}
-
-.onebe-tabs__tab:focus-visible {
-  outline-offset: calc(var(--onebe-border-width-focus) * -1);
 }
 
 .onebe-tabs__tab:disabled {

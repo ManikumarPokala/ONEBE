@@ -3,6 +3,7 @@ import { useId, type ReactNode } from "react";
 import { icons } from "../icons";
 import { Icon } from "../internal/Icon";
 import { cx } from "../internal/cx";
+import "../Field/Field.css";
 import "./Choice.css";
 
 export interface RadioOption {
@@ -37,7 +38,8 @@ export function RadioGroup({ legend, name, options, value, onChange, required, e
     >
       <legend className="onebe-field__label">
         {legend}
-        {required && <span className="onebe-field__required"> (required)</span>}
+        {required && " "}
+        {required && <span className="onebe-field__required">(required)</span>}
       </legend>
       <div className="onebe-radio-group__options">
         {options.map((option) => {

@@ -41,6 +41,13 @@ const newCourse = (
   </Button>
 );
 
+/** The top bar already has the primary New course, so the empty state repeats it as secondary. */
+const newCourseSecondary = (
+  <Button variant="secondary" icon={icons.newCourse}>
+    New course
+  </Button>
+);
+
 const meta = {
   title: "Layout/App shell and navigation",
   component: AppShell,
@@ -58,7 +65,7 @@ const meta = {
           illustration="courses"
           title="No courses yet"
           description="Create your first course. ONEBE plans it from seven inputs, and you review the plan before anything is generated."
-          action={newCourse}
+          action={newCourseSecondary}
         />
       </div>
     ),
