@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { api, ApiError, type User } from "../api";
-import type { CourseFrame, LessonOutline, Module, SaveState } from "../screens/types";
+import { Alert } from "../components/Alert/Alert";
 import { Button } from "../components/Button/Button";
 import { Checkbox } from "../components/Choice/Checkbox";
 import { Dialog } from "../components/Dialog/Dialog";
@@ -13,6 +13,7 @@ import { TextField } from "../components/Field/TextField";
 import { icons } from "../components/icons";
 import { newEntityId } from "../ids";
 import { S07Curriculum } from "../screens/S07Curriculum/S07Curriculum";
+import type { CourseFrame, LessonOutline, Module, SaveState } from "../screens/types";
 import { emptyCoursePlaceholder, useCourseBase } from "./courseHelpers";
 import { extractProblemMessage, isCourseEditable } from "./errorHelpers";
 import { ShellLayout } from "./ShellLayout";
@@ -37,8 +38,7 @@ function renumberCurriculum(frame: CourseFrame, modules: Module[]): { frame: Cou
   };
 }
 
-export function CurriculumPage({ user }: { user: User }) {
-  const { courseId = "" } = useParams();
+function CurriculumEditorInner({ courseId, user }: { courseId: string; user: User }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { courseQuery, activeRun } = useCourseBase(courseId);
@@ -55,11 +55,12 @@ export function CurriculumPage({ user }: { user: User }) {
     undefined,
   );
   const [instructions, setInstructions] = useState("");
+  const [regenError, setRegenError] = useState<string | undefined>(undefined);
 
-  // Modal state for module/lesson editing
   const [moduleModal, setModuleModal] = useState<{ mode: "rename" | "add"; moduleId?: string } | null>(null);
   const [modTitle, setModTitle] = useState("");
   const [modSummary, setModSummary] = useState("");
+  const [moduleModalError, setModuleModalError] = useState<string | undefined>(undefined);
 
   const [moreModuleId, setMoreModuleId] = useState<string | null>(null);
   const [moveModulePos, setMoveModulePos] = useState("1");
@@ -74,9 +75,15 @@ export function CurriculumPage({ user }: { user: User }) {
   const [lesMinutes, setLesMinutes] = useState("20");
   const [lesObjectives, setLesObjectives] = useState<string[]>([]);
   const [lesTargetModuleId, setLesTargetModuleId] = useState("");
+  const [lessonModalError, setLessonModalError] = useState<string | undefined>(undefined);
 
   const saveMutation = useMutation({
-    mutationFn: async (vars: { baseVersion: number; frame: CourseFrame; modules: Module[] }) =>
+    mutationFn: async (vars: {
+      baseVersion: number;
+      frame: CourseFrame;
+      modules: Module[];
+      closeModal?: () => void;
+    }) =>
       api.updateCourse(courseId, {
         base_version: vars.baseVersion,
         frame: vars.frame,
@@ -86,10 +93,11 @@ export function CurriculumPage({ user }: { user: User }) {
       setSave("saving");
       setValidationError(undefined);
     },
-    onSuccess: (updated) => {
+    onSuccess: (updated, vars) => {
       setSave("saved");
       setConflictDraft(null);
       setLastFailedDraft(null);
+      vars.closeModal?.();
       queryClient.setQueryData(["course", courseId], updated);
       void queryClient.invalidateQueries({ queryKey: ["course-qa", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-versions", courseId] });
@@ -97,12 +105,20 @@ export function CurriculumPage({ user }: { user: User }) {
     onError: (err, vars) => {
       if (err instanceof ApiError && err.status === 409) {
         setSave("error");
+        vars.closeModal?.();
         setConflictDraft({ frame: vars.frame, modules: vars.modules });
         return;
       }
       setSave("error");
       setLastFailedDraft({ frame: vars.frame, modules: vars.modules });
-      setValidationError(extractProblemMessage(err));
+      const msg = extractProblemMessage(err);
+      if (moduleModal) {
+        setModuleModalError(msg);
+      } else if (lessonModal) {
+        setLessonModalError(msg);
+      } else {
+        setValidationError(msg);
+      }
     },
   });
 
@@ -117,25 +133,29 @@ export function CurriculumPage({ user }: { user: User }) {
         ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
       });
     },
+    onMutate: () => {
+      setRegenError(undefined);
+    },
     onSuccess: () => {
       setRegenerate(undefined);
       setInstructions("");
-      setValidationError(undefined);
+      setRegenError(undefined);
       void queryClient.invalidateQueries({ queryKey: ["course", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-runs", courseId] });
     },
     onError: (err) => {
-      setValidationError(extractProblemMessage(err));
+      setRegenError(extractProblemMessage(err));
     },
   });
 
-  const commitCurriculum = (nextModules: Module[]) => {
+  const commitCurriculum = (nextModules: Module[], closeModal?: () => void) => {
     if (!course.frame || !course.meta) return;
     const normalized = renumberCurriculum(course.frame, nextModules);
     saveMutation.mutate({
       baseVersion: course.meta.version,
       frame: normalized.frame,
       modules: normalized.modules,
+      closeModal,
     });
   };
 
@@ -147,25 +167,31 @@ export function CurriculumPage({ user }: { user: User }) {
     if (!mod) return;
     setModTitle(mod.title);
     setModSummary(mod.summary);
+    setModuleModalError(undefined);
     setModuleModal({ mode: "rename", moduleId });
   };
 
   const openAddModule = () => {
     setModTitle(`Module ${String(modules.length + 1)}: New Module`);
     setModSummary("Targeted skill progression module.");
+    setModuleModalError(undefined);
     setModuleModal({ mode: "add" });
   };
 
   const submitModuleModal = () => {
     if (!moduleModal || modTitle.trim().length < 3 || !modSummary.trim()) {
-      setValidationError("Module title (at least 3 characters) and summary are required.");
+      setModuleModalError("Module title (at least 3 characters) and summary are required.");
       return;
     }
+    setModuleModalError(undefined);
     if (moduleModal.mode === "rename" && moduleModal.moduleId) {
       commitCurriculum(
         modules.map((m) =>
           m.id === moduleModal.moduleId ? { ...m, title: modTitle.trim(), summary: modSummary.trim() } : m,
         ),
+        () => {
+          setModuleModal(null);
+        },
       );
     } else {
       const defaultObj = course.frame?.objectives[0]?.id ?? "obj-1";
@@ -185,9 +211,10 @@ export function CurriculumPage({ user }: { user: User }) {
           },
         ],
       };
-      commitCurriculum([...modules, newMod]);
+      commitCurriculum([...modules, newMod], () => {
+        setModuleModal(null);
+      });
     }
-    setModuleModal(null);
   };
 
   const openAddLesson = (moduleId: string) => {
@@ -197,6 +224,7 @@ export function CurriculumPage({ user }: { user: User }) {
     setLesMinutes("20");
     setLesObjectives([defaultObj]);
     setLesTargetModuleId(moduleId);
+    setLessonModalError(undefined);
     setLessonModal({ mode: "add", moduleId });
   };
 
@@ -209,6 +237,7 @@ export function CurriculumPage({ user }: { user: User }) {
     setLesMinutes(String(les.estimated_minutes ?? 20));
     setLesObjectives(les.objective_ids);
     setLesTargetModuleId(moduleId);
+    setLessonModalError(undefined);
     setLessonModal({ mode: "edit", moduleId, lessonId });
   };
 
@@ -220,9 +249,10 @@ export function CurriculumPage({ user }: { user: User }) {
       .filter(Boolean);
     const minutes = Math.max(1, Math.min(240, Number.parseInt(lesMinutes, 10) || 20));
     if (lesTitle.trim().length < 3 || topics.length === 0 || lesObjectives.length === 0) {
-      setValidationError("Lesson title (3+ chars), at least one topic, and one objective are required.");
+      setLessonModalError("Lesson title (3+ chars), at least one topic, and one objective are required.");
       return;
     }
+    setLessonModalError(undefined);
 
     if (lessonModal.mode === "add") {
       const newLes: LessonOutline = {
@@ -235,12 +265,13 @@ export function CurriculumPage({ user }: { user: User }) {
       };
       commitCurriculum(
         modules.map((m) => (m.id === lessonModal.moduleId ? { ...m, lessons: [...m.lessons, newLes] } : m)),
+        () => {
+          setLessonModal(null);
+        },
       );
-      setLessonModal(null);
       return;
     }
 
-    // Edit existing lesson (including moving to another module if lesTargetModuleId changed)
     let movedLesson: LessonOutline | undefined;
     const withoutSource = modules.map((m) => {
       if (m.id !== lessonModal.moduleId) return m;
@@ -265,18 +296,22 @@ export function CurriculumPage({ user }: { user: User }) {
       const targetLesson = movedLesson;
       const sourceMod = withoutSource.find((m) => m.id === lessonModal.moduleId);
       if (sourceMod && sourceMod.lessons.length === 0) {
-        setValidationError("A module must keep at least one lesson before moving this one out.");
+        setLessonModalError("A module must keep at least one lesson before moving this one out.");
         return;
       }
       commitCurriculum(
         withoutSource.map((m) =>
           m.id === lesTargetModuleId ? { ...m, lessons: [...m.lessons, targetLesson] } : m,
         ),
+        () => {
+          setLessonModal(null);
+        },
       );
     } else {
-      commitCurriculum(withoutSource);
+      commitCurriculum(withoutSource, () => {
+        setLessonModal(null);
+      });
     }
-    setLessonModal(null);
   };
 
   const toggleObjective = (oid: string) => {
@@ -291,6 +326,7 @@ export function CurriculumPage({ user }: { user: User }) {
         user={user}
         state={loadState}
         course={course}
+        editable={canEdit}
         save={save}
         validationError={validationError}
         conflict={
@@ -304,6 +340,7 @@ export function CurriculumPage({ user }: { user: User }) {
         }
         regenerate={regenerate}
         regenerateInstructions={instructions}
+        regenerateError={regenError}
         onRetry={() => {
           void courseQuery.refetch();
         }}
@@ -320,13 +357,21 @@ export function CurriculumPage({ user }: { user: User }) {
           canEdit
             ? (moduleId) => {
                 setInstructions("");
+                setRegenError(undefined);
                 setRegenerate(moduleId ? { target: "module", moduleId } : { target: "course" });
               }
             : undefined
         }
-        onInstructionsChange={setInstructions}
-        onCancelRegenerate={() => { setRegenerate(undefined); }}
-        onConfirmRegenerate={() => { regenMutation.mutate(); }}
+        onInstructionsChange={(text) => {
+          setInstructions(text);
+        }}
+        onCancelRegenerate={() => {
+          setRegenerate(undefined);
+          setRegenError(undefined);
+        }}
+        onConfirmRegenerate={() => {
+          regenMutation.mutate();
+        }}
         onConflictDiscardMine={() => {
           setConflictDraft(null);
           setSave("saved");
@@ -338,15 +383,20 @@ export function CurriculumPage({ user }: { user: User }) {
         }}
         onConflictKeepMine={() => {
           if (!conflictDraft) return;
-          void api.getCourse(courseId).then((latest) => {
-            if (latest.meta) {
-              saveMutation.mutate({
-                baseVersion: latest.meta.version,
-                frame: conflictDraft.frame,
-                modules: conflictDraft.modules,
-              });
-            }
-          });
+          void api
+            .getCourse(courseId)
+            .then((latest) => {
+              if (latest.meta) {
+                saveMutation.mutate({
+                  baseVersion: latest.meta.version,
+                  frame: conflictDraft.frame,
+                  modules: conflictDraft.modules,
+                });
+              }
+            })
+            .catch((err: unknown) => {
+              setValidationError(extractProblemMessage(err));
+            });
         }}
         onRenameModuleClick={canEdit ? openRenameModule : undefined}
         onMoveModule={
@@ -396,26 +446,40 @@ export function CurriculumPage({ user }: { user: User }) {
         <Dialog
           open={Boolean(moduleModal)}
           size="sm"
-          onClose={() => { setModuleModal(null); }}
+          onClose={() => {
+            setModuleModal(null);
+          }}
           title={moduleModal?.mode === "add" ? "Add module" : "Rename module"}
           actions={
             <>
-              <Button variant="secondary" onClick={() => { setModuleModal(null); }}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setModuleModal(null);
+                }}
+              >
                 Cancel
               </Button>
-              <Button variant="primary" onClick={submitModuleModal}>
+              <Button variant="primary" disabled={saveMutation.isPending} onClick={submitModuleModal}>
                 Save module
               </Button>
             </>
           }
         >
           <div className="screen-stack">
+            {moduleModalError && (
+              <Alert tone="danger" announce>
+                {moduleModalError}
+              </Alert>
+            )}
             <TextField
               label="Module title"
               required
               value={modTitle}
               maxLength={140}
-              onChange={(e) => { setModTitle(e.target.value); }}
+              onChange={(e) => {
+                setModTitle(e.target.value);
+              }}
             />
             <TextArea
               label="Module summary"
@@ -423,7 +487,9 @@ export function CurriculumPage({ user }: { user: User }) {
               rows={3}
               value={modSummary}
               maxLength={300}
-              onChange={(e) => { setModSummary(e.target.value); }}
+              onChange={(e) => {
+                setModSummary(e.target.value);
+              }}
             />
           </div>
         </Dialog>
@@ -431,11 +497,18 @@ export function CurriculumPage({ user }: { user: User }) {
         <Dialog
           open={Boolean(moreModule)}
           size="sm"
-          onClose={() => { setMoreModuleId(null); }}
+          onClose={() => {
+            setMoreModuleId(null);
+          }}
           title={moreModule ? `Module ${String(moreModule.order)}: ${moreModule.title}` : "Module options"}
           actions={
             <>
-              <Button variant="secondary" onClick={() => { setMoreModuleId(null); }}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setMoreModuleId(null);
+                }}
+              >
                 Close
               </Button>
               {modules.length > 1 && (
@@ -444,8 +517,12 @@ export function CurriculumPage({ user }: { user: User }) {
                   icon={icons.delete}
                   onClick={() => {
                     if (!moreModule) return;
-                    commitCurriculum(modules.filter((m) => m.id !== moreModule.id));
-                    setMoreModuleId(null);
+                    commitCurriculum(
+                      modules.filter((m) => m.id !== moreModule.id),
+                      () => {
+                        setMoreModuleId(null);
+                      },
+                    );
                   }}
                 >
                   Delete module
@@ -461,9 +538,12 @@ export function CurriculumPage({ user }: { user: User }) {
                     const copy = [...modules];
                     const [item] = copy.splice(fromIdx, 1);
                     if (item) copy.splice(toIdx, 0, item);
-                    commitCurriculum(copy);
+                    commitCurriculum(copy, () => {
+                      setMoreModuleId(null);
+                    });
+                  } else {
+                    setMoreModuleId(null);
                   }
-                  setMoreModuleId(null);
                 }}
               >
                 Move module
@@ -475,18 +555,27 @@ export function CurriculumPage({ user }: { user: User }) {
             label="Position"
             value={moveModulePos}
             options={modules.map((_, i) => ({ value: String(i + 1), label: `Position ${String(i + 1)}` }))}
-            onChange={(e) => { setMoveModulePos(e.target.value); }}
+            onChange={(e) => {
+              setMoveModulePos(e.target.value);
+            }}
           />
         </Dialog>
 
         <Dialog
           open={Boolean(lessonModal)}
           size="md"
-          onClose={() => { setLessonModal(null); }}
+          onClose={() => {
+            setLessonModal(null);
+          }}
           title={lessonModal?.mode === "add" ? "Add lesson outline" : "Edit lesson outline"}
           actions={
             <>
-              <Button variant="secondary" onClick={() => { setLessonModal(null); }}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setLessonModal(null);
+                }}
+              >
                 Cancel
               </Button>
               {lessonModal?.mode === "edit" &&
@@ -501,32 +590,43 @@ export function CurriculumPage({ user }: { user: User }) {
                             ? { ...m, lessons: m.lessons.filter((l) => l.id !== lessonModal.lessonId) }
                             : m,
                         ),
+                        () => {
+                          setLessonModal(null);
+                        },
                       );
-                      setLessonModal(null);
                     }}
                   >
                     Delete lesson
                   </Button>
                 )}
-              <Button variant="primary" onClick={submitLessonModal}>
+              <Button variant="primary" disabled={saveMutation.isPending} onClick={submitLessonModal}>
                 {lessonModal?.mode === "add" ? "Add lesson" : "Save lesson"}
               </Button>
             </>
           }
         >
           <div className="screen-stack">
+            {lessonModalError && (
+              <Alert tone="danger" announce>
+                {lessonModalError}
+              </Alert>
+            )}
             <TextField
               label="Lesson title"
               required
               value={lesTitle}
               maxLength={140}
-              onChange={(e) => { setLesTitle(e.target.value); }}
+              onChange={(e) => {
+                setLesTitle(e.target.value);
+              }}
             />
             <TextField
               label="Topics (comma-separated)"
               required
               value={lesTopics}
-              onChange={(e) => { setLesTopics(e.target.value); }}
+              onChange={(e) => {
+                setLesTopics(e.target.value);
+              }}
             />
             <TextField
               label="Estimated minutes"
@@ -534,14 +634,18 @@ export function CurriculumPage({ user }: { user: User }) {
               min={1}
               max={240}
               value={lesMinutes}
-              onChange={(e) => { setLesMinutes(e.target.value); }}
+              onChange={(e) => {
+                setLesMinutes(e.target.value);
+              }}
             />
             {lessonModal?.mode === "edit" && (
               <Select
                 label="Module"
                 value={lesTargetModuleId}
                 options={modules.map((m) => ({ value: m.id, label: `Module ${String(m.order)}: ${m.title}` }))}
-                onChange={(e) => { setLesTargetModuleId(e.target.value); }}
+                onChange={(e) => {
+                  setLesTargetModuleId(e.target.value);
+                }}
               />
             )}
             <div className="screen-stack screen-stack--tight">
@@ -551,7 +655,9 @@ export function CurriculumPage({ user }: { user: User }) {
                   key={obj.id}
                   label={`${obj.id}: ${obj.text}`}
                   checked={lesObjectives.includes(obj.id)}
-                  onChange={() => { toggleObjective(obj.id); }}
+                  onChange={() => {
+                    toggleObjective(obj.id);
+                  }}
                 />
               ))}
             </div>
@@ -560,4 +666,9 @@ export function CurriculumPage({ user }: { user: User }) {
       </S07Curriculum>
     </ShellLayout>
   );
+}
+
+export function CurriculumPage({ user }: { user: User }) {
+  const { courseId = "" } = useParams();
+  return <CurriculumEditorInner key={courseId} courseId={courseId} user={user} />;
 }

@@ -307,10 +307,15 @@ describe("Phase 4 interactive editors and regeneration UI (S07/S08/S09)", () => 
     renderApp(`/courses/${COURSE_ID}/curriculum`);
     expect(await screen.findByText("Drop Priority & First Vehicle")).toBeInTheDocument();
 
-    // Rename module 1 -> triggers 409 first -> Keep mine saves on top of v4 -> v5
+    // Rename module 1: blank title shows validation alert INSIDE the open modal dialog
     await user.click(screen.getByRole("button", { name: "Rename module 1" }));
     const titleInput = screen.getByLabelText(/^Module title/);
     await user.clear(titleInput);
+    await user.click(screen.getByRole("button", { name: "Save module" }));
+    const moduleDialog = screen.getByRole("dialog", { name: "Rename module" });
+    expect(moduleDialog).toHaveTextContent("Module title (at least 3 characters) and summary are required.");
+
+    // Rename module 1 -> triggers 409 first -> Keep mine saves on top of v4 -> v5
     await user.type(titleInput, "Early Drop Refined");
     await user.click(screen.getByRole("button", { name: "Save module" }));
 
@@ -319,6 +324,17 @@ describe("Phase 4 interactive editors and regeneration UI (S07/S08/S09)", () => 
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Keep mine" }));
     expect(await screen.findByText("Early Drop Refined")).toBeInTheDocument();
+
+    // Add module -> updates course to 3 modules
+    await user.click(screen.getByRole("button", { name: "Add module" }));
+    await user.click(screen.getByRole("button", { name: "Save module" }));
+    expect(await screen.findByText(/Module 3: New Module/)).toBeInTheDocument();
+
+    // Add lesson to module 1
+    await user.click(screen.getByRole("button", { name: "Add lesson to module 1" }));
+    await user.type(screen.getByLabelText(/^Lesson title/), "Added Drop Timing Lesson");
+    await user.click(screen.getByRole("button", { name: "Add lesson" }));
+    expect(await screen.findByText("Added Drop Timing Lesson")).toBeInTheDocument();
 
     // Trigger module regeneration with instructions
     const regenBtns = screen.getAllByRole("button", { name: "Regenerate module" });
@@ -447,10 +463,18 @@ describe("Phase 4 interactive editors and regeneration UI (S07/S08/S09)", () => 
     });
   });
 
-  it("supports assessment add, edit, reorder, delete, and viewer read-only mode", async () => {
-    const user = userEvent.setup();
-    let items = makeItems();
-    const reorderedPayloads: string[][] = [];
+  it("handles in-flight autosave queue, drills error, opinion, and cross-lesson reset", async () => {
+    let lesson1 = makeLesson(2);
+    const lesson2: Lesson = {
+      ...makeLesson(2),
+      id: LES2_ID,
+      title: "Compound Scouting",
+      explanation: "Separate Lesson 2 content.",
+    };
+    const putHistory: { base_version: number; explanation: string }[] = [];
+    let deferFirstPut = true;
+    let triggerConflictOnNextPut = false;
+    let resolveFirstPut: ((res: Response) => void) | null = null;
 
     fetchMock.mockImplementation((input, init) => {
       const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
@@ -459,7 +483,123 @@ describe("Phase 4 interactive editors and regeneration UI (S07/S08/S09)", () => 
       if (url === "/api/v1/game-packs") {
         return Promise.resolve(json(200, [{ id: "bgmi", name: "BGMI", patch_version: "4.7.0", enabled: true }]));
       }
+      if (url === "/api/v1/game-packs/bgmi") return Promise.resolve(json(200, BGMI_PACK));
       if (url === `/api/v1/courses/${COURSE_ID}`) return Promise.resolve(json(200, makeCourse()));
+      if (url === `/api/v1/courses/${COURSE_ID}/history`) return Promise.resolve(json(200, []));
+      if (url === `/api/v1/courses/${COURSE_ID}/lessons/${LES1_ID}` && method === "GET") {
+        return Promise.resolve(json(200, lesson1));
+      }
+      if (url === `/api/v1/courses/${COURSE_ID}/lessons/${LES2_ID}` && method === "GET") {
+        return Promise.resolve(json(200, lesson2));
+      }
+      if (url === `/api/v1/courses/${COURSE_ID}/lessons/${LES1_ID}` && method === "PUT") {
+        const body = parseBody(init) as {
+          explanation: string;
+          claims: { text: string; source_ids?: string[] }[];
+          base_version: number;
+        };
+        if (triggerConflictOnNextPut) {
+          triggerConflictOnNextPut = false;
+          return Promise.resolve(json(409, { type: "about:blank", title: "Conflict", status: 409 }));
+        }
+        putHistory.push({ base_version: body.base_version, explanation: body.explanation });
+        const buildResp = () => {
+          lesson1 = {
+            ...lesson1,
+            explanation: body.explanation,
+            claims: body.claims.map((c) => ({
+              text: c.text,
+              verification: c.source_ids?.length
+                ? { status: "verified", source_ids: c.source_ids }
+                : { status: "unverified" },
+            })),
+            meta: { ...lesson1.meta, version: body.base_version + 1 },
+          };
+          return json(200, lesson1);
+        };
+        if (deferFirstPut) {
+          deferFirstPut = false;
+          return new Promise<Response>((resolve) => {
+            resolveFirstPut = () => {
+              resolve(buildResp());
+            };
+          });
+        }
+        return Promise.resolve(buildResp());
+      }
+      return Promise.resolve(json(404, { type: "about:blank", title: "Not Found", status: 404 }));
+    });
+
+    renderApp(`/courses/${COURSE_ID}/lessons/${LES1_ID}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit lesson content" }));
+
+    // Clear Primary drill title -> renders invalidBlock alert for drills right under Drill section
+    const drillInput = screen.getByLabelText("Primary drill title");
+    fireEvent.change(drillInput, { target: { value: "   " } });
+    expect(
+      await screen.findByText("Every drill title, instruction step, duration, and success criterion must be valid."),
+    ).toBeInTheDocument();
+    fireEvent.change(drillInput, { target: { value: "Timed Loot Drill" } });
+
+    // Trigger first save via Save now -> holds in-flight while user types newer text
+    const expInput = screen.getByLabelText(/^Explanation/);
+    fireEvent.change(expInput, { target: { value: "First in-flight edit." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save now" }));
+    await waitFor(() => {
+      expect(resolveFirstPut).not.toBeNull();
+    });
+
+    // User keeps typing while PUT #1 is still in flight
+    fireEvent.change(expInput, { target: { value: "Second queued edit after in-flight." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save now" }));
+
+    // Resolve PUT #1 -> must preserve newer keystrokes & immediately dispatch PUT #2 with base_version=3
+    act(() => {
+      resolveFirstPut?.(new Response(null));
+    });
+    await waitFor(() => {
+      expect(putHistory).toEqual([
+        { base_version: 2, explanation: "First in-flight edit." },
+        { base_version: 3, explanation: "Second queued edit after in-flight." },
+      ]);
+    });
+    expect(screen.getByLabelText(/^Explanation/)).toHaveValue("Second queued edit after in-flight.");
+
+    // Mark claim as opinion removes unverified claim immediately
+    fireEvent.click(screen.getByRole("button", { name: "Mark as opinion" }));
+    await waitFor(() => {
+      expect(screen.getByText("0 verified · 0 unverified")).toBeInTheDocument();
+    });
+
+    // Trigger 409 on Lesson 1 -> navigate to Lesson 2 -> conflict dialog MUST reset & not leak
+    triggerConflictOnNextPut = true;
+    fireEvent.change(screen.getByLabelText(/^Explanation/), { target: { value: "Conflicting text." } });
+    fireEvent.click(screen.getByRole("button", { name: "Save now" }));
+    expect(
+      await screen.findByText("Someone saved a newer version while you were editing"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("link", { name: /1\.2 Compound Scouting/ }));
+    expect(await screen.findByText("Separate Lesson 2 content.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("supports assessment add, edit, reorder, delete, regenerate, and non-editable status gates", async () => {
+    const user = userEvent.setup();
+    let items = makeItems();
+    const reorderedPayloads: string[][] = [];
+    const deletedIds: string[] = [];
+    const regenIds: string[] = [];
+    let currentCourse = makeCourse();
+
+    fetchMock.mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+      const method = init?.method ?? "GET";
+      if (url === "/api/v1/auth/session") return Promise.resolve(json(200, DESIGNER));
+      if (url === "/api/v1/game-packs") {
+        return Promise.resolve(json(200, [{ id: "bgmi", name: "BGMI", patch_version: "4.7.0", enabled: true }]));
+      }
+      if (url === `/api/v1/courses/${COURSE_ID}`) return Promise.resolve(json(200, currentCourse));
       if (url === `/api/v1/courses/${COURSE_ID}/history`) return Promise.resolve(json(200, []));
       if (url === `/api/v1/courses/${COURSE_ID}/assessment-items` && method === "GET") {
         return Promise.resolve(json(200, items));
@@ -475,6 +615,15 @@ describe("Phase 4 interactive editors and regeneration UI (S07/S08/S09)", () => 
         items = [...items, created];
         return Promise.resolve(json(201, created));
       }
+      if (url.startsWith(`/api/v1/courses/${COURSE_ID}/assessment-items/`) && method === "PUT" && !url.endsWith("/order")) {
+        const body = parseBody(init) as Partial<AssessmentItem> & { base_version: number };
+        const id = url.split("/").pop() ?? "";
+        items = items.map((x) =>
+          x.id === id ? { ...x, ...body, meta: { ...x.meta, version: body.base_version + 1 } } : x,
+        );
+        const updated = items.find((x) => x.id === id);
+        return Promise.resolve(json(200, updated));
+      }
       if (url === `/api/v1/courses/${COURSE_ID}/assessment-items/order` && method === "PUT") {
         const { item_ids } = parseBody(init) as { item_ids: string[] };
         reorderedPayloads.push(item_ids);
@@ -484,8 +633,23 @@ describe("Phase 4 interactive editors and regeneration UI (S07/S08/S09)", () => 
         return Promise.resolve(json(200, items));
       }
       if (url === `/api/v1/courses/${COURSE_ID}/assessment-items/${ITM2_ID}` && method === "DELETE") {
+        deletedIds.push(ITM2_ID);
         items = items.filter((x) => x.id !== ITM2_ID);
         return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url === `/api/v1/courses/${COURSE_ID}/regenerations` && method === "POST") {
+        const body = parseBody(init) as { target_id: string };
+        regenIds.push(body.target_id);
+        return Promise.resolve(
+          json(202, {
+            id: "run_01JF0000000000000000000077",
+            course_id: COURSE_ID,
+            kind: "regeneration",
+            status: "queued",
+            created_at: "2026-12-11T10:12:00Z",
+            steps: [],
+          }),
+        );
       }
       return Promise.resolve(json(404, { type: "about:blank", title: "Not Found", status: 404 }));
     });
@@ -499,18 +663,48 @@ describe("Phase 4 interactive editors and regeneration UI (S07/S08/S09)", () => 
       expect(reorderedPayloads).toEqual([[ITM2_ID, ITM1_ID, ITM3_ID]]);
     });
 
-    // Add a short_answer item
-    await user.click(screen.getByRole("button", { name: "Add item" }));
-    await user.selectOptions(screen.getByLabelText("Item type"), "short_answer");
-    await user.type(screen.getByLabelText(/^Question stem/), "Why scout ridges before driving?");
-    await user.type(screen.getByLabelText(/^Model answer/), "Avoids unexpected ridge crossfires.");
-    await user.type(screen.getByLabelText(/^Marking points/), "Identifies crossfire check");
-    await user.type(screen.getByLabelText(/^Explanation/), "Scouting prevents blind vehicle ambushes.");
-    await user.click(screen.getByRole("button", { name: "Create item" }));
-    expect(await screen.findByText("Why scout ridges before driving?")).toBeInTheDocument();
+    // Edit open item (ITM2)
+    await user.click(screen.getByRole("button", { name: "Edit item" }));
+    const stemInput = screen.getByLabelText(/^Question stem/);
+    await user.clear(stemInput);
+    await user.type(stemInput, "Edited scouting cues stem.");
+    await user.click(screen.getByRole("button", { name: "Save item" }));
+    expect(await screen.findByText("Edited scouting cues stem.")).toBeInTheDocument();
 
-    // Viewer read-only enforcement on assessments
+    // Regenerate ITM2
+    await user.click(screen.getByRole("button", { name: "Regenerate item" }));
+    const confirmItemRegen = screen.getAllByRole("button", { name: "Regenerate item" }).at(-1);
+    if (confirmItemRegen) await user.click(confirmItemRegen);
+    await waitFor(() => {
+      expect(regenIds).toEqual([ITM2_ID]);
+    });
+
+    // Delete ITM2 via confirmation dialog
+    await user.click(screen.getByRole("button", { name: "Delete item" }));
+    await user.click(screen.getByRole("button", { name: "Delete item 1" }));
+    await waitFor(() => {
+      expect(deletedIds).toEqual([ITM2_ID]);
+    });
+
+    // Add a true_false item
+    await user.click(screen.getByRole("button", { name: "Add item" }));
+    await user.selectOptions(screen.getByLabelText("Item type"), "true_false");
+    await user.type(screen.getByLabelText(/^Question stem/), "Vehicles preserve rotation options.");
+    await user.type(screen.getByLabelText(/^Explanation/), "Vehicles reduce late zone damage.");
+    await user.click(screen.getByRole("button", { name: "Create item" }));
+    expect(await screen.findByText("Vehicles preserve rotation options.")).toBeInTheDocument();
+
+    // Non-editable rejected course hides Add/Edit/Delete buttons even for Designer
     cleanup();
+    currentCourse = { ...makeCourse(), status: "rejected" };
+    renderApp(`/courses/${COURSE_ID}/assessments`);
+    expect(await screen.findByText("When should squads secure a rotation vehicle?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add item" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit item" })).not.toBeInTheDocument();
+
+    // Viewer read-only enforcement on editable course
+    cleanup();
+    currentCourse = makeCourse();
     fetchMock.mockImplementation((input) => {
       const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
       if (url === "/api/v1/auth/session") return Promise.resolve(json(200, VIEWER));

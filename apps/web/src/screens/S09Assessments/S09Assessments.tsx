@@ -32,6 +32,7 @@ export interface S09AssessmentsProps {
   save?: SaveState;
   /** The delete confirmation, naming the item by its number. */
   confirmDelete?: number;
+  editable?: boolean;
   validationError?: string;
   onModuleChange?: (moduleId: string) => void;
   onAddItem?: () => void;
@@ -60,6 +61,7 @@ export function S09Assessments({
   openItemId,
   save = "saved",
   confirmDelete,
+  editable = true,
   validationError,
   onModuleChange,
   onAddItem,
@@ -75,7 +77,7 @@ export function S09Assessments({
   children,
 }: S09AssessmentsProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const designer = user.roles.includes("designer");
+  const designer = user.roles.includes("designer") && editable;
   const base = `/courses/${course.id}`;
   const title = course.frame?.title ?? course.input.topic;
   const modules = course.modules ?? [];

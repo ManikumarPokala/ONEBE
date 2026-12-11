@@ -1,15 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useParams } from "react-router";
 
 import {
   api,
+  ApiError,
   type AssessmentItem,
   type AssessmentItemCreate,
   type AssessmentItemEdit,
   type ClaimEdit,
   type User,
 } from "../api";
+import { Alert } from "../components/Alert/Alert";
 import { Button } from "../components/Button/Button";
 import { Checkbox } from "../components/Choice/Checkbox";
 import { Dialog } from "../components/Dialog/Dialog";
@@ -31,8 +33,7 @@ function claimEdits(item?: AssessmentItem): ClaimEdit[] | undefined {
   }));
 }
 
-export function AssessmentsPage({ user }: { user: User }) {
-  const { courseId = "" } = useParams();
+function AssessmentsEditorInner({ courseId, user }: { courseId: string; user: User }) {
   const queryClient = useQueryClient();
   const { courseQuery, activeRun } = useCourseBase(courseId);
   const [selectedModuleId, setSelectedModuleId] = useState("");
@@ -40,17 +41,21 @@ export function AssessmentsPage({ user }: { user: User }) {
   const [save, setSave] = useState<SaveState>("saved");
   const [validationError, setValidationError] = useState<string | undefined>(undefined);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const lastRetryRef = useRef<(() => void) | null>(null);
 
   const [regenItemId, setRegenItemId] = useState<string | null>(null);
   const [regenInstructions, setRegenInstructions] = useState("");
+  const [regenError, setRegenError] = useState<string | undefined>(undefined);
 
-  // Shared modal for Add / Edit item
   const [itemModal, setItemModal] = useState<{ mode: "add" | "edit"; item?: AssessmentItem } | null>(null);
+  const [modalError, setModalError] = useState<string | undefined>(undefined);
+  const [conflictEdit, setConflictEdit] = useState<{ itemId: string; body: AssessmentItemEdit } | null>(null);
   const [formType, setFormType] = useState<AssessmentType>("multiple_choice");
   const [formDifficulty, setFormDifficulty] = useState<SkillLevel>("intermediate");
   const [formLessonId, setFormLessonId] = useState("");
   const [formObjectives, setFormObjectives] = useState<string[]>([]);
   const [formStem, setFormStem] = useState("");
+  const [formCorrectAnswer, setFormCorrectAnswer] = useState(true);
   const [formExplanation, setFormExplanation] = useState("");
   const [formOptions, setFormOptions] = useState<AssessmentOption[]>([
     { id: "a", text: "", correct: true, rationale: "" },
@@ -79,17 +84,22 @@ export function AssessmentsPage({ user }: { user: User }) {
     mutationFn: (body: AssessmentItemCreate) => api.createAssessmentItem(courseId, body),
     onMutate: () => {
       setSave("saving");
-      setValidationError(undefined);
+      setModalError(undefined);
     },
     onSuccess: (created) => {
       setSave("saved");
+      setModalError(undefined);
+      lastRetryRef.current = null;
       setItemModal(null);
       setOpenItemId(created.id);
       invalidateItems();
     },
-    onError: (err) => {
+    onError: (err, body) => {
       setSave("error");
-      setValidationError(extractProblemMessage(err));
+      lastRetryRef.current = () => {
+        createMutation.mutate(body);
+      };
+      setModalError(extractProblemMessage(err));
     },
   });
 
@@ -98,16 +108,27 @@ export function AssessmentsPage({ user }: { user: User }) {
       api.updateAssessmentItem(courseId, vars.itemId, vars.body),
     onMutate: () => {
       setSave("saving");
-      setValidationError(undefined);
+      setModalError(undefined);
     },
     onSuccess: () => {
       setSave("saved");
+      setModalError(undefined);
+      setConflictEdit(null);
+      lastRetryRef.current = null;
       setItemModal(null);
       invalidateItems();
     },
-    onError: (err) => {
+    onError: (err, vars) => {
       setSave("error");
-      setValidationError(extractProblemMessage(err));
+      if (err instanceof ApiError && err.status === 409) {
+        setItemModal(null);
+        setConflictEdit(vars);
+        return;
+      }
+      lastRetryRef.current = () => {
+        updateMutation.mutate(vars);
+      };
+      setModalError(extractProblemMessage(err));
     },
   });
 
@@ -119,11 +140,16 @@ export function AssessmentsPage({ user }: { user: User }) {
     },
     onSuccess: () => {
       setSave("saved");
+      lastRetryRef.current = null;
       setConfirmDeleteId(null);
       invalidateItems();
     },
-    onError: (err) => {
+    onError: (err, itemId) => {
       setSave("error");
+      lastRetryRef.current = () => {
+        deleteMutation.mutate(itemId);
+      };
+      setConfirmDeleteId(null);
       setValidationError(extractProblemMessage(err));
     },
   });
@@ -136,11 +162,15 @@ export function AssessmentsPage({ user }: { user: User }) {
     },
     onSuccess: (updatedList) => {
       setSave("saved");
+      lastRetryRef.current = null;
       queryClient.setQueryData(["course-items", courseId], updatedList);
       void queryClient.invalidateQueries({ queryKey: ["course-versions", courseId] });
     },
-    onError: (err) => {
+    onError: (err, itemIds) => {
       setSave("error");
+      lastRetryRef.current = () => {
+        reorderMutation.mutate(itemIds);
+      };
       setValidationError(extractProblemMessage(err));
     },
   });
@@ -152,15 +182,18 @@ export function AssessmentsPage({ user }: { user: User }) {
         target_id: itemId,
         ...(regenInstructions.trim() ? { instructions: regenInstructions.trim() } : {}),
       }),
+    onMutate: () => {
+      setRegenError(undefined);
+    },
     onSuccess: () => {
       setRegenItemId(null);
       setRegenInstructions("");
-      setValidationError(undefined);
+      setRegenError(undefined);
       void queryClient.invalidateQueries({ queryKey: ["course", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-runs", courseId] });
     },
     onError: (err) => {
-      setValidationError(extractProblemMessage(err));
+      setRegenError(extractProblemMessage(err));
     },
   });
 
@@ -195,6 +228,7 @@ export function AssessmentsPage({ user }: { user: User }) {
     setFormLessonId(moduleLessons[0]?.id ?? "");
     setFormObjectives([firstObj]);
     setFormStem("");
+    setFormCorrectAnswer(true);
     setFormExplanation("");
     setFormOptions([
       { id: "a", text: "Coordinated utility and trade positioning", correct: true, rationale: "Preserves squad leverage." },
@@ -205,7 +239,7 @@ export function AssessmentsPage({ user }: { user: User }) {
     setFormTitle("");
     setFormBrief("");
     setFormDeliverables("");
-    setValidationError(undefined);
+    setModalError(undefined);
     setItemModal({ mode: "add" });
   };
 
@@ -217,6 +251,7 @@ export function AssessmentsPage({ user }: { user: User }) {
     setFormLessonId(item.lesson_id ?? "");
     setFormObjectives([...item.objective_ids]);
     setFormStem(item.stem ?? "");
+    setFormCorrectAnswer(item.correct_answer ?? true);
     setFormExplanation(item.explanation ?? "");
     setFormOptions(
       item.options?.map((o) => ({ ...o })) ?? [
@@ -229,7 +264,7 @@ export function AssessmentsPage({ user }: { user: User }) {
     setFormTitle(item.title ?? "");
     setFormBrief(item.brief ?? "");
     setFormDeliverables((item.deliverables ?? []).join("\n"));
-    setValidationError(undefined);
+    setModalError(undefined);
     setItemModal({ mode: "edit", item });
   };
 
@@ -244,28 +279,46 @@ export function AssessmentsPage({ user }: { user: User }) {
       ...(itemModal.item?.claims ? { claims: claimEdits(itemModal.item) } : {}),
     };
     if (formType === "multiple_choice" || formType === "multiple_select") {
+      if (!formStem.trim() || !formExplanation.trim()) {
+        setModalError("Question stem and explanation are required.");
+        return;
+      }
       base.stem = formStem.trim();
       base.options = formOptions.map((o) => ({ ...o, text: o.text.trim(), rationale: o.rationale.trim() }));
       base.explanation = formExplanation.trim();
     } else if (formType === "true_false") {
+      if (!formStem.trim() || !formExplanation.trim()) {
+        setModalError("Statement and explanation are required.");
+        return;
+      }
       base.stem = formStem.trim();
-      base.correct_answer = itemModal.item?.correct_answer ?? true;
+      base.correct_answer = formCorrectAnswer;
       base.explanation = formExplanation.trim();
     } else if (formType === "short_answer") {
+      const points = formMarkingPoints
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (!formStem.trim() || !formModelAnswer.trim() || points.length === 0 || !formExplanation.trim()) {
+        setModalError("Question stem, model answer, marking points, and explanation are required.");
+        return;
+      }
       base.stem = formStem.trim();
       base.model_answer = formModelAnswer.trim();
-      base.marking_points = formMarkingPoints
-        .split("\n")
-        .map((s) => s.trim())
-        .filter(Boolean);
+      base.marking_points = points;
       base.explanation = formExplanation.trim();
     } else {
-      base.title = formTitle.trim();
-      base.brief = formBrief.trim();
-      base.deliverables = formDeliverables
+      const deliverables = formDeliverables
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean);
+      if (!formTitle.trim() || !formBrief.trim() || deliverables.length === 0) {
+        setModalError("Assignment title, brief, and at least one deliverable are required.");
+        return;
+      }
+      base.title = formTitle.trim();
+      base.brief = formBrief.trim();
+      base.deliverables = deliverables;
       base.rubric = itemModal.item?.rubric ?? {
         levels: [
           { id: "developing", label: "Developing", points: 1 },
@@ -284,6 +337,7 @@ export function AssessmentsPage({ user }: { user: User }) {
       };
     }
 
+    setModalError(undefined);
     if (itemModal.mode === "add") {
       createMutation.mutate(base);
     } else if (itemModal.item) {
@@ -319,6 +373,7 @@ export function AssessmentsPage({ user }: { user: User }) {
         items={visibleItems}
         moduleId={moduleId}
         openItemId={openItemId ?? visibleItems[0]?.id}
+        editable={canEdit}
         save={save}
         validationError={validationError}
         confirmDelete={confirmDeleteIndex}
@@ -332,19 +387,31 @@ export function AssessmentsPage({ user }: { user: User }) {
         onAddItem={canEdit ? openAddDialog : undefined}
         onEditItem={canEdit ? openEditDialog : undefined}
         onMoveItem={canEdit ? handleMoveItem : undefined}
-        onDeleteItem={canEdit ? (id) => { setConfirmDeleteId(id); } : undefined}
+        onDeleteItem={
+          canEdit
+            ? (id) => {
+                setConfirmDeleteId(id);
+              }
+            : undefined
+        }
         onConfirmDelete={() => {
           if (confirmDeleteId) deleteMutation.mutate(confirmDeleteId);
         }}
-        onCancelDelete={() => { setConfirmDeleteId(null); }}
+        onCancelDelete={() => {
+          setConfirmDeleteId(null);
+        }}
         onRegenerateItem={
           canEdit
             ? (id) => {
                 setRegenInstructions("");
+                setRegenError(undefined);
                 setRegenItemId(id);
               }
             : undefined
         }
+        onRetrySave={() => {
+          lastRetryRef.current?.();
+        }}
         onRetry={() => {
           void courseQuery.refetch();
           void itemsQuery.refetch();
@@ -353,11 +420,18 @@ export function AssessmentsPage({ user }: { user: User }) {
         <Dialog
           open={Boolean(itemModal)}
           size="md"
-          onClose={() => { setItemModal(null); }}
+          onClose={() => {
+            setItemModal(null);
+          }}
           title={itemModal?.mode === "add" ? "Add assessment item" : "Edit assessment item"}
           actions={
             <>
-              <Button variant="secondary" onClick={() => { setItemModal(null); }}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setItemModal(null);
+                }}
+              >
                 Cancel
               </Button>
               <Button
@@ -371,16 +445,25 @@ export function AssessmentsPage({ user }: { user: User }) {
           }
         >
           <div className="screen-stack">
+            {modalError && (
+              <Alert tone="danger" announce>
+                {modalError}
+              </Alert>
+            )}
             {itemModal?.mode === "add" && (
               <Select
                 label="Item type"
                 value={formType}
                 options={[
                   { value: "multiple_choice", label: "Multiple choice" },
+                  { value: "multiple_select", label: "Multiple select" },
+                  { value: "true_false", label: "True / False" },
                   { value: "short_answer", label: "Short answer" },
                   { value: "assignment", label: "Assignment" },
                 ]}
-                onChange={(e) => { setFormType(e.target.value as AssessmentType); }}
+                onChange={(e) => {
+                  setFormType(e.target.value as AssessmentType);
+                }}
               />
             )}
             <Select
@@ -392,14 +475,18 @@ export function AssessmentsPage({ user }: { user: User }) {
                 { value: "advanced", label: "Advanced" },
                 { value: "pro", label: "Pro" },
               ]}
-              onChange={(e) => { setFormDifficulty(e.target.value as SkillLevel); }}
+              onChange={(e) => {
+                setFormDifficulty(e.target.value as SkillLevel);
+              }}
             />
             <Select
               label="Linked lesson (optional)"
               placeholder="Module-wide"
               value={formLessonId}
               options={moduleLessons.map((l) => ({ value: l.id, label: `${String(l.order)}. ${l.title}` }))}
-              onChange={(e) => { setFormLessonId(e.target.value); }}
+              onChange={(e) => {
+                setFormLessonId(e.target.value);
+              }}
             />
             {formType === "assignment" ? (
               <>
@@ -407,21 +494,27 @@ export function AssessmentsPage({ user }: { user: User }) {
                   label="Assignment title"
                   required
                   value={formTitle}
-                  onChange={(e) => { setFormTitle(e.target.value); }}
+                  onChange={(e) => {
+                    setFormTitle(e.target.value);
+                  }}
                 />
                 <TextArea
                   label="Assignment brief"
                   required
                   rows={3}
                   value={formBrief}
-                  onChange={(e) => { setFormBrief(e.target.value); }}
+                  onChange={(e) => {
+                    setFormBrief(e.target.value);
+                  }}
                 />
                 <TextArea
                   label="Deliverables (one per line)"
                   required
                   rows={2}
                   value={formDeliverables}
-                  onChange={(e) => { setFormDeliverables(e.target.value); }}
+                  onChange={(e) => {
+                    setFormDeliverables(e.target.value);
+                  }}
                 />
               </>
             ) : (
@@ -431,8 +524,19 @@ export function AssessmentsPage({ user }: { user: User }) {
                   required
                   rows={2}
                   value={formStem}
-                  onChange={(e) => { setFormStem(e.target.value); }}
+                  onChange={(e) => {
+                    setFormStem(e.target.value);
+                  }}
                 />
+                {formType === "true_false" && (
+                  <Checkbox
+                    label="Statement is true"
+                    checked={formCorrectAnswer}
+                    onChange={() => {
+                      setFormCorrectAnswer((v) => !v);
+                    }}
+                  />
+                )}
                 {(formType === "multiple_choice" || formType === "multiple_select") && (
                   <div className="screen-stack screen-stack--tight">
                     {formOptions.map((opt, idx) => (
@@ -441,30 +545,33 @@ export function AssessmentsPage({ user }: { user: User }) {
                           label={`Option ${opt.id.toUpperCase()} text`}
                           required
                           value={opt.text}
-                          onChange={(e) => { setFormOptions((prev) =>
+                          onChange={(e) => {
+                            setFormOptions((prev) =>
                               prev.map((o, oi) => (oi === idx ? { ...o, text: e.target.value } : o)),
-                            ); }
-                          }
+                            );
+                          }}
                         />
                         <Checkbox
                           label={`Option ${opt.id.toUpperCase()} is correct`}
                           checked={opt.correct}
-                          onChange={() => { setFormOptions((prev) =>
+                          onChange={() => {
+                            setFormOptions((prev) =>
                               prev.map((o, oi) => ({
                                 ...o,
                                 correct: formType === "multiple_choice" ? oi === idx : oi === idx ? !o.correct : o.correct,
                               })),
-                            ); }
-                          }
+                            );
+                          }}
                         />
                         <TextField
                           label={`Option ${opt.id.toUpperCase()} rationale`}
                           required
                           value={opt.rationale}
-                          onChange={(e) => { setFormOptions((prev) =>
+                          onChange={(e) => {
+                            setFormOptions((prev) =>
                               prev.map((o, oi) => (oi === idx ? { ...o, rationale: e.target.value } : o)),
-                            ); }
-                          }
+                            );
+                          }}
                         />
                       </div>
                     ))}
@@ -477,14 +584,18 @@ export function AssessmentsPage({ user }: { user: User }) {
                       required
                       rows={2}
                       value={formModelAnswer}
-                      onChange={(e) => { setFormModelAnswer(e.target.value); }}
+                      onChange={(e) => {
+                        setFormModelAnswer(e.target.value);
+                      }}
                     />
                     <TextArea
                       label="Marking points (one per line)"
                       required
                       rows={2}
                       value={formMarkingPoints}
-                      onChange={(e) => { setFormMarkingPoints(e.target.value); }}
+                      onChange={(e) => {
+                        setFormMarkingPoints(e.target.value);
+                      }}
                     />
                   </>
                 )}
@@ -493,7 +604,9 @@ export function AssessmentsPage({ user }: { user: User }) {
                   required
                   rows={2}
                   value={formExplanation}
-                  onChange={(e) => { setFormExplanation(e.target.value); }}
+                  onChange={(e) => {
+                    setFormExplanation(e.target.value);
+                  }}
                 />
               </>
             )}
@@ -504,14 +617,15 @@ export function AssessmentsPage({ user }: { user: User }) {
                   key={obj.id}
                   label={`${obj.id}: ${obj.text}`}
                   checked={formObjectives.includes(obj.id)}
-                  onChange={() => { setFormObjectives((prev) =>
+                  onChange={() => {
+                    setFormObjectives((prev) =>
                       prev.includes(obj.id)
                         ? prev.length > 1
                           ? prev.filter((id) => id !== obj.id)
                           : prev
                         : [...prev, obj.id],
-                    ); }
-                  }
+                    );
+                  }}
                 />
               ))}
             </div>
@@ -519,14 +633,71 @@ export function AssessmentsPage({ user }: { user: User }) {
         </Dialog>
 
         <Dialog
+          open={conflictEdit !== null}
+          size="md"
+          onClose={() => {
+            setConflictEdit(null);
+          }}
+          title="Someone saved a newer version while you were editing"
+          description="Your assessment edit used an older version number. Keep mine saves your changes on top of the latest item version."
+          actions={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setConflictEdit(null);
+                  setSave("saved");
+                  void itemsQuery.refetch();
+                }}
+              >
+                Discard mine
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  if (!conflictEdit) return;
+                  void api
+                    .listAssessmentItems(courseId)
+                    .then((fresh) => {
+                      const target = fresh.find((x) => x.id === conflictEdit.itemId);
+                      if (target) {
+                        updateMutation.mutate({
+                          itemId: conflictEdit.itemId,
+                          body: { ...conflictEdit.body, base_version: target.meta.version },
+                        });
+                      } else {
+                        setConflictEdit(null);
+                        setValidationError("This assessment item was deleted in a newer version.");
+                      }
+                    })
+                    .catch((err: unknown) => {
+                      setConflictEdit(null);
+                      setValidationError(extractProblemMessage(err));
+                    });
+                }}
+              >
+                Keep mine
+              </Button>
+            </>
+          }
+        />
+
+        <Dialog
           open={regenItemId !== null}
           size="md"
-          onClose={() => { setRegenItemId(null); }}
+          onClose={() => {
+            setRegenItemId(null);
+          }}
           title="Regenerate assessment item?"
           description="Only this assessment item is replaced by the Refinement agent; lessons and other items remain unchanged."
           actions={
             <>
-              <Button variant="secondary" onClick={() => { setRegenItemId(null); }}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setRegenItemId(null);
+                }}
+              >
                 Cancel
               </Button>
               <Button
@@ -542,15 +713,29 @@ export function AssessmentsPage({ user }: { user: User }) {
             </>
           }
         >
-          <TextArea
-            label="Instructions (optional)"
-            rows={3}
-            value={regenInstructions}
-            maxLength={2000}
-            onChange={(e) => { setRegenInstructions(e.target.value); }}
-          />
+          <div className="screen-stack">
+            {regenError && (
+              <Alert tone="danger" announce>
+                {regenError}
+              </Alert>
+            )}
+            <TextArea
+              label="Instructions (optional)"
+              rows={3}
+              value={regenInstructions}
+              maxLength={2000}
+              onChange={(e) => {
+                setRegenInstructions(e.target.value);
+              }}
+            />
+          </div>
         </Dialog>
       </S09Assessments>
     </ShellLayout>
   );
+}
+
+export function AssessmentsPage({ user }: { user: User }) {
+  const { courseId = "" } = useParams();
+  return <AssessmentsEditorInner key={courseId} courseId={courseId} user={user} />;
 }

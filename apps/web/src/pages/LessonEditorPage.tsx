@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import { api, ApiError, type ClaimEdit, type Lesson, type LessonEdit, type User } from "../api";
+import { Alert } from "../components/Alert/Alert";
 import { Button } from "../components/Button/Button";
 import { Checkbox } from "../components/Choice/Checkbox";
 import { Dialog } from "../components/Dialog/Dialog";
@@ -72,8 +73,7 @@ function validateLessonDraft(draft: LessonEdit): { block: "tactical_breakdowns" 
   return null;
 }
 
-export function LessonPage({ user }: { user: User }) {
-  const { courseId = "", lessonId = "" } = useParams();
+function LessonEditorInner({ courseId, lessonId, user }: { courseId: string; lessonId: string; user: User }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { packsQuery, courseQuery, activeRun } = useCourseBase(courseId);
@@ -93,11 +93,8 @@ export function LessonPage({ user }: { user: User }) {
   });
 
   const [editing, setEditing] = useState(false);
-  const [draftState, setDraftState] = useState<{
-    lessonId: string;
-    baseVersion: number;
-    edit: LessonEdit;
-  } | null>(null);
+  const [draft, setDraft] = useState<LessonEdit | null>(null);
+  const [minutesInput, setMinutesInput] = useState<string | null>(null);
   const [save, setSave] = useState<SaveState>("saved");
   const [validationError, setValidationError] = useState<string | undefined>(undefined);
   const [invalidBlock, setInvalidBlock] = useState<{ block: "tactical_breakdowns" | "drills"; message: string } | undefined>(
@@ -107,15 +104,24 @@ export function LessonPage({ user }: { user: User }) {
 
   const [sourceModalClaim, setSourceModalClaim] = useState<string | null>(null);
   const [selectedSources, setSelectedSources] = useState<string[]>([]);
+  const [sourceError, setSourceError] = useState<string | undefined>(undefined);
 
   const [newClaimModal, setNewClaimModal] = useState(false);
   const [newClaimText, setNewClaimText] = useState("");
   const [newClaimSources, setNewClaimSources] = useState<string[]>([]);
+  const [claimError, setClaimError] = useState<string | undefined>(undefined);
 
   const [regenOpen, setRegenOpen] = useState(false);
   const [regenInstructions, setRegenInstructions] = useState("");
+  const [regenError, setRegenError] = useState<string | undefined>(undefined);
 
   const timerRef = useRef<number | null>(null);
+  const revRef = useRef(0);
+  const submittedRevRef = useRef(0);
+  const inFlightRef = useRef(false);
+  const pendingRef = useRef<{ edit: LessonEdit; revision: number } | null>(null);
+  const latestDraftRef = useRef<LessonEdit | null>(null);
+  const latestVersionRef = useRef<number | null>(null);
 
   const clearTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -126,31 +132,64 @@ export function LessonPage({ user }: { user: User }) {
 
   useEffect(() => () => {
     clearTimer();
-  }, [lessonId, clearTimer]);
+  }, [clearTimer]);
 
   const saveMutation = useMutation({
-    mutationFn: async (edit: LessonEdit) => api.updateLesson(courseId, lessonId, edit),
+    mutationFn: async (vars: { edit: LessonEdit; revision: number; closeModal?: () => void }) =>
+      api.updateLesson(courseId, lessonId, vars.edit),
     onMutate: () => {
+      inFlightRef.current = true;
       setSave("saving");
       setValidationError(undefined);
       setInvalidBlock(undefined);
     },
-    onSuccess: (updated) => {
-      setSave("saved");
-      setConflictDraft(null);
-      setDraftState(null);
+    onSuccess: (updated, vars) => {
+      inFlightRef.current = false;
+      latestVersionRef.current = updated.meta.version;
+      vars.closeModal?.();
       queryClient.setQueryData(["lesson", courseId, lessonId], updated);
       void queryClient.invalidateQueries({ queryKey: ["course", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-qa", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-versions", courseId] });
+
+      const queued = pendingRef.current;
+      pendingRef.current = null;
+      if (queued || revRef.current > vars.revision) {
+        const nextEditSrc = queued?.edit ?? latestDraftRef.current;
+        const nextRev = queued?.revision ?? revRef.current;
+        if (nextEditSrc) {
+          const rebasedEdit: LessonEdit = { ...nextEditSrc, base_version: updated.meta.version };
+          latestDraftRef.current = rebasedEdit;
+          setDraft(rebasedEdit);
+          submittedRevRef.current = nextRev;
+          saveMutation.mutate({ edit: rebasedEdit, revision: nextRev });
+          return;
+        }
+      }
+
+      setSave("saved");
+      setDraft(null);
+      setMinutesInput(null);
+      setConflictDraft(null);
     },
     onError: (err, vars) => {
+      inFlightRef.current = false;
+      pendingRef.current = null;
       setSave("error");
       if (err instanceof ApiError && err.status === 409) {
-        setConflictDraft(vars);
+        vars.closeModal?.();
+        setConflictDraft(vars.edit);
         return;
       }
       const msg = extractProblemMessage(err);
+      if (sourceModalClaim !== null) {
+        setSourceError(msg);
+        return;
+      }
+      if (newClaimModal) {
+        setClaimError(msg);
+        return;
+      }
       const firstPath = err instanceof ApiError ? err.problem?.errors?.[0]?.path ?? "" : "";
       if (firstPath.includes("tactical_breakdowns")) {
         setInvalidBlock({ block: "tactical_breakdowns", message: msg });
@@ -169,24 +208,37 @@ export function LessonPage({ user }: { user: User }) {
         target_id: lessonId,
         ...(regenInstructions.trim() ? { instructions: regenInstructions.trim() } : {}),
       }),
+    onMutate: () => {
+      setRegenError(undefined);
+    },
     onSuccess: () => {
       setRegenOpen(false);
       setRegenInstructions("");
-      setValidationError(undefined);
+      setRegenError(undefined);
       void queryClient.invalidateQueries({ queryKey: ["course", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-runs", courseId] });
     },
     onError: (err) => {
-      setValidationError(extractProblemMessage(err));
+      setRegenError(extractProblemMessage(err));
     },
   });
 
-  const scheduleAutosave = (nextDraft: LessonEdit, immediate = false) => {
-    setDraftState({
-      lessonId,
-      baseVersion: lessonQuery.data?.meta.version ?? nextDraft.base_version,
-      edit: nextDraft,
-    });
+  const dispatchSave = (edit: LessonEdit, revision: number, closeModal?: () => void) => {
+    const baseVer = latestVersionRef.current ?? edit.base_version;
+    const rebased: LessonEdit = { ...edit, base_version: baseVer };
+    if (inFlightRef.current) {
+      pendingRef.current = { edit: rebased, revision };
+      return;
+    }
+    submittedRevRef.current = revision;
+    saveMutation.mutate({ edit: rebased, revision, closeModal });
+  };
+
+  const scheduleAutosave = (nextDraft: LessonEdit, immediate = false, closeModal?: () => void) => {
+    const nextRev = revRef.current + 1;
+    revRef.current = nextRev;
+    latestDraftRef.current = nextDraft;
+    setDraft(nextDraft);
     clearTimer();
     const blockError = validateLessonDraft(nextDraft);
     if (blockError) {
@@ -198,11 +250,12 @@ export function LessonPage({ user }: { user: User }) {
     setValidationError(undefined);
     setSave("saving");
     if (immediate) {
-      saveMutation.mutate(nextDraft);
+      dispatchSave(nextDraft, nextRev, closeModal);
       return;
     }
     timerRef.current = window.setTimeout(() => {
-      saveMutation.mutate(nextDraft);
+      const latest = latestDraftRef.current ?? nextDraft;
+      dispatchSave(latest, revRef.current);
     }, 1000);
   };
 
@@ -222,17 +275,7 @@ export function LessonPage({ user }: { user: User }) {
         ? "loading"
         : "ready";
 
-  const activeDraft: LessonEdit | null = (() => {
-    if (!lessonQuery.data) return null;
-    if (
-      draftState &&
-      draftState.lessonId === lessonId &&
-      (Boolean(conflictDraft) || draftState.baseVersion === lessonQuery.data.meta.version)
-    ) {
-      return draftState.edit;
-    }
-    return toLessonEdit(lessonQuery.data);
-  })();
+  const activeDraft: LessonEdit | null = draft ?? (lessonQuery.data ? toLessonEdit(lessonQuery.data) : null);
 
   const displayLesson: Lesson = (() => {
     const baseLesson = lessonQuery.data ?? placeholderLesson(courseId, lessonId);
@@ -258,7 +301,9 @@ export function LessonPage({ user }: { user: User }) {
           <Button
             variant="secondary"
             icon={icons.edit}
-            onClick={() => { setEditing((v) => !v); }}
+            onClick={() => {
+              setEditing((v) => !v);
+            }}
           >
             {editing ? "Close editor" : "Edit lesson content"}
           </Button>
@@ -270,6 +315,7 @@ export function LessonPage({ user }: { user: User }) {
                 onClick={() => {
                   setNewClaimText("");
                   setNewClaimSources([]);
+                  setClaimError(undefined);
                   setNewClaimModal(true);
                 }}
               >
@@ -277,7 +323,9 @@ export function LessonPage({ user }: { user: User }) {
               </Button>
               <Button
                 variant="primary"
-                onClick={() => { scheduleAutosave(activeDraft, true); }}
+                onClick={() => {
+                  scheduleAutosave(activeDraft, true);
+                }}
                 disabled={saveMutation.isPending}
               >
                 Save now
@@ -294,26 +342,41 @@ export function LessonPage({ user }: { user: User }) {
                 required
                 value={activeDraft.title}
                 maxLength={140}
-                onChange={(e) => { scheduleAutosave({ ...activeDraft, title: e.target.value }); }}
+                onChange={(e) => {
+                  scheduleAutosave({ ...activeDraft, title: e.target.value });
+                }}
               />
               <TextField
                 label="Estimated minutes"
                 type="number"
                 min={1}
                 max={240}
-                value={String(activeDraft.estimated_minutes ?? 20)}
-                onChange={(e) => { scheduleAutosave({
-                    ...activeDraft,
-                    estimated_minutes: Math.max(1, Math.min(240, Number.parseInt(e.target.value, 10) || 1)),
-                  }); }
-                }
+                value={minutesInput ?? String(activeDraft.estimated_minutes ?? 20)}
+                onChange={(e) => {
+                  const rawVal = e.target.value;
+                  setMinutesInput(rawVal);
+                  const parsed = Number.parseInt(rawVal, 10);
+                  if (!Number.isNaN(parsed) && parsed >= 1 && parsed <= 240) {
+                    scheduleAutosave({ ...activeDraft, estimated_minutes: parsed });
+                  }
+                }}
+                onBlur={() => {
+                  const parsed = Number.parseInt(minutesInput ?? "", 10);
+                  const clamped = Number.isNaN(parsed) ? 20 : Math.max(1, Math.min(240, parsed));
+                  setMinutesInput(String(clamped));
+                  if (clamped !== activeDraft.estimated_minutes) {
+                    scheduleAutosave({ ...activeDraft, estimated_minutes: clamped });
+                  }
+                }}
               />
               <TextArea
                 label="Explanation"
                 required
                 rows={5}
                 value={activeDraft.explanation}
-                onChange={(e) => { scheduleAutosave({ ...activeDraft, explanation: e.target.value }); }}
+                onChange={(e) => {
+                  scheduleAutosave({ ...activeDraft, explanation: e.target.value });
+                }}
               />
               {activeDraft.tactical_breakdowns[0] && (
                 <div className="screen-stack screen-stack--tight">
@@ -374,15 +437,12 @@ export function LessonPage({ user }: { user: User }) {
         gameName={formatGameName(packsQuery.data, course.input.game)}
         lesson={displayLesson}
         sources={sources}
+        editable={canEdit}
         save={save}
         invalidBlock={invalidBlock}
         validationError={validationError}
         editorSlot={editorSlot}
-        conflict={
-          conflictDraft
-            ? { by: "Another contributor", at: "just now" }
-            : undefined
-        }
+        conflict={conflictDraft ? { by: "Another contributor", at: "just now" } : undefined}
         previous={previous}
         next={next}
         onRetry={() => {
@@ -397,6 +457,7 @@ export function LessonPage({ user }: { user: User }) {
           canEdit
             ? () => {
                 setRegenInstructions("");
+                setRegenError(undefined);
                 setRegenOpen(true);
               }
             : undefined
@@ -406,6 +467,7 @@ export function LessonPage({ user }: { user: User }) {
             ? (claimText) => {
                 const existing = activeDraft?.claims.find((c) => c.text === claimText);
                 setSelectedSources(existing?.source_ids ?? []);
+                setSourceError(undefined);
                 setSourceModalClaim(claimText);
               }
             : undefined
@@ -421,7 +483,8 @@ export function LessonPage({ user }: { user: User }) {
         }
         onConflictDiscardMine={() => {
           setConflictDraft(null);
-          setDraftState(null);
+          setDraft(null);
+          setMinutesInput(null);
           setSave("saved");
           void lessonQuery.refetch();
         }}
@@ -431,56 +494,88 @@ export function LessonPage({ user }: { user: User }) {
         }}
         onConflictKeepMine={() => {
           if (!conflictDraft) return;
-          void api.getLesson(courseId, lessonId).then((latest) => {
-            saveMutation.mutate({ ...conflictDraft, base_version: latest.meta.version });
-          });
+          void api
+            .getLesson(courseId, lessonId)
+            .then((latest) => {
+              latestVersionRef.current = latest.meta.version;
+              dispatchSave({ ...conflictDraft, base_version: latest.meta.version }, revRef.current);
+            })
+            .catch((err: unknown) => {
+              setValidationError(extractProblemMessage(err));
+            });
         }}
       >
         <Dialog
           open={regenOpen}
           size="md"
-          onClose={() => { setRegenOpen(false); }}
+          onClose={() => {
+            setRegenOpen(false);
+          }}
           title={`Regenerate ${displayLesson.title}?`}
           description="Only this lesson is regenerated with the Refinement agent; all other lessons and assessments remain unchanged."
           actions={
             <>
-              <Button variant="secondary" onClick={() => { setRegenOpen(false); }}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setRegenOpen(false);
+                }}
+              >
                 Cancel
               </Button>
               <Button
                 variant="primary"
                 icon={icons.regenerate}
                 disabled={regenMutation.isPending}
-                onClick={() => { regenMutation.mutate(); }}
+                onClick={() => {
+                  regenMutation.mutate();
+                }}
               >
                 Regenerate lesson
               </Button>
             </>
           }
         >
-          <TextArea
-            label="Instructions (optional)"
-            rows={3}
-            value={regenInstructions}
-            maxLength={2000}
-            hint="Describe what to improve or emphasize in this lesson."
-            onChange={(e) => { setRegenInstructions(e.target.value); }}
-          />
+          <div className="screen-stack">
+            {regenError && (
+              <Alert tone="danger" announce>
+                {regenError}
+              </Alert>
+            )}
+            <TextArea
+              label="Instructions (optional)"
+              rows={3}
+              value={regenInstructions}
+              maxLength={2000}
+              hint="Describe what to improve or emphasize in this lesson."
+              onChange={(e) => {
+                setRegenInstructions(e.target.value);
+              }}
+            />
+          </div>
         </Dialog>
 
         <Dialog
           open={sourceModalClaim !== null}
           size="md"
-          onClose={() => { setSourceModalClaim(null); }}
+          onClose={() => {
+            setSourceModalClaim(null);
+          }}
           title="Attach Game Pack source"
           description={sourceModalClaim ?? undefined}
           actions={
             <>
-              <Button variant="secondary" onClick={() => { setSourceModalClaim(null); }}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSourceModalClaim(null);
+                }}
+              >
                 Cancel
               </Button>
               <Button
                 variant="primary"
+                disabled={saveMutation.isPending}
                 onClick={() => {
                   if (!activeDraft || sourceModalClaim === null) return;
                   const nextClaims = activeDraft.claims.map((c) =>
@@ -488,8 +583,9 @@ export function LessonPage({ user }: { user: User }) {
                       ? { ...c, ...(selectedSources.length ? { source_ids: selectedSources } : { source_ids: undefined }) }
                       : c,
                   );
-                  scheduleAutosave({ ...activeDraft, claims: nextClaims }, true);
-                  setSourceModalClaim(null);
+                  scheduleAutosave({ ...activeDraft, claims: nextClaims }, true, () => {
+                    setSourceModalClaim(null);
+                  });
                 }}
               >
                 Verify sources
@@ -498,16 +594,22 @@ export function LessonPage({ user }: { user: User }) {
           }
         >
           <div className="screen-stack">
+            {sourceError && (
+              <Alert tone="danger" announce>
+                {sourceError}
+              </Alert>
+            )}
             {kbEntries.map((entry) => (
               <Checkbox
                 key={entry.id}
                 label={`${entry.title} (${entry.status})`}
                 hint={entry.fact}
                 checked={selectedSources.includes(entry.id)}
-                onChange={() => { setSelectedSources((prev) =>
+                onChange={() => {
+                  setSelectedSources((prev) =>
                     prev.includes(entry.id) ? prev.filter((id) => id !== entry.id) : [...prev, entry.id],
-                  ); }
-                }
+                  );
+                }}
               />
             ))}
           </div>
@@ -516,25 +618,38 @@ export function LessonPage({ user }: { user: User }) {
         <Dialog
           open={newClaimModal}
           size="md"
-          onClose={() => { setNewClaimModal(false); }}
+          onClose={() => {
+            setNewClaimModal(false);
+          }}
           title="Add game claim"
           description="Claims are verified against the selected Game Pack knowledge base on save."
           actions={
             <>
-              <Button variant="secondary" onClick={() => { setNewClaimModal(false); }}>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setNewClaimModal(false);
+                }}
+              >
                 Cancel
               </Button>
               <Button
                 variant="primary"
-                disabled={!newClaimText.trim()}
+                disabled={saveMutation.isPending}
                 onClick={() => {
-                  if (!activeDraft || !newClaimText.trim()) return;
+                  if (!activeDraft) return;
+                  if (!newClaimText.trim()) {
+                    setClaimError("Claim statement is required.");
+                    return;
+                  }
+                  setClaimError(undefined);
                   const added: ClaimEdit = {
                     text: newClaimText.trim(),
                     ...(newClaimSources.length ? { source_ids: newClaimSources } : {}),
                   };
-                  scheduleAutosave({ ...activeDraft, claims: [...activeDraft.claims, added] }, true);
-                  setNewClaimModal(false);
+                  scheduleAutosave({ ...activeDraft, claims: [...activeDraft.claims, added] }, true, () => {
+                    setNewClaimModal(false);
+                  });
                 }}
               >
                 Add claim
@@ -543,22 +658,30 @@ export function LessonPage({ user }: { user: User }) {
           }
         >
           <div className="screen-stack">
+            {claimError && (
+              <Alert tone="danger" announce>
+                {claimError}
+              </Alert>
+            )}
             <TextArea
               label="Claim statement"
               required
               rows={2}
               value={newClaimText}
-              onChange={(e) => { setNewClaimText(e.target.value); }}
+              onChange={(e) => {
+                setNewClaimText(e.target.value);
+              }}
             />
             {kbEntries.map((entry) => (
               <Checkbox
                 key={entry.id}
                 label={`${entry.title} (${entry.status})`}
                 checked={newClaimSources.includes(entry.id)}
-                onChange={() => { setNewClaimSources((prev) =>
+                onChange={() => {
+                  setNewClaimSources((prev) =>
                     prev.includes(entry.id) ? prev.filter((id) => id !== entry.id) : [...prev, entry.id],
-                  ); }
-                }
+                  );
+                }}
               />
             ))}
           </div>
@@ -566,4 +689,9 @@ export function LessonPage({ user }: { user: User }) {
       </S08LessonEditor>
     </ShellLayout>
   );
+}
+
+export function LessonPage({ user }: { user: User }) {
+  const { courseId = "", lessonId = "" } = useParams();
+  return <LessonEditorInner key={`${courseId}:${lessonId}`} courseId={courseId} lessonId={lessonId} user={user} />;
 }

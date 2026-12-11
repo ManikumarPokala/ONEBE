@@ -28,6 +28,7 @@ export interface S08LessonEditorProps {
   save?: SaveState;
   /** A block that failed schema validation: the message shows beside it; the last valid version stays. */
   invalidBlock?: { block: "tactical_breakdowns" | "drills"; message: string };
+  editable?: boolean;
   validationError?: string;
   editorSlot?: ReactNode;
   children?: ReactNode;
@@ -57,6 +58,7 @@ export function S08LessonEditor({
   sources,
   save = "saved",
   invalidBlock,
+  editable = true,
   validationError,
   editorSlot,
   children,
@@ -72,7 +74,7 @@ export function S08LessonEditor({
   onConflictKeepMine,
   onConflictDiscardMine,
 }: S08LessonEditorProps) {
-  const designer = user.roles.includes("designer");
+  const designer = user.roles.includes("designer") && editable;
   const base = `/courses/${course.id}`;
   const courseTitle = course.frame?.title ?? course.input.topic;
   const module = course.modules?.find((m) => m.id === lesson.module_id);
@@ -228,6 +230,11 @@ export function S08LessonEditor({
               <h3 id="drill-title" className="lesson-block__title">
                 Drill
               </h3>
+              {invalidBlock?.block === "drills" && (
+                <Alert tone="danger" announce>
+                  {invalidBlock.message}
+                </Alert>
+              )}
               {lesson.drills.map((drill) => (
                 <div key={drill.title} className="screen-stack screen-stack--tight">
                   <p className="screen-strong">

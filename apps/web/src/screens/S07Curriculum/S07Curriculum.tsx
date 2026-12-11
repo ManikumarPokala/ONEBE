@@ -29,6 +29,8 @@ export interface S07CurriculumProps {
   /** The regenerate dialog: the course, or one module by id. */
   regenerate?: { target: "course" } | { target: "module"; moduleId: string };
   regenerateInstructions?: string;
+  regenerateError?: string;
+  editable?: boolean;
   validationError?: string;
   onRetry?: () => void;
   onRetrySave?: () => void;
@@ -62,6 +64,8 @@ export function S07Curriculum({
   conflict,
   regenerate,
   regenerateInstructions = "",
+  regenerateError,
+  editable = true,
   validationError,
   onRetry,
   onRetrySave,
@@ -82,7 +86,7 @@ export function S07Curriculum({
   children,
 }: S07CurriculumProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const designer = user.roles.includes("designer");
+  const designer = user.roles.includes("designer") && editable;
   const title = course.frame?.title ?? course.input.topic;
   const base = `/courses/${course.id}`;
   const modules = course.modules ?? [];
@@ -289,6 +293,11 @@ export function S07Curriculum({
           </>
         }
       >
+        {regenerateError && (
+          <Alert tone="danger" announce>
+            {regenerateError}
+          </Alert>
+        )}
         <TextArea
           label="Instructions (optional)"
           rows={3}

@@ -1,5 +1,5 @@
 /**
- * Data shapes for the screen designs, taken from contracts/ 0.1.1 (JSON Schemas and OpenAPI).
+ * Data shapes for the screen designs, aligned with contracts/ (OpenAPI 0.5.0-draft and JSON Schemas).
  *
  * Field names and enums are identical to the contract, so Phase 4 can pass API responses straight
  * into the screens. Only what the screens show is typed here; a contract change updates this file.

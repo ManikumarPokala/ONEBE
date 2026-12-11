@@ -13,7 +13,7 @@ export const COURSE_STATUSES = [
   "failed",
 ] as const;
 
-export type CourseStatus = (typeof COURSE_STATUSES)[number];
+export type CourseStatus = (typeof COURSE_STATUSES)[number] | "rejected";
 
 export const COURSE_STATUS_LABELS: Record<CourseStatus, string> = {
   draft: "Draft",
@@ -22,6 +22,7 @@ export const COURSE_STATUS_LABELS: Record<CourseStatus, string> = {
   in_review: "In review",
   changes_requested: "Changes requested",
   approved: "Approved",
+  rejected: "Rejected",
   exported: "Exported",
   failed: "Failed",
 };
