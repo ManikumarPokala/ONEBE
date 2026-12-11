@@ -157,6 +157,21 @@ def start_generation(
     return courses.start_generation_run(course_id, stage=body.stage, actor=actor)
 
 
+@router.post(
+    "/{course_id}/regenerations",
+    response_model=dict[str, Any],
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(verify_csrf)],
+)
+def request_regeneration(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    body: Annotated[dict[str, Any], Body()],
+    actor: Annotated[User, Depends(require_roles(Role.DESIGNER))],
+    courses: Annotated[CourseService, Depends(get_course_service)],
+) -> dict[str, Any]:
+    return courses.request_regeneration(course_id, body, actor=actor)
+
+
 @router.get("/{course_id}/history", response_model=list[dict[str, Any]])
 def list_runs(
     course_id: Annotated[str, Path(pattern=ID_PATTERN)],

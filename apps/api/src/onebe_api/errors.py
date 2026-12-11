@@ -20,6 +20,7 @@ from onebe_api.courses import (
     ExportNotFoundError,
     InvalidCursorError,
     LessonNotFoundError,
+    ModuleNotFoundError,
     PlanNotFoundError,
     QaReportNotFoundError,
 )
@@ -50,6 +51,7 @@ _DOMAIN_STATUS_MAP: tuple[tuple[type[Exception], int], ...] = (
     (CourseNotFoundError, 404),
     (PlanNotFoundError, 404),
     (LessonNotFoundError, 404),
+    (ModuleNotFoundError, 404),
     (AssessmentItemNotFoundError, 404),
     (ExportNotFoundError, 404),
     (VersionNotFoundError, 404),

@@ -81,11 +81,20 @@ def _sample_input(game: str, topic: str) -> dict[str, Any]:
 
 
 def test_single_model_client_shared_across_llm_agents(client: TestClient) -> None:
-    """E06-S03: every LLM-backed Phase 3 agent uses the exact same ModelClient instance."""
+    """E06-S03 / E09-S03: every LLM-backed agent uses the exact same ModelClient instance."""
     app = _app(client)
     model = app.state.model_client
     registry = app.state.workflow_engine.registry
-    for role_name in ("instructional_design", "curriculum", "content", "assessment"):
+    for role_name in (
+        "instructional_design",
+        "curriculum",
+        "content",
+        "assessment",
+        "refinement",
+        "refinement:lesson",
+        "refinement:assessment_item",
+        "refinement:course",
+    ):
         agent = registry.get(role_name)
         assert agent._model is model
 

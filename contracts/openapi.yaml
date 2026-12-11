@@ -4,13 +4,13 @@ info:
   version: 0.5.0-draft
   summary: Internal API for the GG Life course generation tool.
   description: |
-    **Draft (Phase 4.1).** ONEBE HTTP API contract (`0.5.0-draft`). System, authentication,
+    **Draft (Phase 4.2).** ONEBE HTTP API contract (`0.5.0-draft`). System, authentication,
     user allow-list, audit logs, game packs, courses, plan review, durable generation runs
     (start, poll, resume, history), curriculum/lesson/assessment editing with optimistic
-    concurrency, version history & compare, QA & Domain Reviewer workflow, and export approval
-    gating are implemented; targeted regeneration (workflow engine support only; endpoint
-    pending), Refinement agent, media workspace, and ZIP packaging land in subsequent Phase 4–6
-    PRs. Request and response bodies reuse the JSON Schemas in `./schemas/`.
+    concurrency, targeted regeneration (`course`, `module`, `lesson`, `assessment_item`) via the
+    Refinement agent, version history & compare, QA & Domain Reviewer workflow, and export approval
+    gating are implemented; media workspace, `scene` regeneration, and ZIP packaging land in
+    subsequent Phase 5–6 PRs. Request and response bodies reuse the JSON Schemas in `./schemas/`.
 
     Conventions:
     - JSON bodies, snake_case fields, ISO 8601 UTC timestamps.

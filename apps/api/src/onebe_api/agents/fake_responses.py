@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from copy import deepcopy
 from typing import Any
 
 from onebe_api.game_packs import GamePackRegistry
@@ -445,14 +446,164 @@ def _build_assignment_response(call: FakeCall) -> dict[str, Any]:
     }
 
 
+def _note_snippet(instructions: Any, *, limit: int = 160) -> str:
+    if not isinstance(instructions, str):
+        return ""
+    cleaned = " ".join(instructions.split()).strip()
+    if not cleaned:
+        return ""
+    return cleaned[:limit]
+
+
+def _build_course_refine_response(call: FakeCall) -> dict[str, Any]:
+    payload = _extract_payload(call.user)
+    existing = payload.get("existing_course")
+    if not isinstance(existing, dict) or not isinstance(existing.get("frame"), dict):
+        return _build_curriculum_response(call)
+    frame = deepcopy(existing["frame"])
+    modules = deepcopy(existing.get("modules", []))
+    note = _note_snippet(payload.get("instructions"))
+    if note:
+        desc = str(frame.get("description", "")).rstrip()
+        frame["description"] = f"{desc} Refined focus: {note}."[:19000]
+        if modules:
+            summary = str(modules[0].get("summary", "")).rstrip()
+            modules[0]["summary"] = f"{summary} ({note[:100]})"[:290]
+    else:
+        frame["description"] = f"{str(frame.get('description', '')).rstrip()} (Regenerated.)"[
+            :19000
+        ]
+    return {"frame": frame, "modules": modules}
+
+
+def _build_lesson_refine_response(call: FakeCall, registry: GamePackRegistry) -> dict[str, Any]:
+    payload = _extract_payload(call.user)
+    existing = payload.get("existing_lesson")
+    if not isinstance(existing, dict):
+        return _build_lesson_response(call, registry)
+
+    claims_out: list[dict[str, Any]] = []
+    for raw_claim in existing.get("claims", []):
+        if isinstance(raw_claim, dict) and isinstance(raw_claim.get("text"), str):
+            entry: dict[str, Any] = {"text": raw_claim["text"]}
+            source_ids = raw_claim.get("source_ids")
+            if isinstance(source_ids, list) and source_ids:
+                entry["source_ids"] = [str(s) for s in source_ids]
+            claims_out.append(entry)
+    if not claims_out:
+        claims_out = [{"text": _theme(str(payload.get("game", "bgmi")))["unverified_claim"]}]
+
+    note = _note_snippet(payload.get("instructions"))
+    explanation = str(existing.get("explanation", "")).rstrip()
+    if note:
+        explanation = f"{explanation}\n\nRefined per instructions: {note}."[:19000]
+    else:
+        explanation = f"{explanation}\n\nRefined for clarity and drill pacing."[:19000]
+
+    drills = deepcopy(existing.get("drills", []))
+    if note and drills and isinstance(drills[0].get("instructions"), list):
+        drills[0]["instructions"] = [
+            *drills[0]["instructions"][:7],
+            f"Refinement focus: {note[:140]}",
+        ]
+
+    return {
+        "title": str(existing.get("title", payload.get("lesson_title", "Refined Lesson"))),
+        "estimated_minutes": int(existing.get("estimated_minutes", 20)),
+        "explanation": explanation,
+        "examples": deepcopy(existing.get("examples", [])),
+        "tactical_breakdowns": deepcopy(existing.get("tactical_breakdowns", [])),
+        "drills": drills,
+        "training_routines": deepcopy(existing.get("training_routines", [])),
+        "scenarios": deepcopy(existing.get("scenarios", [])),
+        "claims": claims_out,
+    }
+
+
+def _refine_item_text(existing: Any, *, instructions: Any, default: str) -> str:
+    note = _note_snippet(instructions)
+    if note:
+        return f"{existing} (Refined: {note[:120]})" if existing else f"{default}: {note[:120]}"
+    return f"{existing} (Refined)" if existing else default
+
+
+def _build_mcq_refine_response(call: FakeCall) -> dict[str, Any]:
+    payload = _extract_payload(call.user)
+    existing = payload.get("existing_item")
+    if not isinstance(existing, dict) or not isinstance(existing.get("options"), list):
+        return _build_mcq_response(call)
+    note = payload.get("instructions")
+    return {
+        "difficulty": str(existing.get("difficulty", payload.get("skill_level", "intermediate"))),
+        "stem": _refine_item_text(
+            existing.get("stem"),
+            instructions=note,
+            default="Refined question",
+        )[:980],
+        "options": deepcopy(existing["options"]),
+        "explanation": _refine_item_text(
+            existing.get("explanation"),
+            instructions=note,
+            default="Refined explanation",
+        )[:980],
+    }
+
+
+def _build_short_answer_refine_response(call: FakeCall) -> dict[str, Any]:
+    payload = _extract_payload(call.user)
+    existing = payload.get("existing_item")
+    if not isinstance(existing, dict) or not isinstance(existing.get("marking_points"), list):
+        return _build_short_answer_response(call)
+    note = payload.get("instructions")
+    return {
+        "difficulty": str(existing.get("difficulty", payload.get("skill_level", "intermediate"))),
+        "stem": _refine_item_text(
+            existing.get("stem"),
+            instructions=note,
+            default="Refined question",
+        )[:980],
+        "model_answer": str(existing.get("model_answer", "Explain key positioning triggers.")),
+        "marking_points": list(existing["marking_points"]),
+        "explanation": _refine_item_text(
+            existing.get("explanation"),
+            instructions=note,
+            default="Refined explanation",
+        )[:980],
+    }
+
+
+def _build_assignment_refine_response(call: FakeCall) -> dict[str, Any]:
+    payload = _extract_payload(call.user)
+    existing = payload.get("existing_item")
+    if not isinstance(existing, dict) or not isinstance(existing.get("rubric"), dict):
+        return _build_assignment_response(call)
+    note = payload.get("instructions")
+    return {
+        "difficulty": str(existing.get("difficulty", payload.get("skill_level", "intermediate"))),
+        "title": str(existing.get("title", "Refined Assignment"))[:140],
+        "brief": _refine_item_text(
+            existing.get("brief"),
+            instructions=note,
+            default="Refined assignment brief",
+        )[:1900],
+        "deliverables": list(existing.get("deliverables", ["Refined tactical breakdown"])),
+        "rubric": deepcopy(existing["rubric"]),
+    }
+
+
 def install_fake_responders(
     client: FakeModelClient, game_packs: GamePackRegistry
 ) -> FakeModelClient:
-    """Register contract-valid, game-aware responders for every Phase 3 agent schema name."""
+    """Register contract-valid, game-aware responders for Phase 3 & 4 agent schema names."""
     client.respond("course_plan", _build_plan_response)
     client.respond("course_curriculum", _build_curriculum_response)
     client.respond("lesson_content", lambda call: _build_lesson_response(call, game_packs))
     client.respond("quiz_mcq", _build_mcq_response)
     client.respond("quiz_short_answer", _build_short_answer_response)
     client.respond("assessment_assignment", _build_assignment_response)
+    client.respond("course_refine", _build_course_refine_response)
+    client.respond("lesson_refine", lambda call: _build_lesson_refine_response(call, game_packs))
+    client.respond("quiz_mcq_refine", _build_mcq_refine_response)
+    client.respond("quiz_short_answer_refine", _build_short_answer_refine_response)
+    client.respond("assessment_assignment_refine", _build_assignment_refine_response)
     return client

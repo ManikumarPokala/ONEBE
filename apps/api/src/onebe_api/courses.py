@@ -5,8 +5,9 @@ from __future__ import annotations
 import heapq
 import itertools
 import logging
+import re
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -31,6 +32,7 @@ from onebe_api.engine import (
 )
 from onebe_api.engine import (
     InlineDispatcher,
+    RegenerationSourceError,
     RunConflictError,
     RunKind,
     RunNotFoundError,
@@ -45,6 +47,7 @@ from onebe_api.engine import (
 from onebe_api.engine import (
     list_runs as engine_list_runs,
 )
+from onebe_api.engine.graph import descendants as graph_descendants
 from onebe_api.engine.types import ACTIVE_RUN_STATUSES
 from onebe_api.game_packs import GamePack, GamePackRegistry
 from onebe_api.llm import (
@@ -122,6 +125,16 @@ class AssessmentItemNotFoundError(CourseError, LookupError):
 
 class ExportNotFoundError(CourseError, LookupError):
     """Raised when an export job does not exist."""
+
+
+class ModuleNotFoundError(CourseError, LookupError):
+    """Raised when a module does not exist on the target course."""
+
+
+_ID_RE = re.compile(r"^[a-z]{2,5}_[0-9A-HJKMNP-TV-Z]{26}$")
+_REGEN_REQUIRED_KEYS = frozenset({"target_kind", "target_id"})
+_REGEN_ALLOWED_KEYS = _REGEN_REQUIRED_KEYS | {"instructions"}
+_REGEN_KINDS = frozenset({"course", "module", "lesson", "assessment_item", "scene"})
 
 
 _COURSE_EDIT_KEYS = frozenset({"base_version", "frame", "modules"})
@@ -484,7 +497,10 @@ class CourseService:
                     .limit(1)
                 ).scalar_one_or_none()
                 if latest_run_id == run.id and course.status in {"planning", "generating"}:
-                    course.status = "failed"
+                    if run.kind == RunKind.REGENERATION.value and course.course_doc is not None:
+                        course.status = str(course.course_doc.get("status", "in_review"))
+                    else:
+                        course.status = "failed"
                     course.updated_at = now
                     session.commit()
                 return
@@ -534,7 +550,20 @@ class CourseService:
                 session.commit()
                 return
 
-            if run.kind in {RunKind.FULL.value, RunKind.REGENERATION.value}:
+            if run.kind == RunKind.REGENERATION.value:
+                self._materialize_regeneration(
+                    session,
+                    course=course,
+                    run=run,
+                    steps=steps,
+                    by_key=by_key,
+                    marker=marker,
+                    now=now,
+                )
+                session.commit()
+                return
+
+            if run.kind == RunKind.FULL.value:
                 curr_step = by_key.get("curriculum")
                 qa_step = by_key.get("qa")
                 if (
@@ -643,6 +672,145 @@ class CourseService:
                     )
                 )
                 session.commit()
+
+    def _materialize_regeneration(
+        self,
+        session: Session,
+        *,
+        course: CourseRow,
+        run: RunRow,
+        steps: Sequence[RunStepRow],
+        by_key: Mapping[str, RunStepRow],
+        marker: str,
+        now: datetime,
+    ) -> None:
+        del steps
+        if course.course_doc is None:
+            return
+        prev_doc_status = str(course.course_doc.get("status", "in_review"))
+        review_override: dict[str, Any] | None = None
+        if prev_doc_status == "changes_requested":
+            next_status = "changes_requested"
+        elif prev_doc_status == "approved":
+            next_status = "in_review"
+            prev_round = int(((course.qa_report_doc or {}).get("review") or {}).get("round", 0))
+            review_override = {"status": "pending"}
+            if prev_round >= 1:
+                review_override["round"] = prev_round
+        else:
+            next_status = "in_review"
+
+        course.version += 1
+        course.updated_at = now
+        course.status = next_status
+        course_doc = deepcopy(course.course_doc)
+        target_kind = run.target_kind
+
+        if target_kind == "course":
+            curr_step = by_key.get("curriculum")
+            if curr_step is not None and isinstance(curr_step.output_doc, dict):
+                course_doc = deepcopy(curr_step.output_doc)
+                course_doc["game_patch_version"] = course.game_patch_version
+                if course.plan_doc is not None:
+                    course_doc["plan"] = deepcopy(course.plan_doc)
+        elif target_kind in {"lesson", "assessment_item", "module"}:
+            for key in run.target_step_keys or ():
+                self._materialize_child_step(
+                    session,
+                    course_id=course.id,
+                    course_doc=course_doc,
+                    step_key=key,
+                    step=by_key.get(key),
+                    run_id=run.id,
+                    now=now,
+                )
+
+        course_doc["status"] = next_status
+        course_meta = dict(course_doc.get("meta") or {})
+        course_meta["version"] = course.version
+        course_meta["run_id"] = run.id
+        course_doc["meta"] = course_meta
+        course.title = str(course_doc["frame"]["title"])
+        course.course_doc = course_doc
+        session.flush()
+        self._refresh_qa_and_snapshot(
+            session,
+            course=course,
+            actor_id=run.started_by,
+            reason=marker,
+            review_override=review_override,
+        )
+
+    def _materialize_child_step(
+        self,
+        session: Session,
+        *,
+        course_id: str,
+        course_doc: dict[str, Any],
+        step_key: str,
+        step: RunStepRow | None,
+        run_id: str,
+        now: datetime,
+    ) -> None:
+        if step is None or not isinstance(step.output_doc, dict):
+            return
+        if step_key.startswith("lesson:") and step_key.endswith(":content"):
+            les_id = step_key[len("lesson:") : -len(":content")]
+            les_row = session.execute(
+                select(LessonRow)
+                .where(LessonRow.course_id == course_id, LessonRow.id == les_id)
+                .with_for_update()
+            ).scalar_one_or_none()
+            if les_row is not None:
+                les_doc = self._apply_refined_child_row(
+                    les_row, output_doc=step.output_doc, run_id=run_id, now=now
+                )
+                self._sync_course_doc_lesson_summary(course_doc, les_id, les_doc)
+        elif step_key.startswith("assessment:"):
+            itm_id = step_key[len("assessment:") :]
+            item_row = session.execute(
+                select(AssessmentItemRow)
+                .where(
+                    AssessmentItemRow.course_id == course_id,
+                    AssessmentItemRow.id == itm_id,
+                )
+                .with_for_update()
+            ).scalar_one_or_none()
+            if item_row is not None:
+                self._apply_refined_child_row(
+                    item_row, output_doc=step.output_doc, run_id=run_id, now=now
+                )
+
+    @staticmethod
+    def _apply_refined_child_row(
+        row: LessonRow | AssessmentItemRow,
+        *,
+        output_doc: Mapping[str, Any],
+        run_id: str,
+        now: datetime,
+    ) -> dict[str, Any]:
+        row.version += 1
+        doc = deepcopy(dict(output_doc))
+        meta = dict(doc.get("meta") or {})
+        meta["version"] = row.version
+        meta["run_id"] = run_id
+        doc["meta"] = meta
+        row.doc = doc
+        row.updated_at = now
+        return doc
+
+    @staticmethod
+    def _sync_course_doc_lesson_summary(
+        course_doc: dict[str, Any], lesson_id: str, les_doc: Mapping[str, Any]
+    ) -> None:
+        for mod in course_doc.get("modules", []):
+            for entry in mod.get("lessons", []):
+                if entry.get("id") == lesson_id:
+                    entry["title"] = str(les_doc["title"])
+                    entry["objective_ids"] = list(les_doc["objective_ids"])
+                    if "estimated_minutes" in les_doc:
+                        entry["estimated_minutes"] = int(les_doc["estimated_minutes"])
+                    return
 
     def list_courses(
         self,
@@ -874,6 +1042,184 @@ class CourseService:
         if self._runner is not None:
             self._runner.schedule(view.id)
         return _format_run(view)
+
+    def request_regeneration(
+        self, course_id: str, body: dict[str, Any], *, actor: User
+    ) -> dict[str, Any]:
+        extra = set(body.keys()) - _REGEN_ALLOWED_KEYS
+        missing = _REGEN_REQUIRED_KEYS - set(body.keys())
+        if extra or missing:
+            raise CourseValidationError(
+                "Regeneration request must include target_kind and target_id",
+                [
+                    {
+                        "path": "$",
+                        "message": (
+                            f"Invalid keys; extra={sorted(extra)}, missing={sorted(missing)}"
+                        ),
+                    }
+                ],
+            )
+        target_kind = body.get("target_kind")
+        if not isinstance(target_kind, str) or target_kind not in _REGEN_KINDS:
+            raise CourseValidationError(
+                f"Invalid target_kind: {target_kind!r}",
+                [
+                    {
+                        "path": "$.target_kind",
+                        "message": "Expected course, module, lesson, assessment_item, or scene",
+                    }
+                ],
+            )
+        target_id = body.get("target_id")
+        if not isinstance(target_id, str) or not _ID_RE.fullmatch(target_id):
+            raise CourseValidationError(
+                "target_id must match entity ID format",
+                [{"path": "$.target_id", "message": "Invalid target_id format"}],
+            )
+        raw_instructions = body.get("instructions")
+        cleaned_instructions: str | None = None
+        if raw_instructions is not None:
+            if (
+                not isinstance(raw_instructions, str)
+                or not raw_instructions.strip()
+                or len(raw_instructions) > 2000
+            ):
+                raise CourseValidationError(
+                    "instructions must be a non-blank string up to 2000 characters",
+                    [{"path": "$.instructions", "message": "Invalid instructions"}],
+                )
+            cleaned_instructions = raw_instructions.strip()
+
+        self._sync_finished_runs(course_id)
+        with self._factory() as session:
+            course, existing_course_doc = self._require_editable_course(session, course_id)
+            if target_kind == "scene":
+                raise CourseStateError(
+                    "Scene rendering and scene regeneration belong to Phase 5 visual production."
+                )
+
+            target_step_keys, agent_overrides = self._resolve_regeneration_targets(
+                session,
+                course=course,
+                course_doc=existing_course_doc,
+                target_kind=target_kind,
+                target_id=target_id,
+            )
+            course.status = "generating"
+            course.updated_at = utcnow()
+            try:
+                view = self._engine.request_regeneration(
+                    session,
+                    course_id=course_id,
+                    target_step_keys=target_step_keys,
+                    target_kind=target_kind,
+                    target_id=target_id,
+                    instructions=cleaned_instructions,
+                    started_by=actor.id,
+                    agent_overrides=agent_overrides,
+                )
+            except (RegenerationSourceError, RunConflictError) as exc:
+                raise CourseStateError(str(exc)) from exc
+
+        if self._runner is not None:
+            self._runner.schedule(view.id)
+        return _format_run(view)
+
+    @staticmethod
+    def _resolve_regeneration_targets(
+        session: Session,
+        *,
+        course: CourseRow,
+        course_doc: dict[str, Any],
+        target_kind: str,
+        target_id: str,
+    ) -> tuple[list[str], dict[str, str]]:
+        latest_source_id = session.execute(
+            select(RunRow.id)
+            .where(
+                RunRow.course_id == course.id,
+                RunRow.status == RunStatus.SUCCEEDED.value,
+                RunRow.kind.in_([RunKind.FULL.value, RunKind.REGENERATION.value]),
+            )
+            .order_by(desc(RunRow.created_at), desc(RunRow.id))
+            .limit(1)
+        ).scalar_one_or_none()
+        source_steps = (
+            list(
+                session.scalars(
+                    select(RunStepRow).where(RunStepRow.run_id == latest_source_id)
+                ).all()
+            )
+            if latest_source_id is not None
+            else []
+        )
+        source_keys = {step.step_key for step in source_steps}
+
+        if target_kind == "course":
+            if target_id != course.id:
+                raise CourseNotFoundError(target_id)
+            targets = ["curriculum"]
+            overrides: dict[str, str] = {"curriculum": "refinement:course"}
+        elif target_kind == "lesson":
+            lesson_row = session.execute(
+                select(LessonRow).where(LessonRow.course_id == course.id, LessonRow.id == target_id)
+            ).scalar_one_or_none()
+            if lesson_row is None:
+                raise LessonNotFoundError(target_id)
+            key = f"lesson:{target_id}:content"
+            targets = [key]
+            overrides = {key: "refinement:lesson"}
+        elif target_kind == "assessment_item":
+            item_row = session.execute(
+                select(AssessmentItemRow).where(
+                    AssessmentItemRow.course_id == course.id,
+                    AssessmentItemRow.id == target_id,
+                )
+            ).scalar_one_or_none()
+            if item_row is None:
+                raise AssessmentItemNotFoundError(target_id)
+            key = f"assessment:{target_id}"
+            targets = [key]
+            overrides = {key: "refinement:assessment_item"}
+        else:
+            target_mod = next(
+                (m for m in course_doc.get("modules", []) if m.get("id") == target_id),
+                None,
+            )
+            if target_mod is None:
+                raise ModuleNotFoundError(target_id)
+            lesson_keys = [f"lesson:{les['id']}:content" for les in target_mod.get("lessons", [])]
+            item_ids = session.scalars(
+                select(AssessmentItemRow.id)
+                .where(
+                    AssessmentItemRow.course_id == course.id,
+                    AssessmentItemRow.module_id == target_id,
+                )
+                .order_by(AssessmentItemRow.order_index, AssessmentItemRow.id)
+            ).all()
+            item_keys = [f"assessment:{iid}" for iid in item_ids]
+            targets = [k for k in [*lesson_keys, *item_keys] if k in source_keys]
+            if not targets:
+                raise CourseStateError(
+                    f"Module {target_id} has no previously generated items to regenerate from"
+                )
+            overrides = {
+                k: (
+                    "refinement:lesson" if k.startswith("lesson:") else "refinement:assessment_item"
+                )
+                for k in targets
+            }
+
+        if set(targets) <= source_keys:
+            deps = {step.step_key: list(step.depends_on) for step in source_steps}
+            stale = graph_descendants(deps, targets)
+            for key in stale - set(targets):
+                if key.startswith("lesson:") and key.endswith(":content"):
+                    overrides[key] = "preserve:lesson"
+                elif key.startswith("assessment:"):
+                    overrides[key] = "preserve:assessment_item"
+        return targets, overrides
 
     def get_run(self, run_id: str) -> dict[str, Any]:
         with self._factory() as session:
@@ -1241,7 +1587,7 @@ class CourseService:
         item_doc: dict[str, Any],
         *,
         course_doc: dict[str, Any],
-        lesson_ids: set[str],
+        lesson_modules: Mapping[str, str],
     ) -> None:
         errors: list[dict[str, str]] = []
         objective_ids = {str(obj["id"]) for obj in course_doc["frame"].get("objectives", [])}
@@ -1254,13 +1600,25 @@ class CourseService:
                 }
             )
         lesson_id = item_doc.get("lesson_id")
-        if lesson_id is not None and str(lesson_id) not in lesson_ids:
-            errors.append(
-                {
-                    "path": "$.lesson_id",
-                    "message": f"Unknown lesson_id: {lesson_id}",
-                }
-            )
+        if lesson_id is not None:
+            les_mod = lesson_modules.get(str(lesson_id))
+            if les_mod is None:
+                errors.append(
+                    {
+                        "path": "$.lesson_id",
+                        "message": f"Unknown lesson_id: {lesson_id}",
+                    }
+                )
+            elif les_mod != str(item_doc["module_id"]):
+                errors.append(
+                    {
+                        "path": "$.lesson_id",
+                        "message": (
+                            f"Lesson {lesson_id} belongs to module {les_mod}, "
+                            f"not {item_doc['module_id']}"
+                        ),
+                    }
+                )
         options = item_doc.get("options")
         if isinstance(options, list):
             opt_ids = [str(opt["id"]) for opt in options if isinstance(opt, dict) and "id" in opt]
@@ -1382,6 +1740,16 @@ class CourseService:
                         existing_row.doc = les_doc
                         existing_row.updated_at = now
                     else:
+                        if session.get(LessonRow, les_id) is not None:
+                            raise CourseValidationError(
+                                f"Lesson id {les_id} is already in use",
+                                [
+                                    {
+                                        "path": f"$.modules[{m_idx}].lessons[{l_idx}].id",
+                                        "message": f"Lesson id {les_id} already exists",
+                                    }
+                                ],
+                            )
                         starter = self._starter_lesson_doc(
                             course=course, module_id=mod_id, les_entry=les_entry, now=now
                         )
@@ -1603,11 +1971,15 @@ class CourseService:
             if "claims" in body:
                 candidate["claims"] = self._verify_client_claims(body["claims"], pack)
             self._validate("assessment-item", candidate)
-            course_lesson_ids = set(
-                session.scalars(select(LessonRow.id).where(LessonRow.course_id == course_id)).all()
+            lesson_modules = dict(
+                session.execute(
+                    select(LessonRow.id, LessonRow.module_id).where(
+                        LessonRow.course_id == course_id
+                    )
+                ).all()
             )
             self._validate_assessment_cross_refs(
-                candidate, course_doc=existing_course_doc, lesson_ids=course_lesson_ids
+                candidate, course_doc=existing_course_doc, lesson_modules=lesson_modules
             )
 
             max_order = (
@@ -1702,11 +2074,15 @@ class CourseService:
             if "claims" in body:
                 candidate["claims"] = self._verify_client_claims(body["claims"], pack)
             self._validate("assessment-item", candidate)
-            course_lesson_ids = set(
-                session.scalars(select(LessonRow.id).where(LessonRow.course_id == course_id)).all()
+            lesson_modules = dict(
+                session.execute(
+                    select(LessonRow.id, LessonRow.module_id).where(
+                        LessonRow.course_id == course_id
+                    )
+                ).all()
             )
             self._validate_assessment_cross_refs(
-                candidate, course_doc=existing_course_doc, lesson_ids=course_lesson_ids
+                candidate, course_doc=existing_course_doc, lesson_modules=lesson_modules
             )
 
             item_row.module_id = target_module

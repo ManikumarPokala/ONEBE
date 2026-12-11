@@ -5,6 +5,7 @@ Run with `-m integration` when ONEBE_TEST_DATABASE_URL is configured (CI service
 
 from __future__ import annotations
 
+import json
 import os
 from typing import Any
 
@@ -141,3 +142,55 @@ def test_postgres_full_course_generation_via_procrastinate_worker() -> None:
             client.get(f"/api/v1/courses/{course_id}/qa-report").json(),
             schemas_dir=schemas_dir,
         )
+
+        # 3. Phase 4 targeted lesson regeneration via Procrastinate worker:
+        # untouched lesson and all assessments stay byte-identical.
+        mod0_les_id = course_doc["modules"][0]["lessons"][0]["id"]
+        mod1_les_id = course_doc["modules"][1]["lessons"][0]["id"]
+        untouched_les_before = json.dumps(
+            client.get(f"/api/v1/courses/{course_id}/lessons/{mod1_les_id}").json(),
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        items_before = {
+            item["id"]: json.dumps(item, sort_keys=True, separators=(",", ":"))
+            for item in client.get(f"/api/v1/courses/{course_id}/assessment-items").json()
+        }
+
+        regen_res = client.post(
+            f"/api/v1/courses/{course_id}/regenerations",
+            headers=headers,
+            json={
+                "target_kind": "lesson",
+                "target_id": mod0_les_id,
+                "instructions": "Emphasize smoke timing triggers on PG worker.",
+            },
+        )
+        assert regen_res.status_code == 202, regen_res.text
+        regen_id = regen_res.json()["id"]
+        assert (
+            worker_run(
+                drain=True,
+                concurrency=2,
+                settings=settings,
+                engine_settings=worker_cfg,
+            )
+            == 0
+        )
+        regen_run = client.get(f"/api/v1/runs/{regen_id}").json()
+        assert regen_run["status"] == "succeeded", regen_run
+        refined_les = client.get(f"/api/v1/courses/{course_id}/lessons/{mod0_les_id}").json()
+        assert "smoke timing triggers" in refined_les["explanation"]
+        assert (
+            json.dumps(
+                client.get(f"/api/v1/courses/{course_id}/lessons/{mod1_les_id}").json(),
+                sort_keys=True,
+                separators=(",", ":"),
+            )
+            == untouched_les_before
+        )
+        items_after = {
+            item["id"]: json.dumps(item, sort_keys=True, separators=(",", ":"))
+            for item in client.get(f"/api/v1/courses/{course_id}/assessment-items").json()
+        }
+        assert items_after == items_before
