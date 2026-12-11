@@ -12,6 +12,7 @@ in PPTX, so slides use the named Regular and Bold instances.
 from __future__ import annotations
 
 import io
+import zipfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -703,5 +704,19 @@ def build_deck(deck: Deck, path: Path, assets: dict[str, Path]) -> Path:
             _summary(painter, spec, deck, number, assets)
         check_slide(painter.slide, number)
     path.parent.mkdir(parents=True, exist_ok=True)
-    prs.save(str(path))
+    buffer = io.BytesIO()
+    prs.save(buffer)
+    path.write_bytes(_reproducible_zip(buffer.getvalue()))
     return path
+
+
+def _reproducible_zip(data: bytes) -> bytes:
+    """The same package with fixed zip timestamps, so equal decks are byte-identical."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as src, zipfile.ZipFile(out, "w") as dst:
+        for info in src.infolist():
+            fixed = zipfile.ZipInfo(info.filename, date_time=(1980, 1, 1, 0, 0, 0))
+            fixed.compress_type = zipfile.ZIP_DEFLATED
+            fixed.external_attr = info.external_attr
+            dst.writestr(fixed, src.read(info.filename))
+    return out.getvalue()

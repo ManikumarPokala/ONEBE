@@ -51,3 +51,11 @@ def test_overlapping_cues_are_rejected() -> None:
     cues = [CueTiming(start_s=0, end_s=2, text="a"), CueTiming(start_s=1, end_s=3, text="b")]
     with pytest.raises(ValueError, match="starts before"):
         webvtt(cues)
+
+
+def test_cue_text_escapes_markup_characters() -> None:
+    doc = webvtt([CueTiming(start_s=0, end_s=1, text="Rotate in under <5 s & hold --> zone")])
+    payload = doc.splitlines()[4]
+    assert payload == "Rotate in under &lt;5 s &amp; hold --&gt; zone"
+    assert "<" not in payload
+    assert "-->" not in payload

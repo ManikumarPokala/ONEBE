@@ -8,7 +8,6 @@ re-runs. Manim's cache is disabled: every render starts from the spec.
 from __future__ import annotations
 
 import shutil
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -17,6 +16,7 @@ from manim import Scene, tempconfig
 
 from onebe_media import fonts
 from onebe_media.models import SceneSpec, TacticalMap
+from onebe_media.telemetry import Stopwatch
 from onebe_media.theme import theme
 from onebe_media.video import canvas as cv
 from onebe_media.video.scenes import BrandScene, DiagramStill, LogoStill
@@ -31,6 +31,7 @@ class SceneRender:
     path: Path
     frames: int
     render_wall_s: float
+    render_cpu_s: float = 0.0
 
     def telemetry(self) -> dict[str, Any]:
         return {
@@ -39,6 +40,7 @@ class SceneRender:
             "frames": self.frames,
             "duration_s": self.frames / cv.FPS,
             "render_wall_s": round(self.render_wall_s, 3),
+            "render_cpu_s": round(self.render_cpu_s, 3),
         }
 
 
@@ -78,13 +80,12 @@ def _config(
     return cfg
 
 
-def _run(scene_factory: Any, cfg: dict[str, Any]) -> tuple[Scene, float]:
+def _run(scene_factory: Any, cfg: dict[str, Any]) -> tuple[Scene, Stopwatch]:
     fonts.register_for_pango()
-    start = time.perf_counter()
-    with tempconfig(cfg):
+    with Stopwatch() as sw, tempconfig(cfg):
         scene = scene_factory()
         scene.render()
-    return scene, time.perf_counter() - start
+    return scene, sw
 
 
 def render_scene(spec: SceneSpec, out_dir: Path) -> SceneRender:
@@ -92,36 +93,36 @@ def render_scene(spec: SceneSpec, out_dir: Path) -> SceneRender:
     out_dir.mkdir(parents=True, exist_ok=True)
     work = out_dir / ".manim" / spec.id
     shutil.rmtree(work, ignore_errors=True)
-    scene, wall = _run(lambda: BrandScene(spec), _config(work, spec.id, still=False))
+    scene, sw = _run(lambda: BrandScene(spec), _config(work, spec.id, still=False))
     produced = Path(scene.renderer.file_writer.movie_file_path)
     target = out_dir / f"{spec.id}{CLIP_EXTENSION}"
     shutil.move(produced, target)
     shutil.rmtree(work, ignore_errors=True)
     frames = round(spec.duration_s * cv.FPS)
-    return SceneRender(spec.id, spec.template, target, frames, wall)
+    return SceneRender(spec.id, spec.template, target, frames, sw.wall_s, sw.cpu_s)
 
 
 def render_scene_still(spec: SceneSpec, png: Path) -> float:
     """The scene's final frame as a PNG (route fully drawn). Returns wall seconds."""
     work = png.parent / ".manim" / f"{spec.id}-still"
-    scene, wall = _run(lambda: BrandScene(spec, still=True), _config(work, png.stem, still=True))
+    scene, sw = _run(lambda: BrandScene(spec, still=True), _config(work, png.stem, still=True))
     png.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(Path(scene.renderer.file_writer.image_file_path), png)
     shutil.rmtree(work, ignore_errors=True)
-    return wall
+    return sw.wall_s
 
 
 def render_diagram_png(data: TacticalMap, png: Path, width: int = 1920) -> float:
     """The tactics board alone, 16:9, transparent outside its rounded corners."""
     work = png.parent / ".manim" / f"{png.stem}-diagram"
     size = (width, round(width * 9 / 16))
-    scene, wall = _run(
+    scene, sw = _run(
         lambda: DiagramStill(data), _config(work, png.stem, still=True, transparent=True, size=size)
     )
     png.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(Path(scene.renderer.file_writer.image_file_path), png)
     shutil.rmtree(work, ignore_errors=True)
-    return wall
+    return sw.wall_s
 
 
 def render_logo_png(
@@ -131,7 +132,7 @@ def render_logo_png(
     from PIL import Image
 
     work = png.parent / ".manim" / f"{png.stem}-logo"
-    scene, wall = _run(
+    scene, sw = _run(
         lambda: LogoStill(layout, variant, include_letters),
         _config(work, png.stem, still=True, transparent=True, size=(3840, 2160)),
     )
@@ -141,4 +142,4 @@ def render_logo_png(
         bbox = rgba.getchannel("A").getbbox()
         (rgba.crop(bbox) if bbox else rgba).save(png, optimize=True)
     shutil.rmtree(work, ignore_errors=True)
-    return wall
+    return sw.wall_s

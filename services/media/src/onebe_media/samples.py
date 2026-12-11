@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -339,6 +339,29 @@ def _frame(mp4: Path, at_s: float, png: Path, width: int) -> None:
     )
 
 
+STILL_NAME = re.compile(r"^(video-\d{2}-[a-z][a-z0-9_]*|slide-\d{2}|handout-page-\d+)\.png$")
+
+
+def prepare_stills_dir(stills: Path) -> None:
+    """Make ``stills`` ready for a fresh set of stills, deleting only stills this tool wrote.
+
+    Refuses (ValueError) a path that is a file, or a directory holding anything else, so a
+    mistyped ``--stills`` can never delete unrelated files.
+    """
+    if stills.exists() and not stills.is_dir():
+        raise ValueError(f"--stills {stills} is not a directory")
+    stills.mkdir(parents=True, exist_ok=True)
+    entries = list(stills.iterdir())
+    foreign = sorted(e.name for e in entries if not (e.is_file() and STILL_NAME.match(e.name)))
+    if foreign:
+        raise ValueError(
+            f"--stills {stills} holds files this tool did not write ({', '.join(foreign[:5])}); "
+            "use an empty directory or the stills directory"
+        )
+    for entry in entries:
+        entry.unlink()
+
+
 def render_all(
     out: Path, stills: Path | None = None, narration: Path | None = None
 ) -> dict[str, Any]:
@@ -382,9 +405,7 @@ def render_all(
         # Preview rendering needs the dev dependency group (pypdfium2).
         from onebe_media.preview import pdf_page_png, pdf_pages_png
 
-        if stills.exists():
-            shutil.rmtree(stills)
-        stills.mkdir(parents=True)
+        prepare_stills_dir(stills)
         t = 0.0
         for index, spec in enumerate(specs, start=1):
             t += spec.duration_s

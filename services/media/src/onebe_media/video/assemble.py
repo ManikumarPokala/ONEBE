@@ -15,13 +15,13 @@ import json
 import re
 import shutil
 import subprocess
-import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from onebe_media.models import CueTiming
+from onebe_media.telemetry import Stopwatch
 from onebe_media.video import canvas as cv
 
 LOUDNESS = {"I": -16.0, "TP": -1.5, "LRA": 11.0}  # EBU R128 targets for spoken content
@@ -89,6 +89,7 @@ class AssemblyResult:
     duration_s: float
     assembly_wall_s: float
     loudness: dict[str, str] | None
+    assembly_cpu_s: float = 0.0
 
 
 def assemble(
@@ -101,7 +102,7 @@ def assemble(
     """Concatenate scene clips into the final MP4, plus a WebVTT file when cues are given."""
     if not clips:
         raise ValueError("No clips to assemble")
-    start = time.perf_counter()
+    watch = Stopwatch().__enter__()
     mp4.parent.mkdir(parents=True, exist_ok=True)
     concat_list = mp4.with_suffix(".concat.txt")
     concat_list.write_text(
@@ -137,7 +138,10 @@ def assemble(
         "-vf",
         (
             f"scale={cv.WIDTH}:{cv.HEIGHT}:flags=lanczos+accurate_rnd+full_chroma_int"
-            ":out_color_matrix=bt709:out_range=tv,format=yuv420p"
+            ":out_color_matrix=bt709:out_range=tv,format=yuv420p,"
+            # The RGB clips carry no colour tags, and frame properties override the -color_*
+            # options below, so the frames themselves are tagged BT.709 here.
+            "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
         ),
         "-c:v",
         "libx264",
@@ -188,7 +192,8 @@ def assemble(
     if cues:
         vtt = mp4.with_suffix(".vtt")
         vtt.write_text(webvtt(cues), encoding="utf-8")
-    return AssemblyResult(mp4, vtt, probe(mp4)["duration_s"], time.perf_counter() - start, loudness)
+    watch.__exit__()
+    return AssemblyResult(mp4, vtt, probe(mp4)["duration_s"], watch.wall_s, loudness, watch.cpu_s)
 
 
 def probe(path: Path) -> dict[str, Any]:
@@ -207,6 +212,10 @@ def probe(path: Path) -> dict[str, Any]:
         "codec": video["codec_name"],
         "profile": video.get("profile"),
         "pix_fmt": video["pix_fmt"],
+        "color_primaries": video.get("color_primaries"),
+        "color_transfer": video.get("color_transfer"),
+        "color_space": video.get("color_space"),
+        "color_range": video.get("color_range"),
         "frames": int(video.get("nb_frames", 0)),
         "audio_codec": audio["codec_name"] if audio else None,
         "audio_rate": int(audio["sample_rate"]) if audio else None,
@@ -223,6 +232,13 @@ def _timestamp(seconds: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d}.{ms:03d}"
 
 
+def _cue_text(text: str) -> str:
+    """Cue payload: one line, with ``&``, ``<`` and ``>`` escaped (WebVTT cue text rules),
+    which also keeps a literal ``-->`` from ending the cue."""
+    flat = " ".join(text.split())
+    return flat.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def webvtt(cues: Iterable[CueTiming]) -> str:
     """A WebVTT document. Cues must be in order and must not overlap."""
     out = ["WEBVTT", ""]
@@ -230,7 +246,7 @@ def webvtt(cues: Iterable[CueTiming]) -> str:
     for index, cue in enumerate(cues, start=1):
         if cue.start_s < previous_end - 1e-9:
             raise ValueError(f"cue {index} starts before cue {index - 1} ends")
-        text = " ".join(cue.text.split()).replace("-->", "->")
+        text = _cue_text(cue.text)
         out += [str(index), f"{_timestamp(cue.start_s)} --> {_timestamp(cue.end_s)}", text, ""]
         previous_end = cue.end_s
     return "\n".join(out)

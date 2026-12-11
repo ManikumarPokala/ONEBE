@@ -369,3 +369,11 @@ def test_summary_and_end_card_require_the_trademark_notice() -> None:
         SummarySlide(points=["p"])  # type: ignore[call-arg]
     with pytest.raises(ValidationError):
         EndCard()  # type: ignore[call-arg]
+
+
+def test_deck_is_byte_reproducible(tmp_path: Path, placeholder_assets: dict[str, Path]) -> None:
+    first = build_deck(deck(), tmp_path / "a.pptx", placeholder_assets).read_bytes()
+    assert first == build_deck(deck(), tmp_path / "b.pptx", placeholder_assets).read_bytes()
+    assert Presentation(str(tmp_path / "a.pptx")).slides  # still opens
+    with zipfile.ZipFile(tmp_path / "a.pptx") as archive:  # no wall-clock timestamps
+        assert {i.date_time for i in archive.infolist()} == {(1980, 1, 1, 0, 0, 0)}

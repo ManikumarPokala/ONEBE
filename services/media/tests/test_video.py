@@ -41,6 +41,11 @@ def test_mp4_matches_the_prd_format(video: tuple[Path, dict[str, Any]]) -> None:
     assert facts["fps"] == 30
     assert facts["codec"] == "h264"
     assert facts["pix_fmt"] == "yuv420p"
+    # Tagged BT.709 throughout, so players convert the brand colours as designed.
+    assert facts["color_primaries"] == "bt709"
+    assert facts["color_transfer"] == "bt709"
+    assert facts["color_space"] == "bt709"
+    assert facts["color_range"] == "tv"
     assert facts["audio_codec"] == "aac"
     assert facts["audio_rate"] == 48000
     assert facts["frames"] == 180  # 2 x 3 s at 30 fps, frame exact
@@ -59,6 +64,9 @@ def test_telemetry_records_render_time(video: tuple[Path, dict[str, Any]]) -> No
     out, telemetry = video
     assert [s["scene_id"] for s in telemetry["scenes"]] == ["title", "diagram"]
     assert all(s["render_wall_s"] > 0 and s["frames"] == 90 for s in telemetry["scenes"])
+    assert all(s["render_cpu_s"] > 0 for s in telemetry["scenes"])
+    assert telemetry["scene_render_cpu_s"] > 0
+    assert telemetry["assembly_cpu_s"] > 0  # FFmpeg child processes count
     assert telemetry["video_render_wall_s"] >= telemetry["scene_render_wall_s"] > 0
     assert telemetry["assembly_wall_s"] > 0
     assert telemetry["tokens"] == 0
