@@ -3,9 +3,13 @@
 The visual models mirror ``contracts/schemas/storyboard-scene.schema.json`` (``visual`` with
 kind ``title_card``, ``bullet_points`` and ``tactical_map``) field for field, with the same
 limits and ``extra="forbid"``, so a storyboard scene's ``visual`` object validates here
-unchanged. The learning-objectives and end-card scenes are template chrome added around the
-generated scenes: objectives reuse the ``bullet_points`` shape, and the end card carries the
-trademark notice (GAME_IP_POLICY guardrail 2). Neither needs a contract change.
+unchanged. Validation does not guarantee the content fits a template: the layout checks that
+(``onebe_media.video.scenes.compose``) and raises ``LayoutError`` rather than clipping, and
+``services/media/README.md`` lists the tested limits and the gap with the contract.
+
+The learning-objectives and end-card scenes are template chrome added around the generated
+scenes: objectives reuse the ``bullet_points`` shape, and the end card carries the trademark
+notice (GAME_IP_POLICY guardrail 2). Neither needs a contract change.
 """
 
 from __future__ import annotations

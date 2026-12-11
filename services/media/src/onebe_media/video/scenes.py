@@ -6,7 +6,9 @@ route drawing from its origin to its target (brand README, "Motion"), timed by t
 is static, nothing loops, and there is no randomness, so a scene renders identically twice.
 
 Layout: 144 px side margins, the top band (to 216 px) for chrome and headings, and the
-bottom 160 px kept free of text on content scenes so player subtitles never cover content.
+bottom 160 px kept free of text on every scene but the end card, so player subtitles never
+cover content. Text steps down a ladder of token sizes to fit; :func:`compose` checks the safe
+area and raises :class:`~onebe_media.video.canvas.LayoutError` instead of clipping.
 """
 
 from __future__ import annotations

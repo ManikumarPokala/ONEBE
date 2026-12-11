@@ -12,8 +12,8 @@ imagery, emoji, avatars or presenters.
 
 The stills below come from `python -m onebe_media.samples --stills design/templates/samples`.
 Video stills are frames taken from the assembled MP4, half a second before each scene ends.
-Slide stills are pages of the generated slide PDF (see the note under the slide stills). The handout still is
-page 1 of the generated PDF. The sample lesson is invented for these templates. Its diagram is a
+Slide stills are pages of the generated slide PDF (see the note under the slide stills). The
+handout still is page 1 of the generated PDF. The sample lesson is invented for these templates. Its diagram is a
 fictional layout, and the game is named only as plain text, with the trademark notice from
 [GAME_IP_POLICY.md](../../docs/research/GAME_IP_POLICY.md) guardrail 2.
 
@@ -21,8 +21,12 @@ fictional layout, and the game is named only as plain text, with the trademark n
 
 Every scene has exactly one animation: a route drawing from origin to target in 400 ms
 (`motion.duration.route`), eased with `motion.easing.standard`, after a 0.5 s still frame. Nothing
-loops. Side margins are 144 px. The bottom 160 px of content scenes carry no text, so player
-subtitles never cover content. Type uses the token scale ×2.25, which puts body text at 36 px.
+loops. Side margins are 144 px. The bottom 160 px of every scene except the end card carry no
+text, so player subtitles never cover content; a layout check enforces this. Type uses the
+token scale ×2.25, which puts body text at 36 px. Long text steps down the token sizes (never
+below `small`, 31.5 px, for list items), and lists that outgrow the heading-left layout move
+under a full-width heading. Text that still does not fit raises an error instead of being
+clipped; the tested limits are in [services/media/README.md](../../services/media/README.md).
 
 | Scene | Data | Animation |
 | --- | --- | --- |
@@ -30,7 +34,7 @@ subtitles never cover content. Type uses the token scale ×2.25, which puts body
 | Learning objectives | `bullet_points` | The route through the objective stops draws to the target |
 | Schematic diagram | storyboard `tactical_map` (zones, markers, paths) | The primary route draws from origin to the target ring |
 | Key points | storyboard `bullet_points` | The short route under the heading draws |
-| End card | template data (heading, next lesson, trademark notice) | The stacked lockup's route draws |
+| End card | template data (heading, next lesson, trademark notice), on route green with the reversed lockup (white, amber target), the brand's main dark presentation | The stacked lockup's route draws |
 
 ![Title card](samples/video-01-title.png)
 ![Learning objectives](samples/video-02-objectives.png)
@@ -53,9 +57,12 @@ so no default template look leaks in. Quiz answers and explanations go only in t
 notes. The summary slide carries the lockup and the trademark notice. The diagram slide embeds a
 PNG of the same `tactical_map` data, drawn by the video renderer.
 
-The title slide takes a title of up to 100 characters, a subtitle of up to 160 and an eyebrow of up to
-60. Long titles step down from display to heading 1 or heading 2 so that the block still fits
-beside the route panel without overlapping (see `services/media/README.md`).
+Every slide type has text limits in its model (the title slide takes a title of up to 100
+characters, a subtitle of up to 160 and an eyebrow of up to 60). Long text steps down the token
+sizes, and quiz rows grow with their options, so each slide stays clear of the footer without
+overlapping; text that still does not fit raises an error. The diagram slide's key lists the
+same entries as the video key. The limits are in
+[services/media/README.md](../../services/media/README.md).
 
 | | |
 | --- | --- |
@@ -82,12 +89,14 @@ The handout contains:
 - a header with the vector lockup;
 - the lesson heading and summary;
 - learning objectives drawn as stops on a route;
-- the diagram, from the same data, with its caption;
+- the diagram, from the same data, with its key and caption;
 - body sections;
 - a key-takeaways box;
 - on every page, the trademark notice and "Page n of N".
 
-Archivo is subset-embedded as static instances (display 700/112, headings 650/106, body 400).
+Archivo is subset-embedded as six static instances: display 700 at width 112, section headings
+650 at width 106, and at width 100 body 400, header, caption and key text 450, box headings 650
+and the takeaway numerals 700.
 Body text keeps a measure of about 75 characters.
 
 ![Handout page 1](samples/handout-page-1.png)

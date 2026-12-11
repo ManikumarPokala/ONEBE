@@ -11,7 +11,10 @@ Every scope change needs PO approval, recorded under the release where it lands 
   - `services/media` (uv, Python 3.12): Manim CE scene templates for the title card, learning objectives, schematic tactics board, key points and end card. Each scene has one animation, the route draw, timed from the motion tokens.
   - FFmpeg CLI assembly to 1920×1080, 30 fps, H.264 (yuv420p, BT.709), AAC, with two-pass EBU R128 loudness normalisation when narration is given, and WebVTT from segment timings.
   - Slide decks with six slide types, produced as a python-pptx 16:9 PPTX and a 16:9 PDF (drawn by ReportLab from the PPTX geometry, Archivo embedded, no speaker notes), and a ReportLab A4 handout with Archivo embedded.
-  - Render telemetry per scene and per video, a determinism test (frame hashes) and a samples CLI.
+  - Render telemetry per scene and per video (wall and CPU seconds), a determinism test (frame hashes) and a samples CLI.
+  - Every template fits its text or raises: type steps down a ladder, video text stays out of the subtitle band, and tests cover each template at its limits. The tested limits, and the gap with the contract's `bullet_points` maximum, are in `services/media/README.md`.
+  - Video end card on route green with the reversed lockup; one diagram key for video, slides and handout; BT.709 colour tags on the MP4; escaped WebVTT cue text.
+  - ADR 0014 (document and slide toolchain). Licence exceptions for free-text metadata are pinned to the reviewed version.
   - The official Archivo variable TTF (OFL-1.1, unmodified), with its source and sha256 recorded.
   - Stills and a description in `design/templates/`.
   - CI job "Media templates". The licence, vulnerability and no-paid-AI scans now cover `services/media/uv.lock`.

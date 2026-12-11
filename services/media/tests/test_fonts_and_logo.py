@@ -8,13 +8,18 @@ from fontTools.ttLib import TTFont
 from onebe_media import fonts, logo
 from onebe_media.paths import archivo_variable_ttf
 
+# The reviewed upstream file (google/fonts commit 6c70c829). Changing the font means changing
+# this constant and the provenance README together, in a reviewed PR.
+ARCHIVO_SHA256 = "0e094a7d3c7c4c25cf1310c4b30014f1dae9332220b1c2c88f4fa996f0b05053"
 
-def test_variable_ttf_matches_recorded_sha256() -> None:
+
+def test_variable_ttf_matches_the_pinned_and_recorded_sha256() -> None:
     readme = (archivo_variable_ttf().parent / "README.md").read_text(encoding="utf-8")
     recorded = re.search(r"sha256[^0-9a-f]*([0-9a-f]{64})", readme)
     assert recorded, "README.md must record the TTF's sha256"
     actual = hashlib.sha256(archivo_variable_ttf().read_bytes()).hexdigest()
-    assert actual == recorded.group(1)
+    assert actual == ARCHIVO_SHA256
+    assert recorded.group(1) == ARCHIVO_SHA256
 
 
 def test_variable_ttf_is_archivo_under_ofl() -> None:
