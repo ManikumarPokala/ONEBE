@@ -2,7 +2,7 @@ import { Link } from "react-router";
 
 import { EmptyState, LinkButton, PageHeader, Table, icons, type TableColumn } from "../../components";
 import type { CourseListItem } from "../fixtures";
-import { formatAge, formatDay, gameLine } from "../format";
+import { formatAge, gameLine } from "../format";
 import "../../components/internal/utilities.css";
 import "../screens.css";
 
@@ -49,7 +49,7 @@ export function S19ReviewList({ state, queue, gameName, now, onRetry }: S19Revie
       header: "Waiting",
       sortValue: (row) => row.waitingSince,
       cell: (row) => (
-        <span className="screen-small" title={`Since ${formatDay(row.waitingSince)}`}>
+        <span className="screen-small">
           {formatAge(row.waitingSince, now)}
         </span>
       ),

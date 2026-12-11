@@ -50,7 +50,6 @@ export interface S04PlanReviewProps {
   onRetry?: () => void;
 }
 
-const FIXED_FORMATS: readonly PlanFormat[] = ["text", "video", "slides", "handout"];
 const OPTIONAL_FORMATS: readonly PlanFormat[] = ["diagram", "infographic"];
 const TYPES = Object.keys(ASSESSMENT_TYPE_LABELS) as AssessmentType[];
 
@@ -206,10 +205,9 @@ export function S04PlanReview({
           </Panel>
           <Panel title="Formats" className="plan-wide">
             <fieldset className="plan-checks">
-              <legend className="screen-small screen-muted">Every course has lesson text, a video per lesson, a slide deck per module and a handout per lesson.</legend>
-              {FIXED_FORMATS.map((format) => (
-                <Checkbox key={format} label={FORMAT_LABELS[format]} checked disabled hint="Always included" />
-              ))}
+              <legend className="screen-small screen-muted">
+                Optional formats. Every course always has lesson text, a video per lesson, a slide deck per module and a handout per lesson.
+              </legend>
               {OPTIONAL_FORMATS.map((format) => (
                 <Checkbox
                   key={format}

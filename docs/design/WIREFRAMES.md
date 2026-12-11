@@ -4,6 +4,7 @@
 - Inputs: [UI_UX_GUIDELINES.md](../UI_UX_GUIDELINES.md) (screen IDs S01–S23, navigation, screen contracts, states, wording), [DESIGN_SYSTEM.md](../DESIGN_SYSTEM.md) (components, icons), `contracts/` 0.1.1 (the fields each screen shows), PRD §4, §5, §8, §10.
 - **What these are:** low-fidelity layouts that fix structure, hierarchy, the one primary action per region and the four states, before any visual detail. Boxes are regions, not final sizes. Sample content uses real field names and plausible values. Game names are descriptive only (GAME_IP_POLICY guardrail 1).
 - **What they are not:** the visual design. Colour, type and spacing come from the tokens. The high-fidelity versions are built from the real components in the catalogue (Phase 2, deliverables 5 and 7), so the approved design and the shipped code are the same thing.
+- **High-fidelity designs:** every screen and state below is built from the components in [SCREENS.md](SCREENS.md), which indexes the catalogue stories, the section each implements and the departures from these wireframes.
 
 Notation: `[ Button ]` is a button and `[*Button*]` is the region's primary button. `( )` is a radio button, `[x]` a checkbox, `<Select v>` a select and `____` a text field. `>` marks the current navigation item. `~~~~` is a skeleton block, and `(i)`, `(!)` and `(ok)` are the info, error and success icons from DESIGN_SYSTEM.md §4.
 
