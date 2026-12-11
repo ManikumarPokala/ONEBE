@@ -470,7 +470,9 @@ def _build_course_refine_response(call: FakeCall) -> dict[str, Any]:
             summary = str(modules[0].get("summary", "")).rstrip()
             modules[0]["summary"] = f"{summary} ({note[:100]})"[:290]
     else:
-        frame["description"] = str(frame.get("description", "")).rstrip() + " (Regenerated.)"
+        frame["description"] = f"{str(frame.get('description', '')).rstrip()} (Regenerated.)"[
+            :19000
+        ]
     return {"frame": frame, "modules": modules}
 
 
@@ -518,7 +520,7 @@ def _build_lesson_refine_response(call: FakeCall, registry: GamePackRegistry) ->
     }
 
 
-def _refine_item_text(existing: Any, *, field: str, instructions: Any, default: str) -> str:
+def _refine_item_text(existing: Any, *, instructions: Any, default: str) -> str:
     note = _note_snippet(instructions)
     if note:
         return f"{existing} (Refined: {note[:120]})" if existing else f"{default}: {note[:120]}"
@@ -535,14 +537,12 @@ def _build_mcq_refine_response(call: FakeCall) -> dict[str, Any]:
         "difficulty": str(existing.get("difficulty", payload.get("skill_level", "intermediate"))),
         "stem": _refine_item_text(
             existing.get("stem"),
-            field="stem",
             instructions=note,
             default="Refined question",
         )[:980],
         "options": deepcopy(existing["options"]),
         "explanation": _refine_item_text(
             existing.get("explanation"),
-            field="explanation",
             instructions=note,
             default="Refined explanation",
         )[:980],
@@ -559,7 +559,6 @@ def _build_short_answer_refine_response(call: FakeCall) -> dict[str, Any]:
         "difficulty": str(existing.get("difficulty", payload.get("skill_level", "intermediate"))),
         "stem": _refine_item_text(
             existing.get("stem"),
-            field="stem",
             instructions=note,
             default="Refined question",
         )[:980],
@@ -567,7 +566,6 @@ def _build_short_answer_refine_response(call: FakeCall) -> dict[str, Any]:
         "marking_points": list(existing["marking_points"]),
         "explanation": _refine_item_text(
             existing.get("explanation"),
-            field="explanation",
             instructions=note,
             default="Refined explanation",
         )[:980],
@@ -585,7 +583,6 @@ def _build_assignment_refine_response(call: FakeCall) -> dict[str, Any]:
         "title": str(existing.get("title", "Refined Assignment"))[:140],
         "brief": _refine_item_text(
             existing.get("brief"),
-            field="brief",
             instructions=note,
             default="Refined assignment brief",
         )[:1900],

@@ -4,16 +4,17 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
-from typing import Any
+from typing import Any, cast
 
 from fastapi.testclient import TestClient
 
+from onebe_api.llm import FakeCall, FakeModelClient, ModelConfigurationError
 from onebe_api.models import new_id
 from onebe_api.schemas import validate_document
 
 from .conftest import sign_in
-from .test_agents_and_courses import _openapi_validator, _sample_input, _wait_run
-from .test_phase4_edit_review import _generate_full_course, _lesson_edit_payload
+from .test_agents_and_courses import _app, _openapi_validator, _sample_input, _wait_run
+from .test_phase4_edit_review import _claim_edits, _generate_full_course, _lesson_edit_payload
 
 
 def _canonical(doc: dict[str, Any]) -> str:
@@ -61,6 +62,8 @@ def test_targeted_lesson_regeneration_preserves_untouched_and_human_edits(
         for item in client.get(f"/api/v1/courses/{course_id}/assessment-items").json()
     }
     ver_before = client.get(f"/api/v1/courses/{course_id}").json()["meta"]["version"]
+    fake_model = cast(FakeModelClient, _app(client).state.model_client)
+    calls_before = len(fake_model.calls)
 
     instruction = "Emphasize throwable count discipline in early zone transitions."
     regen_res = client.post(
@@ -76,6 +79,9 @@ def test_targeted_lesson_regeneration_preserves_untouched_and_human_edits(
     regen = _wait_and_validate_run(client, regen_res.json()["id"])
     assert regen["kind"] == "regeneration"
     assert regen["status"] == "succeeded"
+    # Zero extraneous AssessmentAgent LLM calls for downstream quiz/capstone steps.
+    assert len(fake_model.calls) == calls_before + 1
+    assert fake_model.calls[-1].schema_name == "lesson_refine"
 
     by_key = {step["key"]: step for step in regen["steps"]}
     assert by_key[f"lesson:{target_les_id}:content"]["agent"] == "refinement"
@@ -128,6 +134,20 @@ def test_targeted_assessment_and_module_regeneration_byte_identical_rest(
     mod1_quiz = next(
         item for item in items if item["module_id"] == mod1["id"] and item["type"] != "assignment"
     )
+    # Attach an explicit claim on mod1_quiz to verify RefinementAgent preserves assessment claims.
+    quiz_edit_body = {
+        k: v for k, v in mod1_quiz.items() if k not in {"id", "course_id", "meta", "claims"}
+    }
+    quiz_edit_body["base_version"] = mod1_quiz["meta"]["version"]
+    quiz_edit_body["claims"] = [{"text": "BGMI smoke grenade fuse timing claim awaits check."}]
+    edited_quiz = client.put(
+        f"/api/v1/courses/{course_id}/assessment-items/{mod1_quiz['id']}",
+        headers=headers,
+        json=quiz_edit_body,
+    )
+    assert edited_quiz.status_code == 200, edited_quiz.text
+    mod1_quiz = edited_quiz.json()
+    items = client.get(f"/api/v1/courses/{course_id}/assessment-items").json()
     items_before = {item["id"]: _canonical(item) for item in items}
     mod1_quiz_ver = mod1_quiz["meta"]["version"]
 
@@ -157,6 +177,9 @@ def test_targeted_assessment_and_module_regeneration_byte_identical_rest(
         if iid == mod1_quiz["id"]:
             assert "utility trade framing" in items_after_a[iid]["explanation"]
             assert items_after_a[iid]["meta"]["version"] == mod1_quiz_ver + 1
+            assert items_after_a[iid]["claims"][0]["text"] == (
+                "BGMI smoke grenade fuse timing claim awaits check."
+            )
         else:
             assert _canonical(items_after_a[iid]) == canonical_before
 
@@ -401,7 +424,8 @@ def test_regeneration_guards_and_cross_ref_fixes(client: TestClient) -> None:
     assert collide_res.status_code == 400
     assert "already exists" in collide_res.json()["errors"][0]["message"]
 
-    # Manual lesson not from a generation run returns 409 when targeted directly.
+    # Manual lesson not from a generation run returns 409 when targeted directly,
+    # whereas regenerating its parent module updates sibling generated items cleanly.
     manual_les_id = new_id("les")
     edited_modules = deepcopy(course["modules"])
     edited_modules[0]["lessons"].append(
@@ -425,7 +449,6 @@ def test_regeneration_guards_and_cross_ref_fixes(client: TestClient) -> None:
     )
     assert up_res.status_code == 200, up_res.text
 
-    # Cross-course lesson ID collision test (use draft course's full run first)
     assert (
         client.post(
             f"/api/v1/courses/{course_id}/regenerations",
@@ -454,3 +477,254 @@ def test_regeneration_guards_and_cross_ref_fixes(client: TestClient) -> None:
         ).status_code
         == 409
     )
+
+
+def test_course_regeneration_after_curriculum_edits_and_long_title(client: TestClient) -> None:
+    headers, course_id = _generate_full_course(client)
+    course = client.get(f"/api/v1/courses/{course_id}").json()
+    mod0 = deepcopy(course["modules"][0])
+    mod1 = deepcopy(course["modules"][1])
+    kept_les_id = mod0["lessons"][0]["id"]
+    moved_les = deepcopy(mod1["lessons"][0])
+    deleted_les_id = mod1["lessons"][1]["id"]
+    manual_les_id = new_id("les")
+
+    # Manually edit kept_les_id and verify its manual content survives target_kind='course'.
+    kept_les = client.get(f"/api/v1/courses/{course_id}/lessons/{kept_les_id}").json()
+    kept_edit = client.put(
+        f"/api/v1/courses/{course_id}/lessons/{kept_les_id}",
+        headers=headers,
+        json=_lesson_edit_payload(
+            kept_les,
+            explanation="Designer-authored manual tactical explanation that must remain intact.",
+        ),
+    )
+    assert kept_edit.status_code == 200
+    kept_canonical_before = _canonical(kept_edit.json())
+
+    # Manually edit a quiz and verify it stays intact on target_kind='course'.
+    items = client.get(f"/api/v1/courses/{course_id}/assessment-items").json()
+    quiz = next(i for i in items if i["lesson_id"] == kept_les_id)
+    quiz_edit = client.put(
+        f"/api/v1/courses/{course_id}/assessment-items/{quiz['id']}",
+        headers=headers,
+        json={
+            "base_version": quiz["meta"]["version"],
+            "module_id": quiz["module_id"],
+            "lesson_id": quiz["lesson_id"],
+            "type": quiz["type"],
+            "difficulty": quiz["difficulty"],
+            "objective_ids": quiz["objective_ids"],
+            "stem": "Designer-edited custom stem preserved across course regeneration.",
+            "options": quiz["options"],
+            "explanation": quiz["explanation"],
+            "claims": _claim_edits(quiz),
+        },
+    )
+    assert quiz_edit.status_code == 200
+    quiz_canonical_before = _canonical(quiz_edit.json())
+
+    # Apply curriculum edits: 120-char module title, moved lesson, deleted lesson, manual lesson.
+    long_title = "Advanced Squad Macro Coordination " + "X" * 80
+    assert len(long_title) > 100
+    mod0["title"] = long_title
+    moved_les["order"] = len(mod0["lessons"]) + 1
+    mod0["lessons"].append(moved_les)
+    mod1["lessons"] = [
+        {
+            "id": manual_les_id,
+            "order": 1,
+            "title": "Manual Added Module 2 Starter Lesson",
+            "topics": ["Mid-game rotations"],
+            "objective_ids": [course["frame"]["objectives"][0]["id"]],
+            "estimated_minutes": 15,
+        }
+    ]
+    latest_course = client.get(f"/api/v1/courses/{course_id}").json()
+    cur_res = client.put(
+        f"/api/v1/courses/{course_id}",
+        headers=headers,
+        json={
+            "base_version": latest_course["meta"]["version"],
+            "frame": latest_course["frame"],
+            "modules": [mod0, mod1],
+        },
+    )
+    assert cur_res.status_code == 200, cur_res.text
+
+    c_regen = client.post(
+        f"/api/v1/courses/{course_id}/regenerations",
+        headers=headers,
+        json={
+            "target_kind": "course",
+            "target_id": course_id,
+            "instructions": "Sharpen tournament macro framing across course summary.",
+        },
+    )
+    assert c_regen.status_code == 202, c_regen.text
+    c_run = _wait_and_validate_run(client, c_regen.json()["id"])
+    assert c_run["status"] == "succeeded", c_run
+
+    updated_course = client.get(f"/api/v1/courses/{course_id}").json()
+    validate_document("course", updated_course)
+    assert "tournament macro framing" in updated_course["frame"]["description"]
+    assert all(len(stage["stage"]) <= 100 for stage in updated_course["frame"]["pathway"])
+    all_les_ids = {les["id"] for mod in updated_course["modules"] for les in mod["lessons"]}
+    assert deleted_les_id not in all_les_ids
+    assert moved_les["id"] in {les["id"] for les in updated_course["modules"][0]["lessons"]}
+    assert manual_les_id in all_les_ids
+
+    assert _canonical(client.get(f"/api/v1/courses/{course_id}/lessons/{kept_les_id}").json()) == (
+        kept_canonical_before
+    )
+    after_quiz = next(
+        i
+        for i in client.get(f"/api/v1/courses/{course_id}/assessment-items").json()
+        if i["id"] == quiz["id"]
+    )
+    assert _canonical(after_quiz) == quiz_canonical_before
+
+
+def test_regeneration_failure_resume_csrf_and_cross_course_isolation(
+    client: TestClient,
+) -> None:
+    _, course_id = _generate_full_course(client)
+    headers, other_course_id = _generate_full_course(client)
+    course = client.get(f"/api/v1/courses/{course_id}").json()
+    other_course = client.get(f"/api/v1/courses/{other_course_id}").json()
+    les_id = course["modules"][0]["lessons"][0]["id"]
+    mod_id = course["modules"][0]["id"]
+
+    # Missing CSRF token -> 403
+    no_csrf_headers = (
+        {"Authorization": headers["Authorization"]} if "Authorization" in headers else {}
+    )
+    assert (
+        client.post(
+            f"/api/v1/courses/{course_id}/regenerations",
+            headers=no_csrf_headers,
+            json={"target_kind": "lesson", "target_id": les_id},
+        ).status_code
+        == 403
+    )
+
+    # Cross-course target IDs return 404
+    other_les_id = other_course["modules"][0]["lessons"][0]["id"]
+    other_mod_id = other_course["modules"][0]["id"]
+    other_items = client.get(f"/api/v1/courses/{other_course_id}/assessment-items").json()
+    other_item_id = other_items[0]["id"]
+    for kind, tid in (
+        ("course", other_course_id),
+        ("module", other_mod_id),
+        ("lesson", other_les_id),
+        ("assessment_item", other_item_id),
+    ):
+        assert (
+            client.post(
+                f"/api/v1/courses/{course_id}/regenerations",
+                headers=headers,
+                json={"target_kind": kind, "target_id": tid},
+            ).status_code
+            == 404
+        )
+
+    # Manually created ungenerated assessment_item returns 409 on direct regeneration
+    manual_item = client.post(
+        f"/api/v1/courses/{course_id}/assessment-items",
+        headers=headers,
+        json={
+            "module_id": mod_id,
+            "type": "short_answer",
+            "difficulty": "beginner",
+            "objective_ids": [course["frame"]["objectives"][0]["id"]],
+            "stem": "Manual question without generation history.",
+            "model_answer": "Sample model answer.",
+            "marking_points": ["Clear explanation"],
+            "explanation": "Manual explanation.",
+        },
+    )
+    assert manual_item.status_code == 201
+    assert (
+        client.post(
+            f"/api/v1/courses/{course_id}/regenerations",
+            headers=headers,
+            json={"target_kind": "assessment_item", "target_id": manual_item.json()["id"]},
+        ).status_code
+        == 409
+    )
+
+    # Approve first, then trigger a one-shot failed regeneration -> status restores to approved,
+    # and resuming succeeds (approved -> in_review, round=1, review.status='pending').
+    rev_headers = sign_in(client, "reviewer")
+    assert (
+        client.post(
+            f"/api/v1/courses/{course_id}/reviews",
+            headers=rev_headers,
+            json={"decision": "approved", "comment": "Initial approval."},
+        ).status_code
+        == 201
+    )
+    headers = sign_in(client, "designer")
+    fake_model = cast(FakeModelClient, _app(client).state.model_client)
+    orig_lesson_refine = fake_model._responses["lesson_refine"]
+
+    def _fail_once(call: FakeCall) -> dict[str, Any]:
+        del call
+        raise ModelConfigurationError("simulated one-shot failure")
+
+    fake_model.respond("lesson_refine", _fail_once)
+    try:
+        failed_res = client.post(
+            f"/api/v1/courses/{course_id}/regenerations",
+            headers=headers,
+            json={
+                "target_kind": "lesson",
+                "target_id": les_id,
+                "instructions": "Recoverable failure drill check.",
+            },
+        )
+        assert failed_res.status_code == 202
+        failed_run = _wait_and_validate_run(client, failed_res.json()["id"])
+        assert failed_run["status"] == "failed"
+    finally:
+        fake_model.respond("lesson_refine", orig_lesson_refine)
+
+    # Course status restored cleanly to approved after failed regeneration.
+    assert client.get(f"/api/v1/courses/{course_id}").json()["status"] == "approved"
+
+    resumed_res = client.post(
+        f"/api/v1/runs/{failed_run['id']}/resume",
+        headers=headers,
+    )
+    assert resumed_res.status_code == 202, resumed_res.text
+    resumed_run = _wait_and_validate_run(client, resumed_res.json()["id"])
+    assert resumed_run["status"] == "succeeded"
+
+    after_resume = client.get(f"/api/v1/courses/{course_id}").json()
+    assert after_resume["status"] == "in_review"
+    qa_after_resume = client.get(f"/api/v1/courses/{course_id}/qa-report").json()
+    assert qa_after_resume["review"]["status"] == "pending"
+    assert qa_after_resume["review"]["round"] == 1
+
+    # Active run conflict: while another regeneration is queued/running (pause inline runner),
+    # second POST /regenerations returns 409.
+    runner = _app(client).state.run_runner
+    orig_schedule = runner.schedule
+    runner.schedule = lambda _run_id: None
+    try:
+        queued_res = client.post(
+            f"/api/v1/courses/{course_id}/regenerations",
+            headers=headers,
+            json={"target_kind": "lesson", "target_id": les_id},
+        )
+        assert queued_res.status_code == 202
+        conflict_res = client.post(
+            f"/api/v1/courses/{course_id}/regenerations",
+            headers=headers,
+            json={"target_kind": "lesson", "target_id": les_id},
+        )
+        assert conflict_res.status_code == 409
+    finally:
+        runner.schedule = orig_schedule
+        orig_schedule(queued_res.json()["id"])
+    assert _wait_and_validate_run(client, queued_res.json()["id"])["status"] == "succeeded"

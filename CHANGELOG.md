@@ -7,7 +7,7 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
-- Phase 4.2 Refinement agent and targeted regeneration API (`E09-S03`, `E06-S03`, `apps/api/src/onebe_api/agents/`, `courses.py`, `routes/courses.py`):
+- Phase 4.2 Refinement agent and targeted regeneration API (`E09-S03`, `E06-S03`, `apps/api/src/onebe_api/agents/`, `courses.py`, `routes/courses.py`). Contract change (label `contract-change`), affected workstreams: ws:ai, ws:platform, ws:experience, ws:quality:
   - Added `RefinementAgent` sharing the single process `ModelClient` (`refinement`, `refinement:lesson`, `refinement:assessment_item`, `refinement:course` registered under `AgentRole.REFINEMENT`), deterministic `*_refine` `FakeModelClient` responders preserving prior edits while weaving instructions, and optional `lessons_per_module` relaxation in `llm_curriculum_schema` for manually edited uneven modules.
   - Implemented `POST /api/v1/courses/{course_id}/regenerations` (`course`, `module`, `lesson`, `assessment_item`; `409` on `scene`, draft/rejected/exported, or active run) and scoped `RunKind.REGENERATION` materialization updating only targeted rows while keeping all untouched lessons and assessment items byte-identical.
   - Resolved two non-blocking nits from PR #47: `_validate_assessment_cross_refs` now verifies `lesson_id` belongs to the item's `module_id`, and `update_course` rejects cross-course lesson ID collisions with `400`.

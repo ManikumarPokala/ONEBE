@@ -39,7 +39,6 @@ from onebe_api.engine import (
     RunStateError,
     RunStatus,
     RunView,
-    StepStatus,
     WorkflowEngine,
 )
 from onebe_api.engine import (
@@ -48,6 +47,7 @@ from onebe_api.engine import (
 from onebe_api.engine import (
     list_runs as engine_list_runs,
 )
+from onebe_api.engine.graph import descendants as graph_descendants
 from onebe_api.engine.types import ACTIVE_RUN_STATUSES
 from onebe_api.game_packs import GamePack, GamePackRegistry
 from onebe_api.llm import (
@@ -684,6 +684,7 @@ class CourseService:
         marker: str,
         now: datetime,
     ) -> None:
+        del steps
         if course.course_doc is None:
             return
         prev_doc_status = str(course.course_doc.get("status", "in_review"))
@@ -704,138 +705,25 @@ class CourseService:
         course.status = next_status
         course_doc = deepcopy(course.course_doc)
         target_kind = run.target_kind
-        target_id = run.target_id or ""
 
-        if target_kind == "lesson":
-            les_step = by_key.get(f"lesson:{target_id}:content")
-            les_row = session.execute(
-                select(LessonRow)
-                .where(LessonRow.course_id == course.id, LessonRow.id == target_id)
-                .with_for_update()
-            ).scalar_one_or_none()
-            if (
-                les_step is not None
-                and isinstance(les_step.output_doc, dict)
-                and les_row is not None
-            ):
-                les_doc = self._apply_refined_lesson_row(
-                    les_row, output_doc=les_step.output_doc, run_id=run.id, now=now
-                )
-                self._sync_course_doc_lesson_summary(course_doc, target_id, les_doc)
-        elif target_kind == "assessment_item":
-            item_step = by_key.get(f"assessment:{target_id}")
-            item_row = session.execute(
-                select(AssessmentItemRow)
-                .where(
-                    AssessmentItemRow.course_id == course.id,
-                    AssessmentItemRow.id == target_id,
-                )
-                .with_for_update()
-            ).scalar_one_or_none()
-            if (
-                item_step is not None
-                and isinstance(item_step.output_doc, dict)
-                and item_row is not None
-            ):
-                self._apply_refined_item_row(
-                    item_row, output_doc=item_step.output_doc, run_id=run.id, now=now
-                )
-        elif target_kind == "module":
-            for key in run.target_step_keys or ():
-                step = by_key.get(key)
-                if step is None or not isinstance(step.output_doc, dict):
-                    continue
-                if key.startswith("lesson:") and key.endswith(":content"):
-                    les_id = key[len("lesson:") : -len(":content")]
-                    les_row = session.execute(
-                        select(LessonRow)
-                        .where(LessonRow.course_id == course.id, LessonRow.id == les_id)
-                        .with_for_update()
-                    ).scalar_one_or_none()
-                    if les_row is not None:
-                        les_doc = self._apply_refined_lesson_row(
-                            les_row, output_doc=step.output_doc, run_id=run.id, now=now
-                        )
-                        self._sync_course_doc_lesson_summary(course_doc, les_id, les_doc)
-                elif key.startswith("assessment:"):
-                    itm_id = key[len("assessment:") :]
-                    item_row = session.execute(
-                        select(AssessmentItemRow)
-                        .where(
-                            AssessmentItemRow.course_id == course.id,
-                            AssessmentItemRow.id == itm_id,
-                        )
-                        .with_for_update()
-                    ).scalar_one_or_none()
-                    if item_row is not None:
-                        self._apply_refined_item_row(
-                            item_row, output_doc=step.output_doc, run_id=run.id, now=now
-                        )
-        elif target_kind == "course":
+        if target_kind == "course":
             curr_step = by_key.get("curriculum")
             if curr_step is not None and isinstance(curr_step.output_doc, dict):
                 course_doc = deepcopy(curr_step.output_doc)
                 course_doc["game_patch_version"] = course.game_patch_version
                 if course.plan_doc is not None:
                     course_doc["plan"] = deepcopy(course.plan_doc)
-            existing_lessons = {
-                row.id: row
-                for row in session.scalars(
-                    select(LessonRow).where(LessonRow.course_id == course.id)
-                ).all()
-            }
-            for m_idx, mod in enumerate(course_doc.get("modules", [])):
-                mod_id = str(mod["id"])
-                for l_idx, les_entry in enumerate(mod.get("lessons", [])):
-                    les_id = str(les_entry["id"])
-                    les_step = by_key.get(f"lesson:{les_id}:content")
-                    if (
-                        les_step is None
-                        or les_step.status != StepStatus.SUCCEEDED.value
-                        or not isinstance(les_step.output_doc, dict)
-                    ):
-                        continue
-                    les_row = existing_lessons.get(les_id)
-                    if les_row is not None:
-                        self._apply_refined_lesson_row(
-                            les_row, output_doc=les_step.output_doc, run_id=run.id, now=now
-                        )
-                    else:
-                        new_les_doc = deepcopy(les_step.output_doc)
-                        les_meta = dict(new_les_doc.get("meta") or {})
-                        les_meta["version"] = 1
-                        les_meta["run_id"] = run.id
-                        new_les_doc["meta"] = les_meta
-                        session.add(
-                            LessonRow(
-                                id=les_id,
-                                course_id=course.id,
-                                module_id=mod_id,
-                                order_index=m_idx * 100 + l_idx,
-                                version=1,
-                                doc=new_les_doc,
-                                updated_at=now,
-                            )
-                        )
-            existing_items = {
-                row.id: row
-                for row in session.scalars(
-                    select(AssessmentItemRow).where(AssessmentItemRow.course_id == course.id)
-                ).all()
-            }
-            for step in steps:
-                if (
-                    not step.step_key.startswith("assessment:")
-                    or step.status != StepStatus.SUCCEEDED.value
-                    or not isinstance(step.output_doc, dict)
-                ):
-                    continue
-                itm_id = str(step.output_doc["id"])
-                item_row = existing_items.get(itm_id)
-                if item_row is not None:
-                    self._apply_refined_item_row(
-                        item_row, output_doc=step.output_doc, run_id=run.id, now=now
-                    )
+        elif target_kind in {"lesson", "assessment_item", "module"}:
+            for key in run.target_step_keys or ():
+                self._materialize_child_step(
+                    session,
+                    course_id=course.id,
+                    course_doc=course_doc,
+                    step_key=key,
+                    step=by_key.get(key),
+                    run_id=run.id,
+                    now=now,
+                )
 
         course_doc["status"] = next_status
         course_meta = dict(course_doc.get("meta") or {})
@@ -853,33 +741,63 @@ class CourseService:
             review_override=review_override,
         )
 
-    @staticmethod
-    def _apply_refined_lesson_row(
-        row: LessonRow, *, output_doc: Mapping[str, Any], run_id: str, now: datetime
-    ) -> dict[str, Any]:
-        row.version += 1
-        les_doc = deepcopy(dict(output_doc))
-        les_meta = dict(les_doc.get("meta") or {})
-        les_meta["version"] = row.version
-        les_meta["run_id"] = run_id
-        les_doc["meta"] = les_meta
-        row.doc = les_doc
-        row.updated_at = now
-        return les_doc
+    def _materialize_child_step(
+        self,
+        session: Session,
+        *,
+        course_id: str,
+        course_doc: dict[str, Any],
+        step_key: str,
+        step: RunStepRow | None,
+        run_id: str,
+        now: datetime,
+    ) -> None:
+        if step is None or not isinstance(step.output_doc, dict):
+            return
+        if step_key.startswith("lesson:") and step_key.endswith(":content"):
+            les_id = step_key[len("lesson:") : -len(":content")]
+            les_row = session.execute(
+                select(LessonRow)
+                .where(LessonRow.course_id == course_id, LessonRow.id == les_id)
+                .with_for_update()
+            ).scalar_one_or_none()
+            if les_row is not None:
+                les_doc = self._apply_refined_child_row(
+                    les_row, output_doc=step.output_doc, run_id=run_id, now=now
+                )
+                self._sync_course_doc_lesson_summary(course_doc, les_id, les_doc)
+        elif step_key.startswith("assessment:"):
+            itm_id = step_key[len("assessment:") :]
+            item_row = session.execute(
+                select(AssessmentItemRow)
+                .where(
+                    AssessmentItemRow.course_id == course_id,
+                    AssessmentItemRow.id == itm_id,
+                )
+                .with_for_update()
+            ).scalar_one_or_none()
+            if item_row is not None:
+                self._apply_refined_child_row(
+                    item_row, output_doc=step.output_doc, run_id=run_id, now=now
+                )
 
     @staticmethod
-    def _apply_refined_item_row(
-        row: AssessmentItemRow, *, output_doc: Mapping[str, Any], run_id: str, now: datetime
+    def _apply_refined_child_row(
+        row: LessonRow | AssessmentItemRow,
+        *,
+        output_doc: Mapping[str, Any],
+        run_id: str,
+        now: datetime,
     ) -> dict[str, Any]:
         row.version += 1
-        item_doc = deepcopy(dict(output_doc))
-        item_meta = dict(item_doc.get("meta") or {})
-        item_meta["version"] = row.version
-        item_meta["run_id"] = run_id
-        item_doc["meta"] = item_meta
-        row.doc = item_doc
+        doc = deepcopy(dict(output_doc))
+        meta = dict(doc.get("meta") or {})
+        meta["version"] = row.version
+        meta["run_id"] = run_id
+        doc["meta"] = meta
+        row.doc = doc
         row.updated_at = now
-        return item_doc
+        return doc
 
     @staticmethod
     def _sync_course_doc_lesson_summary(
@@ -1217,49 +1135,6 @@ class CourseService:
         target_kind: str,
         target_id: str,
     ) -> tuple[list[str], dict[str, str]]:
-        if target_kind == "course":
-            if target_id != course.id:
-                raise CourseNotFoundError(target_id)
-            return ["curriculum"], {"curriculum": "refinement:course"}
-
-        if target_kind == "lesson":
-            lesson_row = session.execute(
-                select(LessonRow).where(LessonRow.course_id == course.id, LessonRow.id == target_id)
-            ).scalar_one_or_none()
-            if lesson_row is None:
-                raise LessonNotFoundError(target_id)
-            key = f"lesson:{target_id}:content"
-            return [key], {key: "refinement:lesson"}
-
-        if target_kind == "assessment_item":
-            item_row = session.execute(
-                select(AssessmentItemRow).where(
-                    AssessmentItemRow.course_id == course.id,
-                    AssessmentItemRow.id == target_id,
-                )
-            ).scalar_one_or_none()
-            if item_row is None:
-                raise AssessmentItemNotFoundError(target_id)
-            key = f"assessment:{target_id}"
-            return [key], {key: "refinement:assessment_item"}
-
-        target_mod = next(
-            (m for m in course_doc.get("modules", []) if m.get("id") == target_id),
-            None,
-        )
-        if target_mod is None:
-            raise ModuleNotFoundError(target_id)
-        lesson_keys = [f"lesson:{les['id']}:content" for les in target_mod.get("lessons", [])]
-        item_ids = session.scalars(
-            select(AssessmentItemRow.id)
-            .where(
-                AssessmentItemRow.course_id == course.id,
-                AssessmentItemRow.module_id == target_id,
-            )
-            .order_by(AssessmentItemRow.order_index, AssessmentItemRow.id)
-        ).all()
-        item_keys = [f"assessment:{iid}" for iid in item_ids]
-
         latest_source_id = session.execute(
             select(RunRow.id)
             .where(
@@ -1270,24 +1145,80 @@ class CourseService:
             .order_by(desc(RunRow.created_at), desc(RunRow.id))
             .limit(1)
         ).scalar_one_or_none()
-        source_keys = (
-            set(
+        source_steps = (
+            list(
                 session.scalars(
-                    select(RunStepRow.step_key).where(RunStepRow.run_id == latest_source_id)
+                    select(RunStepRow).where(RunStepRow.run_id == latest_source_id)
                 ).all()
             )
             if latest_source_id is not None
-            else set()
+            else []
         )
-        targets = [k for k in [*lesson_keys, *item_keys] if k in source_keys]
-        if not targets:
-            raise CourseStateError(
-                f"Module {target_id} has no previously generated items to regenerate from"
+        source_keys = {step.step_key for step in source_steps}
+
+        if target_kind == "course":
+            if target_id != course.id:
+                raise CourseNotFoundError(target_id)
+            targets = ["curriculum"]
+            overrides: dict[str, str] = {"curriculum": "refinement:course"}
+        elif target_kind == "lesson":
+            lesson_row = session.execute(
+                select(LessonRow).where(LessonRow.course_id == course.id, LessonRow.id == target_id)
+            ).scalar_one_or_none()
+            if lesson_row is None:
+                raise LessonNotFoundError(target_id)
+            key = f"lesson:{target_id}:content"
+            targets = [key]
+            overrides = {key: "refinement:lesson"}
+        elif target_kind == "assessment_item":
+            item_row = session.execute(
+                select(AssessmentItemRow).where(
+                    AssessmentItemRow.course_id == course.id,
+                    AssessmentItemRow.id == target_id,
+                )
+            ).scalar_one_or_none()
+            if item_row is None:
+                raise AssessmentItemNotFoundError(target_id)
+            key = f"assessment:{target_id}"
+            targets = [key]
+            overrides = {key: "refinement:assessment_item"}
+        else:
+            target_mod = next(
+                (m for m in course_doc.get("modules", []) if m.get("id") == target_id),
+                None,
             )
-        overrides = {
-            k: ("refinement:lesson" if k.startswith("lesson:") else "refinement:assessment_item")
-            for k in targets
-        }
+            if target_mod is None:
+                raise ModuleNotFoundError(target_id)
+            lesson_keys = [f"lesson:{les['id']}:content" for les in target_mod.get("lessons", [])]
+            item_ids = session.scalars(
+                select(AssessmentItemRow.id)
+                .where(
+                    AssessmentItemRow.course_id == course.id,
+                    AssessmentItemRow.module_id == target_id,
+                )
+                .order_by(AssessmentItemRow.order_index, AssessmentItemRow.id)
+            ).all()
+            item_keys = [f"assessment:{iid}" for iid in item_ids]
+            targets = [k for k in [*lesson_keys, *item_keys] if k in source_keys]
+            if not targets:
+                raise CourseStateError(
+                    f"Module {target_id} has no previously generated items to regenerate from"
+                )
+            overrides = {
+                k: (
+                    "refinement:lesson" if k.startswith("lesson:") else "refinement:assessment_item"
+                )
+                for k in targets
+            }
+
+        if set(targets) <= source_keys:
+            deps = {step.step_key: list(step.depends_on) for step in source_steps}
+            stale = graph_descendants(deps, targets)
+            for key in stale - set(targets):
+                if key.startswith("lesson:") and key.endswith(":content"):
+                    overrides[key] = "preserve:lesson"
+                elif key.startswith("assessment:"):
+                    overrides[key] = "preserve:assessment_item"
         return targets, overrides
 
     def get_run(self, run_id: str) -> dict[str, Any]:

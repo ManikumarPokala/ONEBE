@@ -441,14 +441,7 @@ class CurriculumAgent:
                 [*first_lesson["objective_ids"], *missing_objs]
             )
 
-        frame["pathway"] = [
-            {
-                "stage": f"Stage {idx + 1}: {mod['title']}",
-                "summary": mod["summary"],
-                "module_ids": [mod["id"]],
-            }
-            for idx, mod in enumerate(modules_out)
-        ]
+        frame["pathway"] = _build_pathway(modules_out)
 
         course_doc: dict[str, Any] = {
             "id": brief["course_id"],
@@ -525,26 +518,19 @@ class ContentAgent:
             max_tokens=4096,
         )
 
-        verified_claims = verify_claims(raw.get("claims", []), pack=pack, registry=self._packs)
-        doc: dict[str, Any] = {
-            "id": lesson_id,
-            "course_id": brief["course_id"],
-            "module_id": module_id,
-            "title": raw["title"],
-            "objective_ids": list(lesson_meta["objective_ids"]),
-            "game_patch_version": brief["game_patch_version"],
-            "estimated_minutes": int(
-                raw.get("estimated_minutes", lesson_meta.get("estimated_minutes", 20))
-            ),
-            "explanation": raw["explanation"],
-            "examples": raw["examples"],
-            "tactical_breakdowns": raw["tactical_breakdowns"],
-            "drills": raw["drills"],
-            "training_routines": raw["training_routines"],
-            "scenarios": raw["scenarios"],
-            "claims": verified_claims,
-            "meta": _meta(context, model_id=model_id),
-        }
+        doc = _assemble_lesson_doc(
+            context=context,
+            course_id=brief["course_id"],
+            module_id=module_id,
+            lesson_id=lesson_id,
+            game_patch_version=brief["game_patch_version"],
+            objective_ids=list(lesson_meta["objective_ids"]),
+            default_minutes=int(lesson_meta.get("estimated_minutes", 20)),
+            raw=raw,
+            pack=pack,
+            registry=self._packs,
+            model_id=model_id,
+        )
         return AgentOutput(doc=doc, telemetry=telemetry)
 
 
@@ -611,17 +597,92 @@ class AssessmentAgent:
             obj_lookup=obj_lookup,
             objective_ids=objective_ids,
         )
-        doc: dict[str, Any] = {
-            "id": item_id,
-            "course_id": brief["course_id"],
-            "module_id": module_id,
-            **({"lesson_id": str(lesson_id)} if lesson_id else {}),
-            "type": item_type,
-            "objective_ids": objective_ids,
-            **normalized,
-            "meta": _meta(context, model_id=model_id),
-        }
+        doc = _assemble_assessment_doc(
+            context=context,
+            course_id=brief["course_id"],
+            item_id=item_id,
+            module_id=module_id,
+            lesson_id=lesson_id,
+            item_type=item_type,
+            objective_ids=objective_ids,
+            normalized=normalized,
+            claims=None,
+            model_id=model_id,
+        )
         return AgentOutput(doc=doc, telemetry=telemetry)
+
+
+def _build_pathway(modules_out: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {
+            "stage": f"Stage {idx + 1}: {mod['title']}"[:100].rstrip(),
+            "summary": mod["summary"],
+            "module_ids": [mod["id"]],
+        }
+        for idx, mod in enumerate(modules_out)
+    ]
+
+
+def _assemble_lesson_doc(
+    *,
+    context: AgentContext,
+    course_id: str,
+    module_id: str,
+    lesson_id: str,
+    game_patch_version: str,
+    objective_ids: list[str],
+    default_minutes: int,
+    raw: Mapping[str, Any],
+    pack: GamePack,
+    registry: GamePackRegistry,
+    model_id: str,
+) -> dict[str, Any]:
+    verified_claims = verify_claims(raw.get("claims", []), pack=pack, registry=registry)
+    return {
+        "id": lesson_id,
+        "course_id": course_id,
+        "module_id": module_id,
+        "title": raw["title"],
+        "objective_ids": objective_ids,
+        "game_patch_version": game_patch_version,
+        "estimated_minutes": int(raw.get("estimated_minutes", default_minutes)),
+        "explanation": raw["explanation"],
+        "examples": raw["examples"],
+        "tactical_breakdowns": raw["tactical_breakdowns"],
+        "drills": raw["drills"],
+        "training_routines": raw["training_routines"],
+        "scenarios": raw["scenarios"],
+        "claims": verified_claims,
+        "meta": _meta(context, model_id=model_id),
+    }
+
+
+def _assemble_assessment_doc(
+    *,
+    context: AgentContext,
+    course_id: str,
+    item_id: str,
+    module_id: str,
+    lesson_id: Any,
+    item_type: str,
+    objective_ids: list[str],
+    normalized: Mapping[str, Any],
+    claims: list[dict[str, Any]] | None,
+    model_id: str,
+) -> dict[str, Any]:
+    doc: dict[str, Any] = {
+        "id": item_id,
+        "course_id": course_id,
+        "module_id": module_id,
+        **({"lesson_id": str(lesson_id)} if lesson_id else {}),
+        "type": item_type,
+        "objective_ids": objective_ids,
+        **normalized,
+        "meta": _meta(context, model_id=model_id),
+    }
+    if claims:
+        doc["claims"] = claims
+    return doc
 
 
 def _find_lesson_meta(
@@ -820,24 +881,19 @@ class RefinementAgent:
             max_tokens=4096,
         )
 
-        verified_claims = verify_claims(raw.get("claims", []), pack=pack, registry=self._packs)
-        doc: dict[str, Any] = {
-            "id": lesson_id,
-            "course_id": brief["course_id"],
-            "module_id": module_id,
-            "title": raw["title"],
-            "objective_ids": objective_ids,
-            "game_patch_version": brief["game_patch_version"],
-            "estimated_minutes": int(raw.get("estimated_minutes", estimated_minutes)),
-            "explanation": raw["explanation"],
-            "examples": raw["examples"],
-            "tactical_breakdowns": raw["tactical_breakdowns"],
-            "drills": raw["drills"],
-            "training_routines": raw["training_routines"],
-            "scenarios": raw["scenarios"],
-            "claims": verified_claims,
-            "meta": _meta(context, model_id=model_id),
-        }
+        doc = _assemble_lesson_doc(
+            context=context,
+            course_id=brief["course_id"],
+            module_id=module_id,
+            lesson_id=lesson_id,
+            game_patch_version=brief["game_patch_version"],
+            objective_ids=objective_ids,
+            default_minutes=estimated_minutes,
+            raw=raw,
+            pack=pack,
+            registry=self._packs,
+            model_id=model_id,
+        )
         return AgentOutput(doc=doc, telemetry=telemetry)
 
     def _refine_assessment_item(
@@ -926,16 +982,37 @@ class RefinementAgent:
             obj_lookup=obj_lookup,
             objective_ids=objective_ids,
         )
-        doc: dict[str, Any] = {
-            "id": item_id,
-            "course_id": brief["course_id"],
-            "module_id": module_id,
-            **({"lesson_id": str(lesson_id)} if lesson_id else {}),
-            "type": item_type,
-            "objective_ids": objective_ids,
-            **normalized,
-            "meta": _meta(context, model_id=model_id),
-        }
+        preserved_claims: list[dict[str, Any]] | None = None
+        if existing_item and existing_item.get("claims"):
+            pack = self._packs.get(str(brief["game"]), include_disabled=True)
+            raw_claims = [
+                {
+                    "text": str(c["text"]),
+                    **(
+                        {"source_ids": list(c["verification"]["source_ids"])}
+                        if isinstance(c.get("verification"), Mapping)
+                        and c["verification"].get("source_ids")
+                        else {}
+                    ),
+                }
+                for c in existing_item["claims"]
+                if isinstance(c, Mapping) and isinstance(c.get("text"), str)
+            ]
+            if pack is not None and raw_claims:
+                preserved_claims = verify_claims(raw_claims, pack=pack, registry=self._packs)
+
+        doc = _assemble_assessment_doc(
+            context=context,
+            course_id=brief["course_id"],
+            item_id=item_id,
+            module_id=module_id,
+            lesson_id=lesson_id,
+            item_type=item_type,
+            objective_ids=objective_ids,
+            normalized=normalized,
+            claims=preserved_claims,
+            model_id=model_id,
+        )
         return AgentOutput(doc=doc, telemetry=telemetry)
 
     def _refine_course(
@@ -1030,14 +1107,7 @@ class RefinementAgent:
                 }
             )
 
-        frame["pathway"] = [
-            {
-                "stage": f"Stage {idx + 1}: {mod['title']}",
-                "summary": mod["summary"],
-                "module_ids": [mod["id"]],
-            }
-            for idx, mod in enumerate(modules_out)
-        ]
+        frame["pathway"] = _build_pathway(modules_out)
 
         course_doc: dict[str, Any] = {
             "id": brief["course_id"],
@@ -1050,6 +1120,48 @@ class RefinementAgent:
             "meta": _meta(context, model_id=model_id),
         }
         return AgentOutput(doc=course_doc, telemetry=telemetry)
+
+
+class PreserveStepAgent:
+    """Zero-LLM passthrough keeping untouched steps intact during targeted regeneration."""
+
+    def __init__(
+        self,
+        *,
+        session_factory: sessionmaker[Session],
+        name: str,
+        role: AgentRole,
+        target_kind: Literal["lesson", "assessment_item"],
+        output_schema: str,
+    ) -> None:
+        self._factory = session_factory
+        self.name = name
+        self.role = role
+        self._target_kind = target_kind
+        self.output_schema = output_schema
+
+    def run(self, context: AgentContext, inputs: Mapping[str, dict[str, Any]]) -> AgentOutput:
+        del inputs
+        with self._factory() as db:
+            if self._target_kind == "lesson":
+                row = db.get(LessonRow, str(context.params["lesson_id"]))
+                if row is not None and row.course_id == context.course_id:
+                    return AgentOutput(doc=deepcopy(row.doc))
+            else:
+                item_row = db.get(AssessmentItemRow, str(context.params["item_id"]))
+                if item_row is not None and item_row.course_id == context.course_id:
+                    return AgentOutput(doc=deepcopy(item_row.doc))
+            source_step_id = db.execute(
+                select(RunStepRow.source_step_id).where(
+                    RunStepRow.run_id == context.run_id,
+                    RunStepRow.step_key == context.step_key,
+                )
+            ).scalar_one_or_none()
+            if source_step_id is not None:
+                source_step = db.get(RunStepRow, source_step_id)
+                if source_step is not None and isinstance(source_step.output_doc, dict):
+                    return AgentOutput(doc=deepcopy(source_step.output_doc))
+        raise PermanentAgentError(f"Missing preserved output for step {context.step_key}")
 
 
 def evaluate_qa_report(
@@ -1309,6 +1421,20 @@ def build_phase3_registry(
                 name="refinement:course",
                 target_kind="course",
                 output_schema="course.schema.json",
+            ),
+            PreserveStepAgent(
+                session_factory=session_factory,
+                name="preserve:lesson",
+                role=AgentRole.CONTENT,
+                target_kind="lesson",
+                output_schema="lesson.schema.json",
+            ),
+            PreserveStepAgent(
+                session_factory=session_factory,
+                name="preserve:assessment_item",
+                role=AgentRole.ASSESSMENT,
+                target_kind="assessment_item",
+                output_schema="assessment-item.schema.json",
             ),
         ]
     )
