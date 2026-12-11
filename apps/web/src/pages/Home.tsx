@@ -1,51 +1,74 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 
-import { api, ApiError, ROLE_LABELS, type User } from "../api";
-import { Alert } from "../components/Alert/Alert";
-import { AppShell } from "../components/AppShell/AppShell";
-import type { NavItem } from "../components/AppShell/navTypes";
-import { icons } from "../components/icons";
-import { SESSION_KEY } from "../session";
+import { api, type CourseSummary, type User } from "../api";
+import type { CourseListItem } from "../screens/fixtures";
+import { S02Dashboard, type DashboardFilters } from "../screens/S02Dashboard/S02Dashboard";
+import { ShellLayout } from "./ShellLayout";
 
-// Only screens that exist are linked: the other global items (UI_UX_GUIDELINES §2.1) join this
-// list in the PR that builds their screen, so the navigation never leads to a dead end.
-const NAV: NavItem[] = [{ to: "/", label: "Courses", icon: icons.courses, end: true }];
+const EMPTY_FILTERS: DashboardFilters = { status: "", game: "", query: "" };
+
+function toCourseListItem(item: CourseSummary): CourseListItem {
+  return {
+    ...item,
+    game_patch_version: item.game_patch_version ?? "",
+  };
+}
 
 export function Home({ user }: { user: User }) {
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const signedOut = () => {
-    queryClient.setQueryData(SESSION_KEY, null);
-    void navigate("/sign-in", { replace: true });
-  };
-  const signOut = useMutation({
-    mutationFn: api.logout,
-    onSuccess: signedOut,
-    onError: (error) => {
-      // The server no longer knows this session (restart, expiry): the user is signed out
-      // already, so finish the journey instead of leaving them on a page they cannot use.
-      if (error instanceof ApiError && error.status === 401) signedOut();
+  const [filters, setFilters] = useState<DashboardFilters>(EMPTY_FILTERS);
+
+  const packsQuery = useQuery({
+    queryKey: ["game-packs"],
+    queryFn: api.listGamePacks,
+  });
+
+  const coursesQuery = useInfiniteQuery({
+    queryKey: ["courses"],
+    queryFn: ({ pageParam }) => api.listCourses(pageParam ? { cursor: pageParam } : undefined),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
+    refetchInterval: (query) => {
+      const pages = query.state.data?.pages ?? [];
+      const hasActive = pages.some((p) =>
+        p.items.some((item) => item.status === "planning" || item.status === "generating"),
+      );
+      return hasActive ? 1000 : false;
     },
   });
 
+  const items: CourseListItem[] =
+    coursesQuery.data?.pages.flatMap((page) => page.items.map(toCourseListItem)) ?? [];
+
+  const loadState = coursesQuery.isError ? "error" : coursesQuery.isPending ? "loading" : "ready";
+
   return (
-    <AppShell
-      nav={NAV}
-      account={{ name: user.display_name, roles: user.roles.map((role) => ROLE_LABELS[role]) }}
-      onSignOut={() => {
-        signOut.mutate();
-      }}
-      signOutPending={signOut.isPending}
-    >
-      <div className="page">
-        <h1>Courses</h1>
-        {signOut.isError && (
-          <Alert tone="danger" announce>
-            Sign-out failed: {signOut.error.message}
-          </Alert>
-        )}
-      </div>
-    </AppShell>
+    <ShellLayout user={user}>
+      <S02Dashboard
+        user={user}
+        state={loadState}
+        courses={items}
+        gamePacks={packsQuery.data ?? []}
+        filters={filters}
+        hasMore={coursesQuery.hasNextPage}
+        now={new Date().toISOString()}
+        onFiltersChange={setFilters}
+        onClearFilters={() => {
+          setFilters(EMPTY_FILTERS);
+        }}
+        onLoadMore={() => {
+          void coursesQuery.fetchNextPage();
+        }}
+        onRetry={() => {
+          void coursesQuery.refetch();
+          void packsQuery.refetch();
+        }}
+        onNewCourse={() => {
+          void navigate("/courses/new");
+        }}
+      />
+    </ShellLayout>
   );
 }
