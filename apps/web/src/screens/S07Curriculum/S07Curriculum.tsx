@@ -31,7 +31,8 @@ export interface S07CurriculumProps {
   regenerateInstructions?: string;
   onRetry?: () => void;
   onRetrySave?: () => void;
-  onRegenerate?: (target: "course" | string) => void;
+  /** Regenerate the whole curriculum, or one module when a module id is given. */
+  onRegenerate?: (moduleId?: string) => void;
   onConfirmRegenerate?: () => void;
   onCancelRegenerate?: () => void;
   onInstructionsChange?: (text: string) => void;
@@ -83,7 +84,7 @@ export function S07Curriculum({
       aside={designer && state === "ready" ? <SaveStatus state={save} onRetry={onRetrySave} /> : undefined}
       actions={
         designer && state === "ready" ? (
-          <Button variant="secondary" icon={icons.regenerate} onClick={() => onRegenerate?.("course")}>
+          <Button variant="secondary" icon={icons.regenerate} onClick={() => onRegenerate?.()}>
             Regenerate course
           </Button>
         ) : undefined
