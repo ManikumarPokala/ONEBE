@@ -20,3 +20,4 @@ Big technical choices and disagreements are recorded here (CLAUDE.md). Each ADR 
 | [0009](0009-cost-model.md) | Monthly cost model | Proposed (needs PO review of assumptions) |
 | [0010](0010-contract-conventions.md) | Contract format and conventions | Accepted |
 | [0011](0011-monorepo-tooling-and-ci.md) | Monorepo tooling, test stack and CI gates | Accepted |
+| [0013](0013-component-catalogue-and-visual-regression.md) | Component catalogue (Storybook) and visual regression | Accepted |

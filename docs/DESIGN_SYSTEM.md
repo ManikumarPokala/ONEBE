@@ -56,28 +56,32 @@ The build fails, and CI runs it with `--check`, when:
 
 ## 3. Components
 
-Each component lists its anatomy, variants and states. Every interactive component has hover, focus-visible, active, disabled and (where relevant) loading and error states. Storybook (Phase 2, deliverable 7) documents each one with these states and runs visual regression on them.
+Each component lists its anatomy, variants and states. Every interactive component has hover, focus-visible, active, disabled and (where relevant) loading and error states.
 
-| Component | Anatomy and variants | States and rules |
-| --- | --- | --- |
-| **Button** | Primary (route), secondary (outlined), danger (for destructive confirms only), quiet (text). Optional leading icon at 20 px. Height 40, radius md, label weight 600 | Disabled at 70% opacity with `cursor: progress` while pending. The label says what happens ("Start generation", not "Submit") and keeps the same verb in the toast that follows. At most one primary button per view |
-| **Icon button** | 40 × 40 target, 20 px icon | Always has an `aria-label` and a tooltip with the same words |
-| **Text field, select, text area** | Label above (weight 600), optional hint below in muted, error text below in danger with an icon | Border muted (3:1 and up). Focus: 3 px focus ring. Error: danger border plus message, linked by `aria-describedby`. Required fields are marked "(required)" in the label, never by colour or an asterisk alone |
-| **Checkbox, radio, switch** | 20 px control inside a 24 px target, label to the right | Switches only for settings that apply immediately |
-| **Status badge** | Pill, small text weight 600, tinted background | One colour per course status, always with its text (for example "In review"). Never colour alone |
-| **Alert** (inline) | Icon, message, optional action. Info, success, warning, danger | Errors explain what happened and how to fix it, with no apology. `role="alert"` only for errors that appear after an action |
-| **Toast** | Overlay shadow, bottom right, auto-dismiss after 6 s unless it has an action | Confirms an action with the action's verb ("Course approved"). Pauses on hover and focus |
-| **Dialog** | Title, body, actions (primary on the right) | Focus trapped, Esc closes, focus returns to the trigger. Destructive dialogs name the thing being destroyed |
-| **Table** | Header row on subtle background, 12 px cell padding, tabular numbers | Sortable columns use `aria-sort`. Empty, loading (skeleton rows) and error states |
-| **Tabs** | Underline style, route colour for the active tab | Arrow-key navigation (WAI-ARIA tabs pattern) |
-| **Breadcrumb** | Course › section › item, muted separators | The last item is the current page (`aria-current="page"`) |
-| **Global and course nav** | Icon 20 px plus label. Active item: route tint background and route text | A disabled section stays visible with a reason in a tooltip and helper text (UI_UX_GUIDELINES §2.2) |
-| **Empty state** | Short headline, one sentence on what to do, one primary action | Says what to do next ("Create your first course"), not just that the list is empty |
-| **Skeleton** | Grid-coloured blocks in the shape of the coming content | Used after 300 ms of waiting. A spinner only inside buttons |
-| **Progress (generation run)** | Steps with status icons and elapsed time. The route motif links completed steps | Live region announces step changes politely. Failure shows **Resume** (retry failed steps only) |
-| **Diagram canvas** | Board background, grid, zones, routes, markers (design/brand visual language) | Text alternative for every diagram (`role="img"` plus a description). Sides differ by shape |
+**In code:** `apps/web/src/components/` (React and TypeScript, plain CSS on the `--onebe-*` tokens; import from `components/index.ts`). **Catalogue:** Storybook 11 (`pnpm --filter @onebe/web storybook`, then http://localhost:6006) shows every component with its variants and states: default, hover and focus-visible (forced in the screenshot tests), disabled, pending or loading, error and empty. CI runs axe on every story (zero violations) and compares one screenshot per story with the committed Linux baselines ([ADR 0013](adr/0013-component-catalogue-and-visual-regression.md)). The last column links each component to its source and its catalogue entry (story ids are `<group>-<name>--<story>`, for example `actions-button--primary`).
+
+| Component | Anatomy and variants | States and rules | Code; catalogue |
+| --- | --- | --- | --- |
+| **Button** | Primary (route), secondary (outlined), danger (for destructive confirms only), quiet (text). Optional leading icon at 20 px. Height 40, radius md, label weight 600 | Disabled at 70% opacity. While pending it shows a spinner and `cursor: progress`, ignores clicks and does not resubmit, but stays focusable (`aria-disabled` and `aria-busy`, not `disabled`), so keyboard users keep their place. The label says what happens ("Start generation", not "Submit") and keeps the same verb in the toast that follows. At most one primary button per view | [Button.tsx](../apps/web/src/components/Button/Button.tsx), [LinkButton.tsx](../apps/web/src/components/Button/LinkButton.tsx); Actions/Button |
+| **Icon button** | 40 × 40 target, 20 px icon | Always has an `aria-label` and a tooltip with the same words. The tooltip shows on hover and keyboard focus, stays while hovered and closes on Esc (WCAG 1.4.13). It repeats the accessible name, so it is hidden from assistive tech | [IconButton.tsx](../apps/web/src/components/IconButton/IconButton.tsx), [Tooltip.tsx](../apps/web/src/components/IconButton/Tooltip.tsx); Actions/Icon button |
+| **Text field, select, text area** | Label above (weight 600), optional hint below in muted, error text below in danger with an icon | Border muted (3:1 and up). Focus: 3 px focus ring. Error: danger border plus message, linked by `aria-describedby`. Required fields are marked "(required)" in the label, never by colour or an asterisk alone | [TextField.tsx](../apps/web/src/components/Field/TextField.tsx), [Select.tsx](../apps/web/src/components/Field/Select.tsx), [TextArea.tsx](../apps/web/src/components/Field/TextArea.tsx); Forms/Text field, select, text area |
+| **Checkbox, radio, switch** | 20 px control inside a 24 px target, label to the right | Switches only for settings that apply immediately | [Checkbox.tsx](../apps/web/src/components/Choice/Checkbox.tsx), [RadioGroup.tsx](../apps/web/src/components/Choice/RadioGroup.tsx), [Switch.tsx](../apps/web/src/components/Choice/Switch.tsx); Forms/Checkbox, radio, switch |
+| **Status badge** | Pill, small text weight 600, tinted background | One colour per course status, always with its text (for example "In review"). Never colour alone. Draft: neutral board; Planning: info; Generating: route tint; In review: outlined; Changes requested: warning; Approved: success; Exported: ink; Failed: danger. A small ring marks open work and a dot settled states. Every pair is a contrast-checked token pair | [StatusBadge.tsx](../apps/web/src/components/StatusBadge/StatusBadge.tsx), statuses in [courseStatus.ts](../apps/web/src/components/StatusBadge/courseStatus.ts); Feedback/Status badge |
+| **Alert** (inline) | Icon, message, optional action. Info, success, warning, danger | Errors explain what happened and how to fix it, with no apology. `role="alert"` only for errors that appear after an action | [Alert.tsx](../apps/web/src/components/Alert/Alert.tsx); Feedback/Alert |
+| **Toast** | Overlay shadow, bottom right, auto-dismiss after 6 s unless it has an action | Confirms an action with the action's verb ("Course approved"). Pauses on hover and focus | [ToastProvider.tsx](../apps/web/src/components/Toast/ToastProvider.tsx), [useToast.ts](../apps/web/src/components/Toast/useToast.ts); Feedback/Toast |
+| **Dialog** | Title, body, actions (primary on the right) | Focus trapped, Esc closes, focus returns to the trigger. Destructive dialogs name the thing being destroyed | [Dialog.tsx](../apps/web/src/components/Dialog/Dialog.tsx); Feedback/Dialog |
+| **Table** | Header row on subtle background, 12 px cell padding, tabular numbers | Sortable columns use `aria-sort`. Empty, loading (skeleton rows) and error states | [Table.tsx](../apps/web/src/components/Table/Table.tsx); Data/Table |
+| **Tabs** | Underline style, route colour for the active tab | Arrow-key navigation (WAI-ARIA tabs pattern) | [Tabs.tsx](../apps/web/src/components/Tabs/Tabs.tsx); Navigation/Tabs |
+| **Breadcrumb** | Course › section › item, muted separators | The last item is the current page (`aria-current="page"`) | [Breadcrumb.tsx](../apps/web/src/components/Breadcrumb/Breadcrumb.tsx); Navigation/Breadcrumb |
+| **Global and course nav** | Icon 20 px plus label. Active item: route tint background and route text | A disabled section stays visible with its reason as helper text under the label (UI_UX_GUIDELINES §2.2). The reason is always visible rather than in a tooltip, so keyboard and touch users see it too. Below 1024 px the same navigation opens in a **Menu** drawer (a modal `<dialog>`; Esc closes it) | [AppShell.tsx](../apps/web/src/components/AppShell/AppShell.tsx), [NavList.tsx](../apps/web/src/components/AppShell/NavList.tsx); Layout/App shell and navigation |
+| **Empty state** | Short headline, one sentence on what to do, one primary action | Says what to do next ("Create your first course"), not just that the list is empty | [EmptyState.tsx](../apps/web/src/components/EmptyState/EmptyState.tsx), [illustrations.tsx](../apps/web/src/components/EmptyState/illustrations.tsx); Feedback/Empty state |
+| **Skeleton** | Grid-coloured blocks in the shape of the coming content | Used after 300 ms of waiting. A spinner only inside buttons | [Skeleton.tsx](../apps/web/src/components/Skeleton/Skeleton.tsx), [useDelayedFlag.ts](../apps/web/src/components/Skeleton/useDelayedFlag.ts); Feedback/Skeleton |
+| **Progress (generation run)** | Steps with status icons and elapsed time. The route motif links completed steps | Live region announces step changes politely. Failure shows **Resume** (retry failed steps only) | [RunProgress.tsx](../apps/web/src/components/Progress/RunProgress.tsx); Feedback/Progress (generation run) |
+| **Diagram canvas** | Board background, grid, zones, routes, markers (design/brand visual language) | Text alternative for every diagram (`role="img"` plus a description). Sides differ by shape | Not built yet (diagram work, Phase 5) |
 
 ## 4. Icons
+
+**In code:** screens import icons from [`apps/web/src/components/icons.ts`](../apps/web/src/components/icons.ts), a typed map from meaning to Lucide icon (`icons.review`, `icons.delete`), never from `lucide-react` directly. The `Icon` component draws them at the token sizes with a 2 px stroke and `aria-hidden="true"`. The catalogue shows the whole map (Foundations/Icons).
 
 - **Library:** [Lucide](https://lucide.dev) (`lucide-react`, ISC). [React Icons](https://react-icons.github.io/react-icons/) only where Lucide has nothing suitable, from an MIT or Apache set, drawn at the same 24 grid and 2 px stroke.
 - **Sizes:** 16 inline with small text, 20 in buttons and navigation (the default), 24 in empty states. Stroke width is 2 at every size.
@@ -112,6 +116,30 @@ One icon per meaning across the product:
 | Edit | `pencil` |
 | Delete | `trash-2` |
 | Version history | `git-compare` |
+
+Interface controls (also in the icon map):
+
+| Meaning | Lucide icon |
+| --- | --- |
+| Open the navigation menu / close | `menu` / `x` |
+| Expand (select) | `chevron-down` |
+| Checked (checkbox) | `check` |
+| Sortable / ascending / descending | `arrow-up-down` / `arrow-up` / `arrow-down` |
+| Run step waiting / running / skipped | `circle-dashed` / `circle-dot` / `circle-minus` (done and failed use Success and Error) |
+| Elapsed time | `timer` |
+| Resume a failed run | `rotate-cw` |
+
+### Empty-state illustrations (E15-S05)
+
+Five original illustrations in [`illustrations.tsx`](../apps/web/src/components/EmptyState/illustrations.tsx), drawn in the brand's visual language: the gridded board, a route from an origin node to the target ring, dotted lines for routes not yet taken, dashed zones and a cover block. They use only tokens (route, marker, ink, muted, grid, board), contain no game imagery, and are decorative (`aria-hidden`): the empty state's words carry the meaning.
+
+| Name | Shows | Used for |
+| --- | --- | --- |
+| `courses` | A planned route, dotted, towards an empty target | No courses yet (S02) |
+| `review` | A finished route with every waypoint checked | Nothing to review (S19) |
+| `assets` | Two empty zones, a cover block and a planned route | No assets yet (S11) |
+| `history` | An empty timeline of waypoints | No runs yet (S15) |
+| `results` | Two routes that stop short of the target | No matches for a search or filter |
 
 ## 5. Accessibility rules (WCAG 2.2 AA)
 

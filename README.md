@@ -65,6 +65,17 @@ pnpm --filter @onebe/web exec playwright install chromium && pnpm --filter @oneb
 python3 -m unittest discover -s scripts -p "test_*.py" && python3 scripts/check_licences.py && python3 scripts/check_no_paid_ai.py
 ```
 
+**Component catalogue and visual tests** ([ADR 0013](docs/adr/0013-component-catalogue-and-visual-regression.md)):
+
+```sh
+pnpm --filter @onebe/web storybook                  # catalogue at http://localhost:6006
+pnpm --filter @onebe/web build-storybook            # static build in apps/web/storybook-static
+pnpm --filter @onebe/web test:catalogue catalogue/a11y.spec.ts     # axe on every story (needs the static build)
+pnpm --filter @onebe/web test:catalogue catalogue/visual.spec.ts   # one screenshot per story
+```
+
+Screenshot baselines are per platform, and only the Linux set in `apps/web/catalogue/__screenshots__/linux/` is committed, because CI runs on Ubuntu. On macOS the visual run writes `darwin/` baselines on its first run, and git ignores them. To review screenshots outside the repository, set `CATALOGUE_SNAPSHOT_DIR=/some/folder`. To update the Linux baselines after an intended visual change, run the **Visual baselines** workflow (Actions, "Run workflow" on your branch), or take the `catalogue-baselines-linux` artifact from a failed "Visual regression" job. Review the images, copy them into `apps/web/catalogue/__screenshots__/linux/`, and commit them in the same PR.
+
 The integration test for `/ready` with a real database runs when `ONEBE_TEST_DATABASE_URL` is set, for example with the Compose database: `ONEBE_TEST_DATABASE_URL=postgresql+psycopg://onebe:onebe-local-only@localhost:5432/onebe`.
 
 ## Ways of working

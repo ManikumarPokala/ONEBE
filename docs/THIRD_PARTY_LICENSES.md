@@ -78,6 +78,7 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | eslint, typescript-eslint, eslint-plugin-jsx-a11y, eslint-plugin-react-hooks, eslint-plugin-react-refresh, globals | 10.16.0, 8.75.0, 6.10.2, 7.1.1, 0.5.8, 17.15.0 | MIT | Lint, including accessibility rules |
 | vitest, jsdom, @testing-library/react, user-event, jest-dom | 5.1.2, 31.1.0, 16.3.3, 14.6.15, 8.0.0 | MIT | Unit tests |
 | @playwright/test | 1.65.2 | Apache-2.0 | End-to-end tests. Browser binaries are downloaded in CI, never committed or shipped. |
+| storybook, @storybook/react-vite | 11.0.4 | MIT ([github.com/storybookjs/storybook](https://github.com/storybookjs/storybook)) | Component catalogue (dev only, ADR 0013). Brings in @storybook/react, @storybook/builder-vite and @storybook/global (MIT), esbuild 0.28 (MIT) and oxc-parser / oxc-resolver (MIT). Telemetry is turned off. Not part of the app bundle. |
 | @axe-core/playwright, axe-core | 4.14.1 | **MPL-2.0** | Accessibility checks in e2e, used unmodified (dev only) |
 | lightningcss (transitive, via Vite) | 1.33.0 | **MPL-2.0** | CSS processing at build time, used unmodified |
 | caniuse-lite (transitive) | 1.0.30001832 | CC-BY-4.0 | Browser-support data read at build time, not shipped. Gate exception. |
