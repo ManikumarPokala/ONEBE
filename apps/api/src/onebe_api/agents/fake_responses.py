@@ -220,7 +220,7 @@ def _build_lesson_response(call: FakeCall, registry: GamePackRegistry) -> dict[s
     region = str(payload.get("region", "India"))
     minutes = int(payload.get("estimated_minutes", 20))
 
-    pack = registry.get(game)
+    pack = registry.get(game, include_disabled=True)
     verified_claims: list[dict[str, Any]] = []
     if pack is not None:
         for entry in pack.knowledge_base:

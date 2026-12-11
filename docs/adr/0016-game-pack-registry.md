@@ -49,6 +49,6 @@ All options below use only the existing stack (FastAPI, `jsonschema`, Docker), s
 
 ## Consequences
 - A malformed pack blocks deploys until it is fixed. That is intended: game accuracy (PRD §8) outranks shipping a pack change quickly.
-- Enabling or disabling a pack from Settings (E20-S02) is not possible yet. When it is built, it will store an override in PostgreSQL and leave the reviewed pack files as the source of truth for content. That will need a follow-up ADR or an update to this one.
+- Enabling or disabling a pack from Settings (`E20-S02`) is now implemented via the `game_pack_overrides` PostgreSQL table (`0005_phase6_export_and_settings`) and `PUT /api/v1/game-packs/{pack_id}` (`Admin` only, audit-logged). Reviewed game-pack JSON files under `game_packs/` remain the read-only source of truth for content, while runtime overrides toggle visibility and block new course creation for disabled packs without affecting existing courses.
 - Patch versions are checked by hand against official patch notes and recorded with `patch_source` and `patch_checked_at`. Keeping them current is a release-check task (GAME_IP_POLICY guardrail 6 and the Phase 7 re-check), not an automatic one.
 - If packs ever need to change without a deploy (for example many more games, or daily meta updates), revisit option 2B or 2C.

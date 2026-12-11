@@ -169,17 +169,18 @@ class UserService:
                 last_login_at=None,
             )
             db.add(row)
-            db.add(
-                build_entry(
-                    action="user.invited",
-                    target_kind="user",
-                    target_id=row.id,
-                    actor_id=actor.id,
-                    actor_email=actor.email,
-                    details={"email": row.email, "roles": ordered_roles},
-                )
-            )
             try:
+                db.flush()
+                db.add(
+                    build_entry(
+                        action="user.invited",
+                        target_kind="user",
+                        target_id=row.id,
+                        actor_id=actor.id,
+                        actor_email=actor.email,
+                        details={"email": row.email, "roles": ordered_roles},
+                    )
+                )
                 db.commit()
             except IntegrityError as exc:
                 db.rollback()
@@ -274,6 +275,7 @@ class UserService:
             else:
                 row.last_login_at = now
                 row.updated_at = now
+            db.flush()
             db.add(
                 build_entry(
                     action="auth.sign_in",

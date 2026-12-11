@@ -2,21 +2,24 @@
 
 from __future__ import annotations
 
-from typing import cast
-from unittest.mock import patch
+from collections.abc import Generator
+from contextlib import contextmanager
+from typing import Any, cast
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
-from onebe_api.config import AuthMode, Environment, Settings
+from onebe_api.config import AuthMode, Environment, ModelApiStyle, Settings
 from onebe_api.main import create_app
 from onebe_api.models import AuditLogRow
 from onebe_api.routes.auth import DEV_USERS
 from onebe_api.security import Role
-from onebe_api.users import UserService
+from onebe_api.users import UserService, row_to_user
 from tests.conftest import sign_in
 from tests.test_agents_and_courses import _sample_input
 from tests.test_contract import _validator
@@ -71,39 +74,72 @@ def test_user_mutations_record_audit_atomically(client: TestClient) -> None:
         assert after_invite == before_count + 1
 
     # Simulate DB commit failure during invite -> both UserRow and AuditLogRow roll back atomically.
-    with patch.object(
-        users,
-        "_factory",
-        wraps=session_factory,
+    orig_call = session_factory.__call__
+
+    def _failing_session() -> Session:
+        sess = cast(Session, orig_call())
+
+        def _boom() -> None:
+            raise IntegrityError("dup", {}, Exception("dup"))
+
+        cast(Any, sess).commit = _boom
+        return sess
+
+    with (
+        patch.object(users, "_factory", side_effect=_failing_session),
+        pytest.raises(HTTPException),
     ):
-        orig_call = session_factory.__call__
-
-        def _failing_session() -> object:
-            sess = orig_call()
-            orig_commit = sess.commit
-
-            def _boom() -> None:
-                orig_commit_exc = IntegrityError("dup", {}, Exception("dup"))
-                raise orig_commit_exc
-
-            sess.commit = _boom
-            _ = orig_commit
-            return sess
-
-        with (
-            patch.object(users, "_factory", side_effect=_failing_session),
-            pytest.raises(HTTPException),
-        ):
-            users.invite_user(
-                email="rollback@gglife.in",
-                display_name="Rollback Test",
-                roles=[Role.VIEWER],
-                actor=DEV_USERS[Role.ADMIN],
-            )
+        users.invite_user(
+            email="rollback@gglife.in",
+            display_name="Rollback Test",
+            roles=[Role.VIEWER],
+            actor=DEV_USERS[Role.ADMIN],
+        )
 
     with session_factory() as db:
         after_rollback = int(db.scalar(select(func.count()).select_from(AuditLogRow)) or 0)
         assert after_rollback == after_invite
+
+    # Simulate DB commit failure during update_user -> sessions.revoke_user is NOT called.
+    target_id = invited.json()["id"]
+    mock_sessions = MagicMock()
+
+    @contextmanager
+    def _failing_update_ctx() -> Generator[Session, None, None]:
+        sess = cast(Session, orig_call())
+
+        def _boom() -> None:
+            raise RuntimeError("db commit failed")
+
+        cast(Any, sess).commit = _boom
+        try:
+            yield sess
+        finally:
+            sess.rollback()
+            sess.close()
+
+    with (
+        patch.object(users, "_factory", side_effect=_failing_update_ctx),
+        pytest.raises(RuntimeError, match="db commit failed"),
+    ):
+        users.update_user(
+            user_id=target_id,
+            display_name=None,
+            roles=None,
+            active=False,
+            actor=DEV_USERS[Role.ADMIN],
+            sessions=mock_sessions,
+        )
+    mock_sessions.revoke_user.assert_not_called()
+
+    # Export and asset downloads keep Cache-Control: private, no-cache alongside CORS headers.
+    dl = client.get(
+        "/api/v1/assets/ast_01JF3Q8Z9X4K2M7N5P6R8S0T9Z/content",
+        headers={"Origin": "http://localhost:5173"},
+    )
+    assert dl.status_code == 404
+    assert dl.headers.get("access-control-allow-origin") == "http://localhost:5173"
+    assert dl.headers["x-content-type-options"] == "nosniff"
 
 
 @pytest.mark.parametrize("role", ["viewer", "reviewer", "designer"])
@@ -234,12 +270,17 @@ def test_model_settings_and_cost_summary_enforce_no_paid_ai_and_aggregate(
     assert initial.status_code == 200
     _validator("ModelSettings").validate(initial.json())
 
-    # Paid AI vendor host URLs must be rejected (Rule 1) — constructed dynamically for CI scan.
+    # Paid AI vendor host URLs (incl. Azure & regional GCP variants) must be rejected (Rule 1).
     denied_hosts = [
         f"https://api.{'openai'}.com",
         f"https://api.{'anthropic'}.com",
         f"https://{'openrouter'}.ai",
         f"https://{'generativelanguage'}.googleapis.com",
+        f"https://us-central1-{'aiplatform'}.googleapis.com",
+        f"https://myres.{'openai'}.azure.com",
+        f"https://myres.{'cognitiveservices'}.azure.com",
+        f"https://myres.services.{'ai'}.azure.com",
+        f"https://api-inference.{'huggingface'}.co",
     ]
     for bad_url in denied_hosts:
         rejected = client.put(
@@ -255,6 +296,30 @@ def test_model_settings_and_cost_summary_enforce_no_paid_ai_and_aggregate(
             },
         )
         assert rejected.status_code == 400, bad_url
+
+    # Invalid URL shapes (port out of range, credentials, /v1 suffix, query/fragment) -> 400.
+    for invalid_url in (
+        "http://127.0.0.1:99999",
+        "http://user:pass@127.0.0.1:8080",
+        "http://127.0.0.1:8080/v1",
+        "http://127.0.0.1:8080?x=1",
+        "http://127.0.0.1:8080#frag",
+    ):
+        assert (
+            client.put(
+                "/api/v1/settings/models",
+                headers=admin_csrf,
+                json={
+                    "model_api_style": "openai",
+                    "model_base_url": invalid_url,
+                    "model_id": "Qwen/Qwen2.5-32B-Instruct",
+                    "monthly_budget_usd": 600,
+                    "platform_monthly_usd": 45,
+                    "gpu_rate_usd_per_hour": 0.75,
+                },
+            ).status_code
+            == 400
+        ), invalid_url
 
     # Valid self-hosted vLLM endpoint updates config and audit logs.
     saved = client.put(
@@ -286,6 +351,59 @@ def test_model_settings_and_cost_summary_enforce_no_paid_ai_and_aggregate(
 
     # Invalid month query parameter returns 400.
     assert client.get("/api/v1/settings/cost", params={"month": "2026-13"}).status_code == 400
+
+
+def test_deployed_mode_model_settings_enforcement() -> None:
+    prod_settings = Settings(
+        env=Environment.PRODUCTION,
+        auth_mode=AuthMode.GOOGLE,
+        _env_file=None,
+    )
+    app = create_app(prod_settings)
+    admin_row = app.state.users.seed_admin(email="prod-admin@gglife.in", display_name="Prod Admin")
+    prod_admin = row_to_user(admin_row)
+    admin_svc = app.state.admin_settings
+    initial = admin_svc.get_model_settings()
+    assert initial["models_in_use"][0]["model_id"] == "unconfigured"
+
+    for bad_style in (ModelApiStyle.FAKE, ModelApiStyle.OLLAMA):
+        with pytest.raises(HTTPException) as exc_info:
+            admin_svc.update_model_settings(
+                model_api_style=bad_style,
+                model_base_url="https://vllm.internal.local",
+                model_id="Qwen/Qwen2.5-32B-Instruct",
+                monthly_budget_usd=500.0,
+                platform_monthly_usd=42.0,
+                gpu_rate_usd_per_hour=0.8,
+                actor=prod_admin,
+            )
+        assert exc_info.value.status_code == 400
+
+    # Plain HTTP is refused in deployed environments.
+    with pytest.raises(HTTPException) as http_exc:
+        admin_svc.update_model_settings(
+            model_api_style=ModelApiStyle.OPENAI,
+            model_base_url="http://vllm.internal.local",
+            model_id="Qwen/Qwen2.5-32B-Instruct",
+            monthly_budget_usd=500.0,
+            platform_monthly_usd=42.0,
+            gpu_rate_usd_per_hour=0.8,
+            actor=prod_admin,
+        )
+    assert http_exc.value.status_code == 400
+
+    # Valid HTTPS vLLM endpoint succeeds cleanly.
+    updated = admin_svc.update_model_settings(
+        model_api_style=ModelApiStyle.OPENAI,
+        model_base_url="https://vllm.internal.local:8443",
+        model_id="Qwen/Qwen2.5-32B-Instruct",
+        monthly_budget_usd=700.0,
+        platform_monthly_usd=50.0,
+        gpu_rate_usd_per_hour=0.95,
+        actor=prod_admin,
+    )
+    assert updated["model_base_url"] == "https://vllm.internal.local:8443"
+    assert updated["models_in_use"][0]["model_id"] == "Qwen/Qwen2.5-32B-Instruct"
 
 
 def test_full_rbac_matrix_across_core_routes() -> None:

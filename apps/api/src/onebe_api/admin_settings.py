@@ -70,23 +70,42 @@ def _is_denied_paid_ai_host(hostname: str) -> bool:
         len(labels) >= 3
         and labels[-2:] == ["azure", "com"]
         and (
-            labels[0] in _DENIED_AZURE_SUBS
+            any(lbl in _DENIED_AZURE_SUBS for lbl in labels[:-2])
             or (len(labels) >= 4 and labels[-3:] == ["ai", "azure", "com"])
         )
     ):
         return True
-    if labels[-2:] == ["googleapis", "com"] and labels[0] in _DENIED_GOOGLE_SUBS:
-        return True
-    if labels[-2:] == ["amazonaws", "com"] and any(
-        lbl.startswith("bedrock-runtime") or lbl.startswith("polly") for lbl in labels
+    if (
+        len(labels) >= 3
+        and labels[-2:] == ["googleapis", "com"]
+        and any(
+            lbl == sub or lbl.endswith(f"-{sub}")
+            for lbl in labels[:-2]
+            for sub in _DENIED_GOOGLE_SUBS
+        )
     ):
         return True
-    return labels == ["api-inference", "huggingface", "co"]
+    if (
+        len(labels) >= 3
+        and labels[-2:] == ["amazonaws", "com"]
+        and any(lbl.startswith("bedrock-runtime") or lbl.startswith("polly") for lbl in labels[:-2])
+    ):
+        return True
+    return (
+        len(labels) >= 3 and labels[-2:] == ["huggingface", "co"] and "api-inference" in labels[:-2]
+    )
 
 
 def validate_model_base_url(url: str, *, deployed: bool) -> str:
     cleaned = url.strip()
     parts = urlsplit(cleaned)
+    try:
+        _ = parts.port
+    except ValueError as exc:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "model_base_url contains an invalid port number",
+        ) from exc
     path = parts.path.rstrip("/")
     valid = (
         parts.scheme in {"http", "https"}
@@ -217,13 +236,17 @@ class AdminSettingsService:
         return merged
 
     @staticmethod
-    def _build_models_in_use(cfg: dict[str, Any]) -> list[dict[str, str]]:
+    def _build_models_in_use(cfg: dict[str, Any], *, is_deployed: bool) -> list[dict[str, str]]:
         style = str(cfg.get("model_api_style") or ModelApiStyle.OPENAI.value)
         configured_id = str(cfg.get("model_id") or "").strip()
         if configured_id:
-            llm_name = f"Open-weight {style.upper()} server"
+            llm_name = f"Self-hosted {style.upper()} endpoint"
             llm_model = configured_id
-            llm_licence = "Apache 2.0 / Qwen (self-hosted)"
+            llm_licence = "Open-weight (self-hosted)"
+        elif is_deployed:
+            llm_name = "Unconfigured (model endpoint not set)"
+            llm_model = "unconfigured"
+            llm_licence = "Pending self-hosted model config"
         else:
             llm_name = "Local deterministic fake client (dev/test)"
             llm_model = "fake-deterministic-v1"
@@ -254,7 +277,7 @@ class AdminSettingsService:
             cfg = self._effective_model_config(session)
         return {
             **cfg,
-            "models_in_use": self._build_models_in_use(cfg),
+            "models_in_use": self._build_models_in_use(cfg, is_deployed=self._settings.is_deployed),
         }
 
     def update_model_settings(
@@ -333,7 +356,9 @@ class AdminSettingsService:
             session.commit()
         return {
             **payload,
-            "models_in_use": self._build_models_in_use(payload),
+            "models_in_use": self._build_models_in_use(
+                payload, is_deployed=self._settings.is_deployed
+            ),
         }
 
     def get_cost_summary(self, *, month: str | None = None) -> dict[str, Any]:
@@ -366,13 +391,15 @@ class AdminSettingsService:
             course = courses_by_id.get(run.course_id)
             label = str(course.title or course.topic) if course is not None else run.course_id
             tel = run.telemetry if isinstance(run.telemetry, dict) else {}
-            gpu_sec = float(tel.get("gpu_seconds") or 0.0)
+            gpu_sec = max(0.0, float(tel.get("gpu_seconds") or 0.0))
             tokens_in = int(tel.get("tokens_in") or 0)
             tokens_out = int(tel.get("tokens_out") or 0)
             recorded_cost = tel.get("estimated_cost_usd")
             run_cost = (
                 float(recorded_cost)
-                if isinstance(recorded_cost, int | float) and float(recorded_cost) > 0.0
+                if isinstance(recorded_cost, int | float)
+                and not isinstance(recorded_cost, bool)
+                and float(recorded_cost) > 0.0
                 else (gpu_sec / 3600.0) * gpu_rate
             )
 
