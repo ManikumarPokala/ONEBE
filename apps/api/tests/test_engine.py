@@ -309,11 +309,28 @@ def test_unregistered_agent_at_execution_fails_the_step(
             select(RunStepRow).where(RunStepRow.step_key == "research")
         ).scalar_one()
         row.agent_name = "retired"
+        plan = session.execute(select(RunStepRow).where(RunStepRow.step_key == "plan")).scalar_one()
+        plan.output_schema = "retired.schema.json"
         session.commit()
     drain(engine)
     view = _view(factory, run_id)
     assert view.status is RunStatus.FAILED
     assert "retired" in (view.step("research").error or "")
+
+    # A schema that disappeared between start and execution also fails the step at once.
+    with factory() as session:
+        row = session.execute(
+            select(RunStepRow).where(RunStepRow.step_key == "research")
+        ).scalar_one()
+        row.agent_name = "research"
+        session.commit()
+        engine.resume_run(session, run_id=run_id, requested_by=None)
+    drain(engine)
+    view = _view(factory, run_id)
+    assert view.step("research").status is StepStatus.SUCCEEDED
+    assert view.step("plan").status is StepStatus.FAILED
+    assert view.step("plan").attempts == 0
+    assert "retired.schema.json" in (view.step("plan").error or "")
 
 
 # ---------------------------------------------------------------------------- resume

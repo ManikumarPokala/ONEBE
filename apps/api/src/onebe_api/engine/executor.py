@@ -246,6 +246,11 @@ class StepExecutor:
                 session.commit()
                 return Outcome.FAILED
             schema_id = step.output_schema or agent.output_schema
+            if schema_id not in self._schemas:
+                message = f"no JSON Schema registered as {schema_id!r}"
+                self._fail_step(session, run, step, steps, now, message)
+                session.commit()
+                return Outcome.FAILED
             inputs = {dep: dict(by_key[dep].output_doc or {}) for dep in step.depends_on}
             digest = input_hash(
                 agent_name=step.agent_name,
