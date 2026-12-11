@@ -1,0 +1,63 @@
+/* S02 Dashboard. */
+.dashboard-attention {
+  border-left: var(--onebe-space-4) solid transparent;
+}
+
+/* The left rule repeats the status family; the badge carries the words. */
+.dashboard-attention--changes_requested {
+  border-left-color: var(--onebe-color-text-warning);
+}
+
+.dashboard-attention--failed {
+  border-left-color: var(--onebe-color-text-danger);
+}
+
+.dashboard-attention--generating,
+.dashboard-attention--planning,
+.dashboard-attention--in_review {
+  border-left-color: var(--onebe-color-action-primary);
+}
+
+.dashboard-attention--draft {
+  border-left-color: var(--onebe-color-border-default);
+}
+
+.dashboard-attention__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--onebe-space-4) var(--onebe-space-12);
+}
+
+.dashboard-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--onebe-space-16);
+}
+
+.dashboard-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(calc(var(--onebe-space-80) * 1.75), 1fr)) minmax(calc(var(--onebe-space-80) * 3), 1.6fr);
+  gap: var(--onebe-space-12);
+  flex: 0 1 calc(var(--onebe-layout-panel-width) * 1.5);
+}
+
+.dashboard-course {
+  display: grid;
+  gap: var(--onebe-space-2);
+}
+
+.dashboard-empty {
+  padding: var(--onebe-space-24) 0;
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-surface);
+}
+
+@media (max-width: 1023px) {
+  .dashboard-filters {
+    flex-basis: 100%;
+  }
+}

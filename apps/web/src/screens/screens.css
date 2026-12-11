@@ -1,0 +1,358 @@
+/* Screen compositions (docs/design/SCREENS.md). Layout only: every value is a token, with the
+   literals ADR 0012 allows. Breakpoints mirror layout.breakpoint.* (tablet 768, desktop 1024). */
+
+/* ---- Page rhythm ---------------------------------------------------------------------------- */
+.screen {
+  display: grid;
+  gap: var(--onebe-space-24);
+  min-width: 0;
+}
+
+.screen-stack {
+  display: grid;
+  align-content: start;
+  gap: var(--onebe-space-16);
+  min-width: 0;
+}
+
+.screen-stack--tight {
+  gap: var(--onebe-space-8);
+}
+
+.screen-stack--loose {
+  gap: var(--onebe-space-24);
+}
+
+.screen-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--onebe-space-12);
+}
+
+.screen-actions--end {
+  justify-content: flex-end;
+}
+
+.screen-actions--split {
+  justify-content: space-between;
+}
+
+/* Main column and side column. */
+.screen-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--onebe-space-24);
+}
+
+.screen-columns--even {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.screen-columns--rail {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+}
+
+.screen-section-title {
+  font-size: var(--onebe-font-style-heading-3-font-size);
+  line-height: var(--onebe-font-style-heading-3-line-height);
+  font-weight: var(--onebe-font-style-heading-3-font-weight);
+}
+
+.screen-muted {
+  color: var(--onebe-color-text-muted);
+}
+
+.screen-small {
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.screen-caption {
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-caption-font-size);
+  line-height: var(--onebe-font-style-caption-line-height);
+  font-weight: var(--onebe-font-style-caption-font-weight);
+}
+
+.screen-strong {
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.screen-numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+.screen-measure {
+  max-width: var(--onebe-layout-measure);
+}
+
+.screen-inline-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--onebe-space-8);
+}
+
+.screen-link {
+  color: var(--onebe-color-text-link);
+  font-weight: var(--onebe-font-weight-semibold);
+  text-decoration: none;
+}
+
+.screen-link:hover {
+  text-decoration: underline;
+}
+
+.screen-list {
+  display: grid;
+  gap: var(--onebe-space-8);
+  margin: 0;
+  padding-left: var(--onebe-space-20);
+}
+
+.screen-plain-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A chip: objective ids, formats, small tags. Radius sm (DESIGN_SYSTEM.md). */
+.screen-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--onebe-space-4);
+  min-height: var(--onebe-layout-target-min);
+  padding: 0 var(--onebe-space-8);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-sm);
+  background: var(--onebe-color-bg-app);
+  color: var(--onebe-color-text-default);
+  font-size: var(--onebe-font-style-caption-font-size);
+  line-height: var(--onebe-font-style-caption-line-height);
+  font-weight: var(--onebe-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.screen-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--onebe-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Lesson and assessment text. */
+.screen-prose {
+  display: grid;
+  gap: var(--onebe-space-12);
+  max-width: var(--onebe-layout-measure);
+}
+
+.screen-prose h3,
+.screen-prose h4 {
+  margin-top: var(--onebe-space-8);
+  font-size: var(--onebe-font-style-heading-3-font-size);
+  line-height: var(--onebe-font-style-heading-3-line-height);
+  font-weight: var(--onebe-font-style-heading-3-font-weight);
+}
+
+.screen-prose ul {
+  display: grid;
+  gap: var(--onebe-space-4);
+  margin: 0;
+  padding-left: var(--onebe-space-20);
+}
+
+/* A row list inside a flush panel: hairline rows, 12 px padding like the table. */
+.screen-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.screen-rows > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--onebe-space-8) var(--onebe-space-16);
+  padding: var(--onebe-space-12) var(--onebe-space-20);
+  border-top: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
+.screen-rows__main {
+  display: grid;
+  flex: 1 1 calc(var(--onebe-layout-form-width) * 0.75);
+  gap: var(--onebe-space-2);
+  min-width: 0;
+}
+
+.screen-rows__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--onebe-space-12);
+  margin-left: auto;
+}
+
+/* ---- Entry and error pages without the shell (S01, S20 full page, S21, S22, S23) ---------- */
+.screen-entry {
+  display: grid;
+  grid-template-columns: minmax(var(--onebe-layout-form-width), 1fr) minmax(0, 1.15fr);
+  min-height: 100vh;
+  background: var(--onebe-color-bg-surface);
+}
+
+.screen-entry__panel {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--onebe-space-32);
+  padding: var(--onebe-space-48) var(--onebe-space-64);
+}
+
+.screen-entry__logo {
+  width: auto;
+  height: var(--onebe-layout-logo-height-lockup-large);
+}
+
+.screen-entry__form {
+  display: grid;
+  gap: var(--onebe-space-24);
+  width: 100%;
+  max-width: var(--onebe-layout-form-width);
+}
+
+.screen-entry__form h1 {
+  font-size: var(--onebe-font-style-heading-1-font-size);
+  line-height: var(--onebe-font-style-heading-1-line-height);
+  font-weight: var(--onebe-font-style-heading-1-font-weight);
+  font-stretch: var(--onebe-font-style-heading-1-font-stretch);
+}
+
+.screen-entry__lede {
+  color: var(--onebe-color-text-muted);
+}
+
+.screen-entry__dev {
+  display: grid;
+  gap: var(--onebe-space-16);
+  padding: var(--onebe-space-16);
+  border: var(--onebe-border-width-default) dashed var(--onebe-color-border-default);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-app);
+}
+
+.screen-board {
+  position: relative;
+  display: grid;
+  align-content: end;
+  gap: var(--onebe-space-24);
+  padding: var(--onebe-space-48);
+  overflow: hidden;
+  background-color: var(--onebe-color-bg-app);
+  background-image:
+    linear-gradient(var(--onebe-color-border-subtle) 1px, transparent 1px),
+    linear-gradient(90deg, var(--onebe-color-border-subtle) 1px, transparent 1px);
+  background-size: var(--onebe-layout-board-grid) var(--onebe-layout-board-grid);
+  border-left: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
+.screen-board__route {
+  width: 100%;
+  max-width: var(--onebe-layout-illustration-max);
+  height: auto;
+}
+
+.screen-board__purpose {
+  max-width: var(--onebe-layout-measure-display);
+  font-size: var(--onebe-font-style-heading-2-font-size);
+  line-height: var(--onebe-font-style-heading-2-line-height);
+  font-weight: var(--onebe-font-style-heading-2-font-weight);
+  font-stretch: var(--onebe-font-style-heading-2-font-stretch);
+}
+
+/* Not found, access denied, account not allowed and the full-page error: one centred panel
+   on the board (the only centred pattern besides empty states). */
+.screen-standalone {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--onebe-space-24);
+  background-color: var(--onebe-color-bg-app);
+  background-image:
+    linear-gradient(var(--onebe-color-border-subtle) 1px, transparent 1px),
+    linear-gradient(90deg, var(--onebe-color-border-subtle) 1px, transparent 1px);
+  background-size: var(--onebe-layout-board-grid) var(--onebe-layout-board-grid);
+}
+
+.screen-standalone__panel {
+  display: grid;
+  gap: var(--onebe-space-20);
+  justify-items: start;
+  width: 100%;
+  max-width: var(--onebe-layout-panel-width);
+  padding: var(--onebe-space-32);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-surface);
+}
+
+.screen-standalone__panel h1 {
+  font-size: var(--onebe-font-style-heading-2-font-size);
+  line-height: var(--onebe-font-style-heading-2-line-height);
+  font-weight: var(--onebe-font-style-heading-2-font-weight);
+  font-stretch: var(--onebe-font-style-heading-2-font-stretch);
+}
+
+.screen-standalone__panel .onebe-illustration {
+  width: 100%;
+}
+
+.screen-standalone__text {
+  display: grid;
+  gap: var(--onebe-space-8);
+}
+
+/* ---- Responsive ---------------------------------------------------------------------------- */
+@media (max-width: 1023px) {
+  .screen-entry {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .screen-entry__panel {
+    order: 2;
+    align-content: start;
+    padding: var(--onebe-space-40) var(--onebe-space-32);
+  }
+
+  .screen-board {
+    order: 1;
+    padding: var(--onebe-space-24) var(--onebe-space-32);
+    border-left: 0;
+    border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  }
+
+  .screen-board__route {
+    max-width: calc(var(--onebe-layout-illustration-max) * 0.6);
+  }
+}
+
+@media (max-width: 767px) {
+  .screen-columns,
+  .screen-columns--even,
+  .screen-columns--rail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.screen-subhead {
+  font-size: var(--onebe-font-style-body-font-size);
+  line-height: var(--onebe-font-style-body-line-height);
+  font-weight: var(--onebe-font-weight-semibold);
+}

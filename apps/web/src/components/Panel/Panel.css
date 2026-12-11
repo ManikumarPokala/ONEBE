@@ -1,0 +1,63 @@
+/* Panel: a titled region on a surface. Borders are hairlines; no shadow. */
+.onebe-panel {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-surface);
+}
+
+.onebe-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--onebe-space-8) var(--onebe-space-16);
+  padding: var(--onebe-space-16) var(--onebe-space-20) 0;
+}
+
+.onebe-panel__heading {
+  display: grid;
+  gap: var(--onebe-space-2);
+  min-width: 0;
+}
+
+.onebe-panel__title {
+  font-size: var(--onebe-font-style-heading-3-font-size);
+  line-height: var(--onebe-font-style-heading-3-line-height);
+  font-weight: var(--onebe-font-style-heading-3-font-weight);
+  font-stretch: var(--onebe-font-style-heading-3-font-stretch);
+}
+
+.onebe-panel__description {
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.onebe-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--onebe-space-8);
+}
+
+.onebe-panel__body {
+  display: grid;
+  gap: var(--onebe-space-16);
+  min-width: 0;
+  padding: var(--onebe-space-16) var(--onebe-space-20) var(--onebe-space-20);
+}
+
+.onebe-panel--flush .onebe-panel__body {
+  padding: var(--onebe-space-12) 0 0;
+}
+
+/* The "Next step" band: the route rule on the left marks the one thing to do now. */
+.onebe-panel--next {
+  border-left: var(--onebe-space-4) solid var(--onebe-color-action-primary);
+}
+
+.onebe-panel--next .onebe-panel__header {
+  padding-top: var(--onebe-space-20);
+}

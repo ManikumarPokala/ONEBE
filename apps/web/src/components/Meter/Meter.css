@@ -1,0 +1,42 @@
+/* Meter: text first, a flat bar under it. */
+.onebe-meter {
+  display: grid;
+  gap: var(--onebe-space-12);
+}
+
+.onebe-meter__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--onebe-space-4) var(--onebe-space-16);
+}
+
+.onebe-meter__label {
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.onebe-meter__value {
+  display: inline-flex;
+  gap: var(--onebe-space-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.onebe-meter__percent {
+  color: var(--onebe-color-text-muted);
+}
+
+.onebe-meter__track {
+  display: block;
+  height: var(--onebe-space-12);
+  overflow: hidden;
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-default);
+  border-radius: var(--onebe-radius-sm);
+  background: var(--onebe-color-bg-app);
+}
+
+.onebe-meter__fill {
+  display: block;
+  height: 100%;
+  background: var(--onebe-color-action-primary);
+}

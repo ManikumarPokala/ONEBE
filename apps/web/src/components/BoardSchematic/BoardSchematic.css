@@ -1,0 +1,152 @@
+/* Board schematic (brand visual language). Teal circles are side A, ember triangles side B;
+   the amber ring with an ink centre is the target. Widths are tokens in SVG user units. */
+.onebe-schematic {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-diagram-board);
+}
+
+.onebe-schematic__board {
+  fill: var(--onebe-color-diagram-board);
+}
+
+.onebe-schematic__grid line {
+  stroke: var(--onebe-color-diagram-grid);
+  stroke-width: var(--onebe-border-width-default);
+}
+
+.onebe-schematic__zone {
+  stroke-width: var(--onebe-space-2);
+  stroke-linejoin: round;
+}
+
+.onebe-schematic__zone--ground {
+  fill: var(--onebe-color-bg-app);
+  stroke: var(--onebe-color-diagram-grid);
+}
+
+.onebe-schematic__zone--building {
+  fill: var(--onebe-color-bg-surface);
+  stroke: var(--onebe-color-text-muted);
+}
+
+.onebe-schematic__zone--cover {
+  fill: var(--onebe-color-diagram-grid);
+  stroke: var(--onebe-color-text-muted);
+}
+
+.onebe-schematic__zone--safe {
+  fill: var(--onebe-color-bg-selected);
+  stroke: var(--onebe-color-action-primary);
+  stroke-dasharray: 8 6;
+}
+
+.onebe-schematic__zone--water {
+  fill: var(--onebe-color-bg-info);
+  stroke: var(--onebe-color-text-info);
+}
+
+.onebe-schematic__zone--danger {
+  stroke: var(--onebe-color-diagram-side-b);
+}
+
+.onebe-schematic__zone--objective {
+  stroke: var(--onebe-color-text-default);
+}
+
+.onebe-schematic__hatch-danger {
+  stroke: var(--onebe-color-diagram-side-b);
+  stroke-width: var(--onebe-border-width-default);
+}
+
+.onebe-schematic__hatch-target {
+  stroke: var(--onebe-color-diagram-target);
+  stroke-width: var(--onebe-space-4);
+}
+
+.onebe-schematic__path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.onebe-schematic__path--rotation {
+  stroke: var(--onebe-color-action-primary);
+  stroke-width: var(--onebe-space-4);
+}
+
+.onebe-schematic__path--movement {
+  stroke: var(--onebe-color-diagram-side-a);
+  stroke-width: var(--onebe-space-4);
+  stroke-dasharray: 0.1 10;
+}
+
+.onebe-schematic__path--retreat {
+  stroke: var(--onebe-color-diagram-side-b);
+  stroke-width: var(--onebe-space-4);
+  stroke-dasharray: 0.1 10;
+}
+
+.onebe-schematic__path--line_of_sight {
+  stroke: var(--onebe-color-text-muted);
+  stroke-width: var(--onebe-space-2);
+  stroke-dasharray: 6 6;
+}
+
+.onebe-schematic__path--throwable {
+  stroke: var(--onebe-color-text-default);
+  stroke-width: var(--onebe-space-2);
+  stroke-dasharray: 2 6;
+}
+
+.onebe-schematic__arrow {
+  fill: none;
+  stroke: context-stroke;
+  stroke-width: var(--onebe-space-2);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.onebe-schematic__ally {
+  fill: var(--onebe-color-diagram-side-a);
+  stroke: var(--onebe-color-bg-surface);
+  stroke-width: var(--onebe-space-2);
+}
+
+.onebe-schematic__enemy {
+  fill: var(--onebe-color-diagram-side-b);
+  stroke: var(--onebe-color-bg-surface);
+  stroke-width: var(--onebe-space-2);
+  stroke-linejoin: round;
+}
+
+.onebe-schematic__target-ring {
+  fill: var(--onebe-color-bg-surface);
+  stroke: var(--onebe-color-diagram-target);
+  stroke-width: var(--onebe-space-4);
+}
+
+.onebe-schematic__target-centre,
+.onebe-schematic__item,
+.onebe-schematic__poi {
+  fill: var(--onebe-color-text-default);
+}
+
+.onebe-schematic__label {
+  fill: var(--onebe-color-text-default);
+  font-family: var(--onebe-font-family-brand);
+  font-size: var(--onebe-font-style-small-font-size);
+  font-weight: var(--onebe-font-weight-semibold);
+  paint-order: stroke;
+  stroke: var(--onebe-color-bg-surface);
+  stroke-width: var(--onebe-space-4);
+  stroke-linejoin: round;
+}
+
+.onebe-schematic__label--zone {
+  fill: var(--onebe-color-text-muted);
+  font-weight: var(--onebe-font-style-small-font-weight);
+}

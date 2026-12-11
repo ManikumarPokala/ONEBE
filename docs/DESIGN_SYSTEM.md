@@ -120,6 +120,22 @@ One icon per meaning across the product:
 | Edit | `pencil` |
 | Delete | `trash-2` |
 | Version history | `git-compare` |
+| Course overview | `panels-top-left` |
+| Plan (inferences) | `sliders-horizontal` |
+| Curriculum | `list-tree` |
+| Preview | `eye` |
+| Add (objective, lesson, item) | `plus` |
+| Slide deck | `presentation` |
+| Handout (PDF) | `printer` |
+| Subtitles | `captions` |
+| Export manifest | `file-braces` |
+| Users / invite user | `users` / `user-plus` |
+| Audit log | `scroll-text` |
+| Game pack | `package` |
+| Models | `cpu` |
+| Cost | `coins` |
+| Read-only | `lock` |
+| External link (licence, docs) | `external-link` |
 
 Interface controls (also in the icon map):
 
@@ -132,6 +148,11 @@ Interface controls (also in the icon map):
 | Run step waiting / running / skipped | `circle-dashed` / `circle-dot` / `circle-minus` (done and failed use Success and Error) |
 | Elapsed time | `timer` |
 | Resume a failed run | `rotate-cw` |
+| Search | `search` |
+| Move up / move down (reorder without dragging, SC 2.5.7) | `move-up` / `move-down` |
+| More actions | `ellipsis` |
+| Previous / next (lesson, step) | `chevron-left` / `chevron-right` |
+| Back to a previous screen | `arrow-left` |
 
 ### Empty-state illustrations (E15-S05)
 

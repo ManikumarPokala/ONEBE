@@ -46,6 +46,32 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+// Screens (Phase 2, deliverable 5; docs/design/SCREENS.md).
+import {
+  ArrowLeft,
+  Captions,
+  ChevronLeft,
+  ChevronRight,
+  Coins,
+  Cpu,
+  Ellipsis,
+  ExternalLink,
+  Eye,
+  FileBraces,
+  ListTree,
+  Lock,
+  MoveDown,
+  MoveUp,
+  Package,
+  PanelsTopLeft,
+  Presentation,
+  Printer,
+  ScrollText,
+  Search,
+  SlidersHorizontal,
+  UserPlus,
+  Users,
+} from "lucide-react";
 
 /** Product meanings (section 4 table). */
 export const icons = {
@@ -89,6 +115,31 @@ export const icons = {
   stepSkipped: CircleMinus,
   elapsed: Timer,
   resume: RotateCw,
+  /* Screens (Phase 2, deliverable 5; docs/design/SCREENS.md). */
+  overview: PanelsTopLeft,
+  plan: SlidersHorizontal,
+  curriculum: ListTree,
+  preview: Eye,
+  add: Plus,
+  slides: Presentation,
+  handout: Printer,
+  subtitles: Captions,
+  manifest: FileBraces,
+  users: Users,
+  inviteUser: UserPlus,
+  auditLog: ScrollText,
+  gamePack: Package,
+  models: Cpu,
+  cost: Coins,
+  readOnly: Lock,
+  externalLink: ExternalLink,
+  search: Search,
+  moveUp: MoveUp,
+  moveDown: MoveDown,
+  more: Ellipsis,
+  previous: ChevronLeft,
+  next: ChevronRight,
+  back: ArrowLeft,
 } as const satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

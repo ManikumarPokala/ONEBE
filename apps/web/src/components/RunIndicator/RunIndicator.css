@@ -1,0 +1,37 @@
+/* Running indicator in the top bar: route tint, like the Generating status. */
+.onebe-run-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--onebe-space-8);
+  min-height: var(--onebe-layout-control-height);
+  padding: 0 var(--onebe-space-12);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-selected);
+  color: var(--onebe-color-text-link);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+  text-decoration: none;
+}
+
+.onebe-run-indicator:hover {
+  text-decoration: underline;
+}
+
+.onebe-run-indicator svg {
+  flex: none;
+}
+
+.onebe-run-indicator__text {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 var(--onebe-space-8);
+}
+
+.onebe-run-indicator__label {
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.onebe-run-indicator__progress {
+  color: var(--onebe-color-text-default);
+  font-variant-numeric: tabular-nums;
+}
