@@ -7,6 +7,10 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
+- Phase 4.4 Domain Reviewer Queue, QA Review/Approve/Resubmit Workflow, Export Approval Gate, Version Compare & 3-Game E2E Suite (`apps/web/`, `E03-S03`, `E09-S04`, `E10-S01`–`E10-S03`):
+  - Wired global navigation (`/review` for Domain Reviewers, `/history` for all roles) in `ShellLayout.tsx`, course `Export` link in `courseHelpers.ts`, and live routes `/review`, `/history`, `/courses/:courseId/lessons`, and `/courses/:courseId/export` in `App.tsx`.
+  - Replaced remaining Phase 3 placeholders with live `ReviewListPage` (`S19`), `ReviewPage` (`S12` with Guardrail 3 spatial/map confirmation, per-lesson comments, `self_approval` disclosure, `confirmError` dialog handling, and Designer `Submit for review`), `ExportPage` (clean of out-of-scope SCORM copy, enforcing `409` approval gate vs `202` queued jobs), `HistoryPage` (runs + Version History & Compare diff), `GlobalHistoryPage`, and `LessonPickerPage`.
+  - Added Vitest suite `apps/web/src/test/Phase4ReviewHistory.test.tsx` and 3-game WCAG 2.2 AA Playwright suite `apps/web/e2e/phase4-editing-review.spec.ts` (`BGMI 4.7.0`, `Free Fire India 1.134.1`, `VALORANT 13.11`).
 - Phase 4.3 Interactive Curriculum, Lesson, and Assessment Editors + Targeted Regeneration UI (`apps/web/`, `E08-S03`, `E09-S01`–`E09-S03`):
   - Extended `apps/web/src/api.ts`, `screens/types.ts`, and `ids.ts` for all OpenAPI `0.5.0-draft` endpoints (`updateCourse`, `updateLesson`, assessment CRUD/reorder, `requestRegeneration`, version history & compare, reviews, submit-review, exports).
   - Wired `CurriculumEditorPage` (`S07`: module/lesson add, rename, reorder, move, delete, 409 conflict Keep mine/Discard/Review resolution, course/module regeneration), `LessonEditorPage` (`S08`: inline editor with 1.0s autosave, tactical breakdown/drill validation, Game Pack KB Add source & Mark as opinion, 409 conflict resolution, lesson regeneration), and `AssessmentsEditorPage` (`S09`: Add/Edit/Move/Delete/Regenerate dialogs) while preserving all Storybook PNG baselines untouched.

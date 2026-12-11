@@ -11,7 +11,14 @@ import { RunIndicator } from "../components/RunIndicator/RunIndicator";
 import { SESSION_KEY } from "../session";
 import { buildCourseNav } from "./courseHelpers";
 
-const GLOBAL_NAV: NavItem[] = [{ to: "/", label: "Courses", icon: icons.courses, end: true }];
+function buildGlobalNav(user: User): NavItem[] {
+  const items: NavItem[] = [{ to: "/", label: "Courses", icon: icons.courses, end: true }];
+  if (user.roles.includes("reviewer")) {
+    items.push({ to: "/review", label: "Review", icon: icons.review });
+  }
+  items.push({ to: "/history", label: "History", icon: icons.history });
+  return items;
+}
 
 export interface ShellLayoutProps {
   user: User;
@@ -47,18 +54,24 @@ export function ShellLayout({
   });
 
   const doneCount = activeRun ? activeRun.steps.filter((s) => s.status === "succeeded").length : 0;
+  const runLabel =
+    activeRun?.kind === "plan"
+      ? "Planning"
+      : activeRun?.kind === "regeneration"
+        ? "Regenerating"
+        : "Generating";
   const statusNode =
     activeRun && (activeRun.status === "queued" || activeRun.status === "running") ? (
       <RunIndicator
         to={`/courses/${activeRun.course_id}/runs/${activeRun.id}`}
-        label={activeRun.kind === "plan" ? "Planning" : "Generating"}
+        label={runLabel}
         progress={`${String(doneCount)} of ${String(activeRun.steps.length)}`}
       />
     ) : undefined;
 
   return (
     <AppShell
-      nav={GLOBAL_NAV}
+      nav={buildGlobalNav(user)}
       courseNav={course ? buildCourseNav(course) : undefined}
       account={{ name: user.display_name, roles: user.roles.map((role) => ROLE_LABELS[role]) }}
       status={statusNode}

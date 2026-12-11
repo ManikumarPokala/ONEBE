@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import {
@@ -51,6 +51,12 @@ export interface S12QaReviewProps {
   /** The decision waiting for confirmation. */
   confirm?: ReviewDecision;
   submitting?: boolean;
+  /** Inline error rendered inside the confirmation dialog when submitting fails. */
+  confirmError?: string;
+  /** Optional extra controls rendered inside the decision panel above action buttons. */
+  decisionExtra?: ReactNode;
+  /** Optional action rendered inside the changes-requested alert (e.g. Designer resubmit). */
+  resubmitAction?: ReactNode;
   /** When set, replaces the interactive decision form until backend review submission ships. */
   decisionUnavailableReason?: string;
   onCommentChange?: (text: string) => void;
@@ -114,6 +120,9 @@ export function S12QaReview({
   commentError,
   confirm,
   submitting = false,
+  confirmError,
+  decisionExtra,
+  resubmitAction,
   decisionUnavailableReason,
   onCommentChange,
   onDecide,
@@ -228,13 +237,46 @@ export function S12QaReview({
       )}
 
       {report.review.status === "changes_requested" && (
-        <Alert tone="warning" title={`${reviewerName} asked for changes`}>
+        <Alert tone="warning" title={`${reviewerName} asked for changes`} action={resubmitAction}>
           <p className="screen-measure">{report.review.comment}</p>
+          {report.review.lesson_comments && report.review.lesson_comments.length > 0 && (
+            <ul className="screen-plain-list">
+              {report.review.lesson_comments.map((entry, idx) => (
+                <li key={`${entry.lesson_id}-${String(idx)}`} className="screen-small">
+                  <strong>{lessonLabels.get(entry.lesson_id) ?? entry.lesson_id}:</strong> {entry.comment}
+                </li>
+              ))}
+            </ul>
+          )}
           <p className="screen-small">
             {designer
               ? "Open each issue below, fix it, then the course goes back for review."
               : "The course is back with its designer. It returns for review once the changes are made."}
           </p>
+        </Alert>
+      )}
+
+      {report.review.status === "rejected" && (
+        <Alert tone="danger" title={`${reviewerName} rejected this course`}>
+          {report.review.comment && <p className="screen-measure">{report.review.comment}</p>}
+          {report.review.lesson_comments && report.review.lesson_comments.length > 0 && (
+            <ul className="screen-plain-list">
+              {report.review.lesson_comments.map((entry, idx) => (
+                <li key={`${entry.lesson_id}-${String(idx)}`} className="screen-small">
+                  <strong>{lessonLabels.get(entry.lesson_id) ?? entry.lesson_id}:</strong> {entry.comment}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="screen-small">
+            This rejection is final for this course. Start a new course if you want to revise and try again.
+          </p>
+        </Alert>
+      )}
+
+      {report.review.self_approval === true && (
+        <Alert tone="info" title="Same-account review disclosure">
+          This review decision was recorded by the same user account that authored or ran generation for the course.
         </Alert>
       )}
 
@@ -333,6 +375,7 @@ export function S12QaReview({
                   error={commentError}
                   onChange={(event) => onCommentChange?.(event.target.value)}
                 />
+                {decisionExtra}
                 <div className="screen-actions screen-actions--split">
                   <Button variant="secondary" onClick={() => onDecide?.("rejected")}>
                     Reject
@@ -411,6 +454,11 @@ export function S12QaReview({
             </>
           }
         >
+          {confirmError && (
+            <Alert tone="danger" announce>
+              {confirmError}
+            </Alert>
+          )}
           {comment.trim() !== "" && (
             <blockquote className="review-quote">
               <p className="screen-small">{comment}</p>

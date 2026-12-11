@@ -5,12 +5,14 @@ import { CourseOverviewPage } from "./pages/CourseOverviewPage";
 import {
   AssessmentsPage,
   CurriculumPage,
-  ExportPlaceholderPage,
+  ExportPage,
+  GlobalHistoryPage,
   HistoryPage,
   LessonPage,
+  LessonPickerPage,
   LessonVideoPlaceholderPage,
   PreviewPage,
-  ReviewListPlaceholderPage,
+  ReviewListPage,
   ReviewPage,
 } from "./pages/CourseSubPages";
 import { CourseWizardPage } from "./pages/CourseWizardPage";
@@ -27,7 +29,11 @@ export function App() {
       <Route path="/" element={<RequireAuth>{(user) => <Home user={user} />}</RequireAuth>} />
       <Route
         path="/review"
-        element={<RequireAuth>{(user) => <ReviewListPlaceholderPage user={user} />}</RequireAuth>}
+        element={<RequireAuth>{(user) => <ReviewListPage user={user} />}</RequireAuth>}
+      />
+      <Route
+        path="/history"
+        element={<RequireAuth>{(user) => <GlobalHistoryPage user={user} />}</RequireAuth>}
       />
       <Route
         path="/courses/new"
@@ -48,6 +54,10 @@ export function App() {
       <Route
         path="/courses/:courseId/curriculum"
         element={<RequireAuth>{(user) => <CurriculumPage user={user} />}</RequireAuth>}
+      />
+      <Route
+        path="/courses/:courseId/lessons"
+        element={<RequireAuth>{(user) => <LessonPickerPage user={user} />}</RequireAuth>}
       />
       <Route
         path="/courses/:courseId/lessons/:lessonId"
@@ -75,7 +85,7 @@ export function App() {
       />
       <Route
         path="/courses/:courseId/export"
-        element={<RequireAuth>{(user) => <ExportPlaceholderPage user={user} />}</RequireAuth>}
+        element={<RequireAuth>{(user) => <ExportPage user={user} />}</RequireAuth>}
       />
       <Route
         path="/courses/:courseId/history"
