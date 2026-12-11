@@ -232,3 +232,21 @@ class RunStepRow(Base):
     )
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ExportJobRow(Base):
+    __tablename__ = "export_jobs"
+
+    id: Mapped[str] = mapped_column(String(72), primary_key=True)
+    course_id: Mapped[str] = mapped_column(
+        String(72), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    course_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    requested_by: Mapped[str | None] = mapped_column(
+        String(72), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    download_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

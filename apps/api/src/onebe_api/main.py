@@ -31,7 +31,7 @@ from onebe_api.engine.config import EngineSettings
 from onebe_api.engine.runtime import build_runtime
 from onebe_api.game_packs import GamePackRegistry, resolve_game_packs_dir
 from onebe_api.oidc import GoogleOIDCClient
-from onebe_api.routes import admin, auth, courses, game_packs, runs, system
+from onebe_api.routes import admin, auth, courses, exports, game_packs, runs, system
 from onebe_api.schemas import resolve_schemas_dir
 from onebe_api.security import DatabaseSessionStore
 from onebe_api.users import UserService
@@ -173,6 +173,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(game_packs.router)
     app.include_router(courses.router)
     app.include_router(runs.router)
+    app.include_router(exports.router)
     return app
 
 

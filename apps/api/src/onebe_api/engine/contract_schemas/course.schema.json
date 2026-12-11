@@ -32,6 +32,7 @@
         "in_review",
         "changes_requested",
         "approved",
+        "rejected",
         "exported",
         "failed"
       ]
@@ -242,6 +243,7 @@
               "in_review",
               "changes_requested",
               "approved",
+              "rejected",
               "exported"
             ]
           }

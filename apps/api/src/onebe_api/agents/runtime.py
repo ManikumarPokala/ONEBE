@@ -95,16 +95,30 @@ def _meta(context: AgentContext, model_id: str | None = None) -> dict[str, Any]:
     return doc
 
 
+class InvalidClaimSourceError(ValueError):
+    """Raised when a client-submitted claim references an unknown Game Pack source id."""
+
+    def __init__(self, unknown_ids: list[str]) -> None:
+        self.unknown_ids = unknown_ids
+        super().__init__(
+            "Unknown knowledge-base source id(s): " + ", ".join(sorted(set(unknown_ids)))
+        )
+
+
 def verify_claims(
     raw_claims: Sequence[Mapping[str, Any]],
     *,
     pack: GamePack,
     registry: GamePackRegistry,
+    allow_explicit_sources: bool = False,
+    reject_unknown_sources: bool = False,
 ) -> list[dict[str, Any]]:
     """Server-owned verification of game claims against verified Game Pack KB entries (PRD §8)."""
     allowed_ids = pack.verified_source_ids()
+    all_kb_ids = {entry.id for entry in pack.knowledge_base}
     verified: list[dict[str, Any]] = []
-    for item in raw_claims:
+    unknown: list[str] = []
+    for idx, item in enumerate(raw_claims):
         text = str(item.get("text", "")).strip()
         if not text:
             continue
@@ -115,13 +129,20 @@ def verify_claims(
             for sid in (item.get("source_ids") or [])
             if isinstance(sid, str) and sid.strip()
         ]
-        matched_ids = {
-            entry.id
-            for entry in registry.find_matching_kb_entries(pack.id, text, verified_only=True)
-        }
-        accepted = list(
-            dict.fromkeys(sid for sid in proposed if sid in allowed_ids and sid in matched_ids)
-        )
+        if reject_unknown_sources:
+            for sid in proposed:
+                if sid not in all_kb_ids:
+                    unknown.append(f"claims[{idx}]: {sid}")
+        if allow_explicit_sources:
+            accepted = list(dict.fromkeys(sid for sid in proposed if sid in allowed_ids))
+        else:
+            matched_ids = {
+                entry.id
+                for entry in registry.find_matching_kb_entries(pack.id, text, verified_only=True)
+            }
+            accepted = list(
+                dict.fromkeys(sid for sid in proposed if sid in allowed_ids and sid in matched_ids)
+            )
         if accepted:
             verified.append(
                 {
@@ -130,18 +151,25 @@ def verify_claims(
                 }
             )
         else:
+            note = (
+                "Cited Game Pack entry is itself unverified; keep flagged until verified."
+                if proposed and all(sid in all_kb_ids for sid in proposed)
+                else (
+                    "No verified Game Pack knowledge-base entry supports this claim; "
+                    "verify before publishing."
+                )
+            )
             verified.append(
                 {
                     "text": text,
                     "verification": {
                         "status": "unverified",
-                        "note": (
-                            "No verified Game Pack knowledge-base entry supports this claim; "
-                            "verify before publishing."
-                        ),
+                        "note": note,
                     },
                 }
             )
+    if unknown:
+        raise InvalidClaimSourceError(unknown)
     return verified
 
 
@@ -643,6 +671,174 @@ class AssessmentAgent:
         return AgentOutput(doc=doc, telemetry=telemetry)
 
 
+def evaluate_qa_report(
+    *,
+    course_doc: Mapping[str, Any],
+    pack: GamePack,
+    lesson_docs: Mapping[str, Mapping[str, Any]],
+    assessment_docs: Mapping[str, Mapping[str, Any]],
+    review: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Compute a deterministic qa-report.schema.json document for a course snapshot."""
+    checks: list[dict[str, Any]] = []
+    modules = list(course_doc.get("modules", []))
+    actual_mods = len(modules)
+    expected_lessons = sum(len(m.get("lessons", [])) for m in modules)
+    has_all_lessons = (
+        actual_mods >= 1 and expected_lessons >= 1 and len(lesson_docs) == expected_lessons
+    )
+    plan = course_doc.get("plan") or {}
+    planned_mods = int(plan.get("module_count", actual_mods)) if modules else 0
+    checks.append(
+        {
+            "check_id": "structure.curriculum_counts",
+            "category": "structure",
+            "status": "pass" if has_all_lessons else "fail",
+            "severity": "info" if has_all_lessons else "high",
+            "message": (
+                f"Course structure complete ({actual_mods} modules, {len(lesson_docs)} lessons"
+                + ("" if actual_mods == planned_mods else f"; edited from plan {planned_mods}")
+                + ")."
+                if has_all_lessons
+                else (
+                    f"Expected {expected_lessons} lesson documents across "
+                    f"{actual_mods} modules; found {len(lesson_docs)}."
+                )
+            ),
+            "target": {"kind": "course", "id": course_doc["id"]},
+        }
+    )
+
+    item_types = {doc.get("type") for doc in assessment_docs.values()}
+    has_quiz = bool(
+        item_types & {"multiple_choice", "multiple_select", "true_false", "short_answer"}
+    )
+    has_assignment = "assignment" in item_types
+    checks.append(
+        {
+            "check_id": "assessment.types_present",
+            "category": "assessment",
+            "status": "pass" if (has_quiz and has_assignment) else "warn",
+            "severity": "info" if (has_quiz and has_assignment) else "medium",
+            "message": (
+                f"Generated {len(assessment_docs)} assessment items including quizzes and "
+                "a rubric assignment."
+                if (has_quiz and has_assignment)
+                else "Course is missing either a quiz item or a rubric-backed assignment."
+            ),
+            "target": {"kind": "course", "id": course_doc["id"]},
+        }
+    )
+
+    coverage_rows: list[dict[str, Any]] = []
+    all_covered = True
+    for obj in course_doc["frame"]["objectives"]:
+        oid = obj["id"]
+        l_ids = [doc["id"] for doc in lesson_docs.values() if oid in doc.get("objective_ids", [])]
+        a_ids = [
+            doc["id"] for doc in assessment_docs.values() if oid in doc.get("objective_ids", [])
+        ]
+        covered = bool(l_ids and a_ids)
+        if not covered:
+            all_covered = False
+        coverage_rows.append(
+            {
+                "objective_id": oid,
+                "lesson_ids": l_ids,
+                "assessment_item_ids": a_ids,
+                "covered": covered,
+            }
+        )
+    checks.append(
+        {
+            "check_id": "objective_coverage.complete",
+            "category": "objective_coverage",
+            "status": "pass" if all_covered else "fail",
+            "severity": "info" if all_covered else "high",
+            "message": (
+                "Every learning objective is covered by at least one lesson and one "
+                "assessment item."
+                if all_covered
+                else "One or more learning objectives lack lesson or assessment coverage."
+            ),
+            "target": {"kind": "course", "id": course_doc["id"]},
+        }
+    )
+
+    unverified_count = 0
+    first_unverified_lesson: str | None = None
+    for doc in (*lesson_docs.values(), *assessment_docs.values()):
+        for claim in doc.get("claims", []):
+            if claim.get("verification", {}).get("status") != "verified":
+                unverified_count += 1
+                if first_unverified_lesson is None and str(doc.get("id", "")).startswith("les_"):
+                    first_unverified_lesson = str(doc["id"])
+    unverified_target = (
+        {"kind": "lesson", "id": first_unverified_lesson}
+        if first_unverified_lesson is not None
+        else {"kind": "course", "id": course_doc["id"]}
+    )
+    checks.append(
+        {
+            "check_id": "unverified_claims.review_needed",
+            "category": "unverified_claims",
+            "status": "warn" if unverified_count > 0 else "pass",
+            "severity": "medium" if unverified_count > 0 else "info",
+            "message": (
+                f"{unverified_count} game claim(s) lack verified Game Pack sources and require "
+                "domain review."
+                if unverified_count > 0
+                else "All factual claims match verified Game Pack knowledge-base entries."
+            ),
+            "target": unverified_target,
+            "measured": unverified_count,
+        }
+    )
+
+    map_hits: list[str] = []
+    for doc in lesson_docs.values():
+        for tb in doc.get("tactical_breakdowns", []):
+            if tb.get("diagram_ref"):
+                map_hits.extend(pack.find_real_map_references([tb.get("title", "")]))
+    checks.append(
+        {
+            "check_id": "ip_safety.tactical_schematics",
+            "category": "ip_safety",
+            "status": "warn" if map_hits else "pass",
+            "severity": "medium" if map_hits else "info",
+            "message": (
+                f"Real map terms found on schematic references: {sorted(set(map_hits))}"
+                if map_hits
+                else "Tactical breakdowns follow generic schematic naming "
+                "(Phase 5 renders diagrams)."
+            ),
+            "target": {"kind": "course", "id": course_doc["id"]},
+        }
+    )
+
+    passed = sum(1 for c in checks if c["status"] == "pass")
+    warnings = sum(1 for c in checks if c["status"] == "warn")
+    failures = sum(1 for c in checks if c["status"] == "fail")
+    overall = "fail" if failures > 0 else ("warn" if warnings > 0 else "pass")
+
+    return {
+        "id": new_id("qar"),
+        "course_id": course_doc["id"],
+        "course_version": int(course_doc.get("meta", {}).get("version", 1)),
+        "generated_at": _iso_utc(),
+        "summary": {
+            "status": overall,
+            "passed": passed,
+            "warnings": warnings,
+            "failures": failures,
+            "unverified_claims": unverified_count,
+        },
+        "objective_coverage": coverage_rows,
+        "checks": checks,
+        "review": dict(review) if review is not None else {"status": "pending"},
+    }
+
+
 class QaAgent:
     """Runs deterministic quality, objective coverage, unverified-claim, and IP checks (E10-S01)."""
 
@@ -666,158 +862,14 @@ class QaAgent:
             if key.startswith("lesson:") and key.endswith(":content")
         }
         assessment_docs = {key: doc for key, doc in inputs.items() if key.startswith("assessment:")}
-
-        checks: list[dict[str, Any]] = []
-
-        # 1. Structure completeness check
-        plan = course_doc.get("plan") or {}
-        expected_mods = int(plan.get("module_count", len(course_doc["modules"])))
-        actual_mods = len(course_doc["modules"])
-        expected_lessons = sum(len(m["lessons"]) for m in course_doc["modules"])
-        has_all_lessons = len(lesson_docs) == expected_lessons and actual_mods == expected_mods
-        checks.append(
-            {
-                "check_id": "structure.curriculum_counts",
-                "category": "structure",
-                "status": "pass" if has_all_lessons else "fail",
-                "severity": "info" if has_all_lessons else "high",
-                "message": (
-                    f"Course matches approved plan ({actual_mods} modules, "
-                    f"{len(lesson_docs)} lessons)."
-                    if has_all_lessons
-                    else f"Expected {expected_mods} modules / {expected_lessons} lessons."
-                ),
-                "target": {"kind": "course", "id": course_doc["id"]},
-            }
-        )
-
-        # 2. Assessments completeness (both quizzes and rubric assignment present)
-        item_types = {doc.get("type") for doc in assessment_docs.values()}
-        has_quiz = bool(
-            item_types & {"multiple_choice", "multiple_select", "true_false", "short_answer"}
-        )
-        has_assignment = "assignment" in item_types
-        checks.append(
-            {
-                "check_id": "assessment.types_present",
-                "category": "assessment",
-                "status": "pass" if (has_quiz and has_assignment) else "warn",
-                "severity": "info" if (has_quiz and has_assignment) else "medium",
-                "message": (
-                    f"Generated {len(assessment_docs)} assessment items including quizzes and "
-                    "a rubric assignment."
-                    if (has_quiz and has_assignment)
-                    else "Course is missing either a quiz item or a rubric-backed assignment."
-                ),
-                "target": {"kind": "course", "id": course_doc["id"]},
-            }
-        )
-
-        # 3. Objective coverage across lessons and assessments
-        coverage_rows: list[dict[str, Any]] = []
-        all_covered = True
-        for obj in course_doc["frame"]["objectives"]:
-            oid = obj["id"]
-            l_ids = [
-                doc["id"] for doc in lesson_docs.values() if oid in doc.get("objective_ids", [])
-            ]
-            a_ids = [
-                doc["id"] for doc in assessment_docs.values() if oid in doc.get("objective_ids", [])
-            ]
-            covered = bool(l_ids and a_ids)
-            if not covered:
-                all_covered = False
-            coverage_rows.append(
-                {
-                    "objective_id": oid,
-                    "lesson_ids": l_ids,
-                    "assessment_item_ids": a_ids,
-                    "covered": covered,
-                }
+        return AgentOutput(
+            doc=evaluate_qa_report(
+                course_doc=course_doc,
+                pack=pack,
+                lesson_docs=lesson_docs,
+                assessment_docs=assessment_docs,
             )
-        checks.append(
-            {
-                "check_id": "objective_coverage.complete",
-                "category": "objective_coverage",
-                "status": "pass" if all_covered else "fail",
-                "severity": "info" if all_covered else "high",
-                "message": (
-                    "Every learning objective is covered by at least one lesson and one "
-                    "assessment item."
-                    if all_covered
-                    else "One or more learning objectives lack lesson or assessment coverage."
-                ),
-                "target": {"kind": "course", "id": course_doc["id"]},
-            }
         )
-
-        # 4. Unverified claims count & flag (E07-S04, E10-S01)
-        unverified_count = 0
-        for doc in (*lesson_docs.values(), *assessment_docs.values()):
-            for claim in doc.get("claims", []):
-                if claim.get("verification", {}).get("status") != "verified":
-                    unverified_count += 1
-        checks.append(
-            {
-                "check_id": "unverified_claims.review_needed",
-                "category": "unverified_claims",
-                "status": "warn" if unverified_count > 0 else "pass",
-                "severity": "medium" if unverified_count > 0 else "info",
-                "message": (
-                    f"{unverified_count} game claim(s) lack verified Game Pack sources and require "
-                    "domain review."
-                    if unverified_count > 0
-                    else "All factual claims match verified Game Pack knowledge-base entries."
-                ),
-                "target": {"kind": "course", "id": course_doc["id"]},
-                "measured": unverified_count,
-            }
-        )
-
-        # 5. GAME_IP_POLICY guardrail 3 tactical schematic name check
-        map_hits: list[str] = []
-        for doc in lesson_docs.values():
-            for tb in doc.get("tactical_breakdowns", []):
-                if tb.get("diagram_ref"):
-                    map_hits.extend(pack.find_real_map_references([tb.get("title", "")]))
-        checks.append(
-            {
-                "check_id": "ip_safety.tactical_schematics",
-                "category": "ip_safety",
-                "status": "warn" if map_hits else "pass",
-                "severity": "medium" if map_hits else "info",
-                "message": (
-                    f"Real map terms found on schematic references: {sorted(set(map_hits))}"
-                    if map_hits
-                    else "Tactical breakdowns follow generic schematic naming "
-                    "(Phase 5 renders diagrams)."
-                ),
-                "target": {"kind": "course", "id": course_doc["id"]},
-            }
-        )
-
-        passed = sum(1 for c in checks if c["status"] == "pass")
-        warnings = sum(1 for c in checks if c["status"] == "warn")
-        failures = sum(1 for c in checks if c["status"] == "fail")
-        overall = "fail" if failures > 0 else ("warn" if warnings > 0 else "pass")
-
-        report = {
-            "id": new_id("qar"),
-            "course_id": course_doc["id"],
-            "course_version": int(course_doc.get("meta", {}).get("version", 1)),
-            "generated_at": _iso_utc(),
-            "summary": {
-                "status": overall,
-                "passed": passed,
-                "warnings": warnings,
-                "failures": failures,
-                "unverified_claims": unverified_count,
-            },
-            "objective_coverage": coverage_rows,
-            "checks": checks,
-            "review": {"status": "pending"},
-        }
-        return AgentOutput(doc=report)
 
 
 @dataclass(frozen=True)

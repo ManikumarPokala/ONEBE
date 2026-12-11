@@ -32,6 +32,7 @@ EXPECTED_TABLES = {
     "assessment_items",
     "runs",
     "run_steps",
+    "export_jobs",
 }
 
 

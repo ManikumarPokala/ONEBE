@@ -13,15 +13,18 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from onebe_api.courses import (
+    AssessmentItemNotFoundError,
     CourseNotFoundError,
     CourseStateError,
     CourseValidationError,
+    ExportNotFoundError,
     InvalidCursorError,
     LessonNotFoundError,
     PlanNotFoundError,
     QaReportNotFoundError,
 )
 from onebe_api.engine import RunNotFoundError
+from onebe_api.versioning import VersionNotFoundError
 
 PROBLEM_JSON = "application/problem+json"
 log = logging.getLogger(__name__)
@@ -47,6 +50,9 @@ _DOMAIN_STATUS_MAP: tuple[tuple[type[Exception], int], ...] = (
     (CourseNotFoundError, 404),
     (PlanNotFoundError, 404),
     (LessonNotFoundError, 404),
+    (AssessmentItemNotFoundError, 404),
+    (ExportNotFoundError, 404),
+    (VersionNotFoundError, 404),
     (QaReportNotFoundError, 404),
     (RunNotFoundError, 404),
     (CourseStateError, 409),

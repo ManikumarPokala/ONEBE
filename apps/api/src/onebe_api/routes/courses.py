@@ -17,6 +17,12 @@ router = APIRouter(prefix="/api/v1/courses", tags=["courses"])
 ID_PATTERN = r"^[a-z]{2,5}_[0-9A-HJKMNP-TV-Z]{26}$"
 
 
+class ReorderItemsIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_ids: list[str]
+
+
 class StartRunIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -79,6 +85,40 @@ def get_course(
     return courses.get_course(course_id)
 
 
+@router.put(
+    "/{course_id}",
+    response_model=dict[str, Any],
+    dependencies=[Depends(verify_csrf)],
+)
+def update_course(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    body: Annotated[dict[str, Any], Body()],
+    actor: Annotated[User, Depends(require_roles(Role.DESIGNER))],
+    courses: Annotated[CourseService, Depends(get_course_service)],
+) -> dict[str, Any]:
+    return courses.update_course(course_id, body, actor=actor)
+
+
+@router.get("/{course_id}/versions", response_model=list[dict[str, Any]])
+def list_versions(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    _: Annotated[User, Depends(require_roles(*ALL_ROLES))],
+    courses: Annotated[CourseService, Depends(get_course_service)],
+) -> list[dict[str, Any]]:
+    return courses.list_versions(course_id)
+
+
+@router.get("/{course_id}/versions/compare", response_model=dict[str, Any])
+def compare_versions(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    from_version: Annotated[int, Query(ge=1)],
+    to_version: Annotated[int, Query(ge=1)],
+    _: Annotated[User, Depends(require_roles(*ALL_ROLES))],
+    courses: Annotated[CourseService, Depends(get_course_service)],
+) -> dict[str, Any]:
+    return courses.compare_versions(course_id, from_version=from_version, to_version=to_version)
+
+
 @router.get("/{course_id}/plan", response_model=dict[str, Any])
 def get_course_plan(
     course_id: Annotated[str, Path(pattern=ID_PATTERN)],
@@ -136,6 +176,21 @@ def get_lesson(
     return courses.get_lesson(course_id, lesson_id)
 
 
+@router.put(
+    "/{course_id}/lessons/{lesson_id}",
+    response_model=dict[str, Any],
+    dependencies=[Depends(verify_csrf)],
+)
+def update_lesson(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    lesson_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    body: Annotated[dict[str, Any], Body()],
+    actor: Annotated[User, Depends(require_roles(Role.DESIGNER))],
+    courses: Annotated[CourseService, Depends(get_course_service)],
+) -> dict[str, Any]:
+    return courses.update_lesson(course_id, lesson_id, body, actor=actor)
+
+
 @router.get("/{course_id}/assessment-items", response_model=list[dict[str, Any]])
 def list_assessment_items(
     course_id: Annotated[str, Path(pattern=ID_PATTERN)],
@@ -145,6 +200,64 @@ def list_assessment_items(
     return courses.list_assessment_items(course_id)
 
 
+@router.post(
+    "/{course_id}/assessment-items",
+    response_model=dict[str, Any],
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verify_csrf)],
+)
+def create_assessment_item(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    body: Annotated[dict[str, Any], Body()],
+    actor: Annotated[User, Depends(require_roles(Role.DESIGNER))],
+    courses: Annotated[CourseService, Depends(get_course_service)],
+) -> dict[str, Any]:
+    return courses.create_assessment_item(course_id, body, actor=actor)
+
+
+@router.put(
+    "/{course_id}/assessment-items/order",
+    response_model=list[dict[str, Any]],
+    dependencies=[Depends(verify_csrf)],
+)
+def reorder_assessment_items(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    body: ReorderItemsIn,
+    actor: Annotated[User, Depends(require_roles(Role.DESIGNER))],
+    courses: Annotated[CourseService, Depends(get_course_service)],
+) -> list[dict[str, Any]]:
+    return courses.reorder_assessment_items(course_id, body.item_ids, actor=actor)
+
+
+@router.put(
+    "/{course_id}/assessment-items/{item_id}",
+    response_model=dict[str, Any],
+    dependencies=[Depends(verify_csrf)],
+)
+def update_assessment_item(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    item_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    body: Annotated[dict[str, Any], Body()],
+    actor: Annotated[User, Depends(require_roles(Role.DESIGNER))],
+    courses: Annotated[CourseService, Depends(get_course_service)],
+) -> dict[str, Any]:
+    return courses.update_assessment_item(course_id, item_id, body, actor=actor)
+
+
+@router.delete(
+    "/{course_id}/assessment-items/{item_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(verify_csrf)],
+)
+def delete_assessment_item(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    item_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    actor: Annotated[User, Depends(require_roles(Role.DESIGNER))],
+    courses: Annotated[CourseService, Depends(get_course_service)],
+) -> None:
+    courses.delete_assessment_item(course_id, item_id, actor=actor)
+
+
 @router.get("/{course_id}/qa-report", response_model=dict[str, Any])
 def get_qa_report(
     course_id: Annotated[str, Path(pattern=ID_PATTERN)],
@@ -152,3 +265,45 @@ def get_qa_report(
     courses: Annotated[CourseService, Depends(get_course_service)],
 ) -> dict[str, Any]:
     return courses.get_qa_report(course_id)
+
+
+@router.post(
+    "/{course_id}/reviews",
+    response_model=dict[str, Any],
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verify_csrf)],
+)
+def submit_review(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    body: Annotated[dict[str, Any], Body()],
+    actor: Annotated[User, Depends(require_roles(Role.REVIEWER))],
+    courses: Annotated[CourseService, Depends(get_course_service)],
+) -> dict[str, Any]:
+    return courses.submit_review(course_id, body, actor=actor)
+
+
+@router.post(
+    "/{course_id}/submit-review",
+    response_model=dict[str, Any],
+    dependencies=[Depends(verify_csrf)],
+)
+def submit_for_review(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    actor: Annotated[User, Depends(require_roles(Role.DESIGNER))],
+    courses: Annotated[CourseService, Depends(get_course_service)],
+) -> dict[str, Any]:
+    return courses.submit_for_review(course_id, actor=actor)
+
+
+@router.post(
+    "/{course_id}/exports",
+    response_model=dict[str, Any],
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(verify_csrf)],
+)
+def start_export(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    actor: Annotated[User, Depends(require_roles(Role.DESIGNER))],
+    courses: Annotated[CourseService, Depends(get_course_service)],
+) -> dict[str, Any]:
+    return courses.start_export(course_id, actor=actor)
