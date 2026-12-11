@@ -101,14 +101,3 @@
   background: transparent;
   color: var(--onebe-color-text-link);
 }
-
-.onebe-button__spinner {
-  flex: none;
-  animation: onebe-spin var(--onebe-motion-duration-spinner) linear infinite;
-}
-
-@keyframes onebe-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}

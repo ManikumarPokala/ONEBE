@@ -129,8 +129,7 @@ export function AppShell({ nav, courseNav, account, primaryAction, onSignOut, si
                     variant="secondary"
                     icon={icons.signOut}
                     label="Sign out"
-                    disabled={signOutPending}
-                    aria-busy={signOutPending || undefined}
+                    pending={signOutPending}
                     onClick={onSignOut}
                   />
                 </span>

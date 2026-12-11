@@ -164,3 +164,9 @@ export const Phone320MenuOpen: Story = {
     await expect(within(document.body).getByRole("dialog", { name: "Menu" })).toBeVisible();
   },
 };
+
+/** 320 px while signing out: the icon-only Sign out shows a spinner and keeps focus. */
+export const Phone320SignOutPending: Story = {
+  tags: ["vw-320"],
+  args: { ...allRoles, signOutPending: true },
+};

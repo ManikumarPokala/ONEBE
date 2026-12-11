@@ -1,8 +1,9 @@
 import type { LucideIcon } from "lucide-react";
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, MouseEvent } from "react";
 
 import { Icon } from "../internal/Icon";
 import { cx } from "../internal/cx";
+import { Spinner } from "../internal/Spinner";
 import { Tooltip, type TooltipProps } from "./Tooltip";
 import "./IconButton.css";
 
@@ -15,6 +16,12 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   tooltipPlacement?: TooltipProps["placement"];
   /** Catalogue only: show the tooltip without hover or focus. */
   forceTooltip?: boolean;
+  /**
+   * The action is running. Same rule as Button: a spinner replaces the icon, clicks are ignored,
+   * and it stays focusable (aria-disabled and aria-busy, not disabled), so keyboard users keep
+   * their place.
+   */
+  pending?: boolean;
 }
 
 /** A 40 × 40 target with a 20 px icon. Always named, always with a tooltip saying the same. */
@@ -24,19 +31,32 @@ export function IconButton({
   variant = "quiet",
   tooltipPlacement,
   forceTooltip,
+  pending = false,
   type = "button",
   className,
+  onClick,
   ...rest
 }: IconButtonProps) {
+  function handleClick(event: MouseEvent<HTMLButtonElement>) {
+    if (pending) {
+      event.preventDefault();
+      return;
+    }
+    onClick?.(event);
+  }
+
   return (
     <Tooltip text={label} placement={tooltipPlacement} forceVisible={forceTooltip}>
       <button
         {...rest}
         type={type}
         aria-label={label}
+        aria-disabled={pending || undefined}
+        aria-busy={pending || undefined}
         className={cx("onebe-icon-button", `onebe-icon-button--${variant}`, className)}
+        onClick={handleClick}
       >
-        <Icon icon={icon} />
+        {pending ? <Spinner /> : <Icon icon={icon} />}
       </button>
     </Tooltip>
   );

@@ -55,3 +55,10 @@ export const TooltipFlipsSideAtEdge: Story = {
     </div>
   ),
 };
+
+/** Pending (for example Sign out in a narrow top bar): spinner, aria-busy, still focusable. */
+export const Pending: Story = { args: { variant: "secondary", icon: icons.signOut, label: "Sign out", pending: true } };
+export const PendingFocusVisible: Story = {
+  tags: ["focus"],
+  args: { variant: "secondary", icon: icons.signOut, label: "Sign out", pending: true },
+};

@@ -58,10 +58,15 @@ export function Toast({ message, tone = "success", action, onDismiss, duration =
     setPaused(hovered.current || focused.current);
   };
 
-  /** Removes the toast without dropping keyboard focus to the page: the next toast takes it, else the provider restores it. */
+  /**
+   * Removes the toast without dropping keyboard focus to the page: the next toast takes it, else
+   * the provider restores it. Only for keyboard focus (:focus-visible): a mouse click also focuses
+   * the button, and moving that focus into the next toast would pause it with no end.
+   */
   const dismiss = () => {
     const item = itemRef.current;
-    if (item?.contains(document.activeElement)) {
+    const active = document.activeElement;
+    if (item && active && item.contains(active) && active.matches(":focus-visible")) {
       const sibling = item.nextElementSibling ?? item.previousElementSibling;
       const target = sibling?.querySelector<HTMLElement>("button");
       if (target) target.focus();

@@ -120,8 +120,9 @@ test.describe("Tooltip", () => {
     for (const tip of await page.locator(".onebe-tooltip").all()) {
       const box = await tip.boundingBox();
       if (!box) throw new Error("tooltip has no box");
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      // space.8 between the tooltip and the viewport edge.
+      expect(box.x).toBeGreaterThanOrEqual(8);
+      expect(box.x + box.width).toBeLessThanOrEqual(width - 8);
     }
   });
 });
@@ -191,6 +192,46 @@ test.describe("Toast", () => {
     await expect(toasts).toHaveCount(0);
     await expect(trigger).toBeFocused();
     expect(await focusedName(page)).toBe("Approve course");
+  });
+});
+
+test.describe("Toast, mouse", () => {
+  test("dismissing one toast with the mouse leaves focus alone, and the next toast still closes on its timer", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await openStory(page, story("feedback-toast--interactive"));
+    const trigger = page.getByRole("button", { name: "Approve course" });
+    const toasts = page.getByRole("region", { name: "Notifications" }).getByRole("listitem");
+    await trigger.click();
+    await page.clock.runFor(1000);
+    await trigger.click();
+    await expect(toasts).toHaveCount(2);
+
+    await toasts.first().getByRole("button", { name: "Dismiss notification" }).click();
+    await page.mouse.move(0, 0);
+    await expect(toasts).toHaveCount(1);
+    await expect(toasts.first()).not.toHaveAttribute("data-paused", "true");
+    const focusInToasts = await page.evaluate(() => Boolean(document.activeElement?.closest(".onebe-toast")));
+    expect(focusInToasts).toBe(false);
+
+    await page.clock.runFor(6100);
+    await expect(toasts).toHaveCount(0);
+  });
+});
+
+test.describe("Icon button, pending", () => {
+  test("the compact Sign out at 320 px stays focusable while pending and ignores activation", async ({ page }) => {
+    await openStory(page, story("layout-app-shell-and-navigation--phone-320-sign-out-pending", ["vw-320"]));
+    const signOut = page.getByRole("button", { name: "Sign out" });
+    await expect(signOut).toBeVisible();
+    await expect(signOut).toHaveAttribute("aria-busy", "true");
+    await expect(signOut).toHaveAttribute("aria-disabled", "true");
+    // Not the native disabled attribute (Playwright's toBeEnabled also counts aria-disabled).
+    await expect(signOut).not.toHaveAttribute("disabled");
+    await signOut.focus();
+    await page.keyboard.press("Enter");
+    await expect(signOut).toBeFocused();
   });
 });
 

@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 import type { ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
 
 import { Icon } from "../internal/Icon";
+import { Spinner } from "../internal/Spinner";
 import { buttonClassName, type ButtonVariant } from "./buttonClassName";
 import "./Button.css";
 
@@ -56,15 +57,5 @@ export function Button({
       {pending ? <Spinner /> : icon ? <Icon icon={icon} /> : null}
       <span className="onebe-button__label">{pending && pendingLabel ? pendingLabel : children}</span>
     </button>
-  );
-}
-
-/** The only spinner in ONEBE: inside a pending button (DESIGN_SYSTEM.md, Skeleton row). */
-function Spinner() {
-  return (
-    <svg className="onebe-button__spinner" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false">
-      <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="2" />
-      <path d="M10 2.5a7.5 7.5 0 0 1 7.5 7.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
   );
 }
