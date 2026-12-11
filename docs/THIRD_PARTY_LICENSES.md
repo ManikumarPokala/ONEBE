@@ -8,7 +8,7 @@ Rules:
 - **Distribution trigger.** If ONEBE (or a container image of it) is ever distributed to a third party, or the repo is given an open-source licence (B-001), every GPL and LGPL item below must be reviewed first. Planned mitigations: build PyAV against an LGPL FFmpeg, run FFmpeg only as a CLI, and run Kokoro without the GPL G2P extras (feasibility unverified, ADR 0006).
 - **Public repository (B-002).** No third-party binary (wheels, model weights, FFmpeg builds, non-OFL fonts) is committed to this repository while it is public. OFL fonts may be committed, always with their `OFL.txt` and copyright notice. Pinned copies go in a private package or artifact store. Container images go in a private Artifact Registry, never a public registry.
 - Not allowed: AGPL in anything we run as a network service, non-commercial (NC) licences, share-alike assets in shipped UI, source-available licences with paid tiers (for example Remotion), and proprietary EULAs.
-- A dependency is listed here **in the same PR that adds it**. CI enforces these rules on every installed package (`scripts/check_licences.py`, E18-S04). Allow-listed licences pass. Anything copyleft, restricted, unknown or unrecognised fails unless that script names an exception matching its exact licence string. Current exceptions: psycopg and psycopg-binary (LGPL-3.0-only), and caniuse-lite (CC-BY-4.0, build-time data). A dual licence (`X OR Y`) passes when at least one option is allow-listed, and ONEBE uses it under that option. Every part of an `AND` must pass, and `X WITH exception` passes only for a recognised SPDX exception.
+- A dependency is listed here **in the same PR that adds it**. CI enforces these rules on every installed package (`scripts/check_licences.py`, E18-S04). Allow-listed licences pass. Anything copyleft, restricted, unknown or unrecognised fails unless that script names an exception matching its exact licence string. Current exceptions: psycopg and psycopg-binary (LGPL-3.0-only), caniuse-lite (CC-BY-4.0, build-time data), and four permissive packages whose metadata is free text the parser cannot judge: pyglet, ReportLab, SciPy and pypdfium2 (services/media, below). An exception matches the exact licence string, or the first line of multi-line metadata. A dual licence (`X OR Y`) passes when at least one option is allow-listed, and ONEBE uses it under that option. Every part of an `AND` must pass, and `X WITH exception` passes only for a recognised SPDX exception.
 - Licences were verified on 2026-12-10 from each project's LICENSE file or its package metadata.
 
 **Section 1** lists what is in the repository today. **Section 2** lists what the ADRs commit to and records the licence check made before adoption. Each item moves to section 1 in the PR that adds it.
@@ -63,6 +63,39 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | jsonschema, referencing, PyYAML, types-jsonschema, types-PyYAML | see contracts/ | MIT / Apache-2.0 | Contract tests, type stubs (dev) |
 | pip-audit, pip-licenses | 2.10.1, 6.0.1 | Apache-2.0, MIT | Vulnerability and licence checks (dev; pip-licenses also in contracts/) |
 
+### services/media (`services/media/uv.lock`)
+Brand video, slide and handout templates (Phase 2, deliverable 6; ADR 0007). Licences were verified on 2026-12-11 from each package's metadata and its bundled LICENSE file in the locked environment, and confirmed by `scripts/check_licences.py`. Transitive packages are covered by the CI licence gate.
+
+| Package | Version | Licence | Use |
+| --- | --- | --- | --- |
+| manim (Manim Community Edition) | 0.22.1 | MIT (LICENSE and LICENSE.community) | Scene renderer, Cairo backend (ADR 0007) |
+| ManimPango | 0.7.1 | MIT. **Its wheels bundle Cairo, Pango, GLib, FriBidi, HarfBuzz, fontconfig, FreeType, pixman, Expat, libffi and libpng** (listed in its LICENSE.bin). Pango, GLib and FriBidi are **LGPL**, and Cairo is LGPL-2.1 or MPL-1.1. The others are MIT, FreeType Licence, Old MIT or libpng. | Text shaping for Manim. Bundled libraries used unmodified in the internal render worker. Never distributed. |
+| pycairo | 1.29.2 | LGPL-2.1-only OR MPL-1.1 (used under MPL-1.1) | Drawing backend for Manim, unmodified. On Linux it builds against the system Cairo. |
+| av (PyAV) | 19.0.2 | BSD-3-Clause. **Its wheels bundle an FFmpeg built with libx264 and libx265** (`av/.dylibs` lists libx264 and libx265), so the bundled FFmpeg is GPL. | Manim writes each scene clip through it, in-process, in the internal render worker. Never distributed. |
+| Pillow | 13.0.0 | MIT-CMU | Image handling (Manim), PNG cropping |
+| numpy, scipy, networkx | 2.5.5, 1.18.1, 3.7 | BSD-3-Clause (numpy also lists 0BSD, MIT, Zlib, CC0-1.0 for bundled parts) | Manim dependencies. SciPy's metadata is free text, so it has a gate exception (BSD-3-Clause per LICENSE.txt). |
+| moderngl, moderngl-window, glcontext, pyglet, PyGLM, screeninfo, mapbox_earcut, isosurfaces, skia-pathops, svgelements, pydub, srt, cloup, click, rich, tqdm, watchdog, decorator, Pygments, beautifulsoup4, soupsieve | various | MIT / BSD / ISC / Apache-2.0 / Zlib; tqdm MPL-2.0 AND MIT. pyglet declares no licence in its metadata; its bundled LICENSE is BSD-3-Clause (gate exception). | Manim dependencies. The OpenGL path is not used: rendering uses Cairo. |
+| python-pptx | 1.0.2 | MIT | PPTX slide decks. Upstream is quiet, so the version is pinned in uv.lock. |
+| XlsxWriter, lxml | 3.3.5, 6.2.1 | BSD-2-Clause, BSD-3-Clause | python-pptx dependencies. lxml also edits the deck's theme fonts. |
+| ReportLab (open-source toolkit only) | 5.1.3 | BSD-3-Clause (LICENSE file; the metadata is free text, so it has a gate exception) | A4 PDF handouts. The paid "ReportLab Plus" (RML, PageCatcher) and pyRXP are **not** used. |
+| fontTools | 4.69.1 | MIT | Static Archivo instances for ReportLab, generated at build time into a git-ignored cache |
+| pydantic, pydantic_core | 2.14.4, 2.50.5 | MIT | Template input models (they mirror the storyboard-scene contract) |
+| pytest, ruff, mypy | 9.2.0, 0.17.7, 2.4.1 | MIT | Tests, lint, type-check (dev) |
+| pypdf | 7.3.1 | BSD-3-Clause | PDF checks in tests: pages, embedded fonts (dev) |
+| pypdfium2 | 5.15.2 | Apache-2.0 / BSD-3-Clause. It bundles PDFium (BSD-3-Clause) and its dependencies (FreeType, HarfBuzz, ICU, lcms, libjpeg-turbo, OpenJPEG, libpng, libtiff, zlib and others), all under permissive licences listed in its BUILD_LICENSES; its docs are CC-BY-4.0. Gate exception for the free-text metadata. | Rasterises the PDF handout and the slide previews into review stills (dev only, never shipped) |
+| jsonschema, referencing, types-jsonschema | see contracts/ | MIT / Apache-2.0 | Contract-compatibility tests (dev) |
+| pip-audit, pip-licenses | 2.10.1, 6.0.1 | Apache-2.0, MIT | Vulnerability and licence checks (dev) |
+| certifi, pathspec | 2026.11.20, 1.1.1 | **MPL-2.0** | Used unmodified (transitive: requests, mypy) |
+
+System components for services/media (not Python packages):
+
+| Component | Licence | Use |
+| --- | --- | --- |
+| FFmpeg CLI (`ffmpeg`, `ffprobe`; Ubuntu `ffmpeg` package in CI, Homebrew build locally) | **GPL-2.0-or-later** build (with libx264) | Run only as a subprocess, to concatenate, encode H.264 and AAC, normalise loudness and probe. Runs on our own servers and CI, never distributed. H.264 patent note: B-008. |
+| Cairo (`libcairo2-dev`) | **LGPL-2.1 or MPL-1.1** | System library that pycairo builds and links against. Used unmodified. |
+| Pango (`libpango1.0-dev`) | **LGPL-2.1-or-later** | System library for text (CI build dependency; ManimPango wheels also bundle their own copy). Used unmodified. |
+| pkg-config | GPL-2.0-or-later | Build-time tool only (CI) |
+
 ### apps/web (`pnpm-lock.yaml`)
 Direct dependencies. Transitive packages are covered by the CI licence gate.
 
@@ -109,23 +142,16 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | Storybook | MIT | Component catalogue (Phase 2). Vitest is installed: section 1. | 0002 |
 | vLLM | Apache-2.0 | Model server | 0005 |
 | llama.cpp / Ollama | MIT | Optional local model runner | 0005 |
-| Manim Community Edition | MIT | Scene renderer | 0007 |
-| PyAV (`av`, required by Manim) | BSD-3-Clause. **Its PyPI wheels bundle an FFmpeg built with libx264 and libx265, so the bundled FFmpeg is GPL** (inferred from FFmpeg's licence rules; verify at runtime). | In-process in the internal render worker. Never distributed. | 0007 |
-| ManimPango | MIT | Text rendering for Manim (wraps Pango, LGPL) | 0007 |
-| pycairo | LGPL-2.1-only OR MPL-1.1 (PyPI metadata) | Drawing backend for Manim, used unmodified | 0007 |
-| Pillow | MIT-CMU (PyPI metadata) | Image handling | 0007 |
 | Kokoro (`kokoro`, `misaki`) | Apache-2.0 | TTS. Model licence in MODEL_EVALUATION. | 0006 |
 | `phonemizer-fork`, `espeakng-loader` (via `misaki[en]`) | **GPL-3.0-or-later** / bundles libespeak-ng (GPL-3.0) | In-process G2P fallback in the internal media worker. Never distributed. | 0006 |
-| FFmpeg (with libx264) | **GPL-2.0-or-later** build | CLI subprocess on our servers, never distributed. H.264 patent note: B-008. | 0007 |
-| WeasyPrint | BSD-3-Clause | PDF handouts (Phase 5) | — |
-| python-pptx | MIT | PPTX slides (Phase 5). Upstream stale, so pin it. | — |
-| ReportLab (toolkit only) | BSD-3-Clause | Only if needed. Never the paid "ReportLab Plus" (RML, PageCatcher) or pyRXP (GPL). | — |
+| WeasyPrint | BSD-3-Clause | Considered for HTML-based PDFs. The Phase 2 handout template uses ReportLab instead (section 1), which needs no browser or HTML layout engine. | — |
 
 ## Fonts and assets
 
 | Asset | Version | Licence | Use | Where |
 | --- | --- | --- | --- | --- |
 | Archivo (variable, width and weight axes), Omnibus-Type | `@fontsource-variable/archivo` 5.3.1 | **OFL-1.1**. Copyright 2020 The Archivo Project Authors; no Reserved Font Name declared (checked in the package's LICENSE, 2026-12-11) | Brand typeface for UI, slides and video (design/brand/README.md) | Latin woff2 files unmodified, with `OFL.txt`, in `design/brand/fonts/archivo/` |
+| Archivo variable TTF (`Archivo[wdth,wght].ttf`), version 2.001 | google/fonts commit `6c70c829f09ea345d3590406693220ea35c6553f` | **OFL-1.1**. Copyright 2020 The Archivo Project Authors; no Reserved Font Name. Checked on 2026-12-11 in the font's `name` table (IDs 0 and 13) and the `OFL.txt` published next to it in google/fonts. | Video text (Pango) and PDF handouts (ReportLab, through static instances generated at build time and never committed). Slides name the family only. | `design/brand/fonts/archivo/`, unmodified. The source URL and sha256 are in that folder's README, and a test checks the sha256. |
 | ONEBE logo, mark, app icon, favicon | n/a | Original work for GG Life, generated by `design/brand/tools/build_logo.py` | Brand identity | `design/brand/` |
 
 Also confirmed OFL-1.1 on 2026-12-10 and not chosen: Inter and Orbitron (used by GG Life's site, avoided so ONEBE doesn't copy it), IBM Plex Sans ("Plex" is a reserved font name), Space Grotesk, JetBrains Mono, Manrope, Sora.

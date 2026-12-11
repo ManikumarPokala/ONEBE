@@ -7,6 +7,14 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
+- Video and slide brand templates (Phase 2, deliverable 6), awaiting PO approval with the brand.
+  - `services/media` (uv, Python 3.12): Manim CE scene templates for the title card, learning objectives, schematic tactics board, key points and end card. Each scene has one animation, the route draw, timed from the motion tokens.
+  - FFmpeg CLI assembly to 1920×1080, 30 fps, H.264 (yuv420p, BT.709), AAC, with two-pass EBU R128 loudness normalisation when narration is given, and WebVTT from segment timings.
+  - python-pptx 16:9 decks with six slide types, and a ReportLab A4 handout with Archivo embedded.
+  - Render telemetry per scene and per video, a determinism test (frame hashes) and a samples CLI.
+  - The official Archivo variable TTF (OFL-1.1, unmodified), with its source and sha256 recorded.
+  - Stills and a description in `design/templates/`.
+  - CI job "Media templates". The licence, vulnerability and no-paid-AI scans now cover `services/media/uv.lock`.
 - Design tokens (`design/tokens/tokens.json`, W3C format) with a generator that checks 26 contrast rules and publishes CSS and TypeScript into the web app; `docs/DESIGN_SYSTEM.md` (tokens, layout, component specs, Lucide guide, WCAG 2.2 AA rules). The web app now uses the brand: Archivo, favicon, logo, and token-based sign-in, shell and not-found pages.
 - Brand identity proposal (Phase 2, deliverable 3), awaiting PO approval: logo, mark and lockups generated from one geometry script, app icon, a pixel-grid favicon (SVG, PNG, ICO), palette with an automated WCAG contrast check, Archivo (OFL-1.1) typography, visual-language rules for schematic diagrams, and a brand board preview (`design/brand/`).
 - Skeleton (Phase 1, deliverable 5):
