@@ -72,6 +72,7 @@ pnpm --filter @onebe/web storybook                  # catalogue at http://localh
 pnpm --filter @onebe/web build-storybook            # static build in apps/web/storybook-static
 pnpm --filter @onebe/web test:catalogue catalogue/a11y.spec.ts     # axe on every story (needs the static build)
 pnpm --filter @onebe/web test:catalogue catalogue/visual.spec.ts   # one screenshot per story
+pnpm --filter @onebe/web test:catalogue catalogue/behaviour.spec.ts  # keyboard and pointer behaviour (dialog, drawer, tooltip, tabs, toast)
 ```
 
 Screenshot baselines are per platform, and only the Linux set in `apps/web/catalogue/__screenshots__/linux/` is committed, because CI runs on Ubuntu. On macOS the visual run writes `darwin/` baselines on its first run, and git ignores them. To review screenshots outside the repository, set `CATALOGUE_SNAPSHOT_DIR=/some/folder`. To update the Linux baselines after an intended visual change, run the **Visual baselines** workflow (Actions, "Run workflow" on your branch), or take the `catalogue-baselines-linux` artifact from a failed "Visual regression" job. Review the images, copy them into `apps/web/catalogue/__screenshots__/linux/`, and commit them in the same PR.

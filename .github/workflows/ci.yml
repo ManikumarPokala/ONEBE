@@ -143,6 +143,10 @@ jobs:
         run: pnpm --filter @onebe/web test:catalogue catalogue/a11y.spec.ts
         env:
           CI: "true"
+      - name: Keyboard and pointer behaviour in a real browser (dialog, drawer, tooltip, tabs, toast)
+        run: pnpm --filter @onebe/web test:catalogue catalogue/behaviour.spec.ts
+        env:
+          CI: "true"
       - name: Screenshot every story against the committed Linux baselines
         run: pnpm --filter @onebe/web test:catalogue catalogue/visual.spec.ts
         env:
