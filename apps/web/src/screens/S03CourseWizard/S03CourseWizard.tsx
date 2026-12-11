@@ -224,7 +224,8 @@ export function S03CourseWizard({
           <ol className="wizard-objectives">
             {objectives.map((objective, index) => (
               <li key={`objective-${String(index)}`} className="wizard-objective">
-                <TextField
+                <TextArea
+                  rows={2}
                   label={`Objective ${String(index + 1)}`}
                   required={index === 0}
                   value={objective}

@@ -24,7 +24,7 @@ const meta = {
   component: S05GenerationMonitor,
   tags: ["screen"],
   decorators: [withFrame],
-  parameters: { layout: "fullscreen", route: `/courses/${course.id}/runs/${runRunning.id}`, frame: { course: generating, activeRun } },
+  parameters: { layout: "fullscreen", route: `/courses/${course.id}/runs/${runRunning.id}`, frame: { course: generating } },
   args: { user: designer, state: "ready", run: runRunning, runNumber: 2, courseTitle: title, stepSeconds },
 } satisfies Meta<typeof S05GenerationMonitor>;
 
@@ -32,18 +32,18 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Running: completed steps joined by the route line, the current step marked, telemetry beside. */
-export const Running: Story = {};
+export const Running: Story = { parameters: { frame: { course: generating, activeRun } } };
 
 /** Planning run finished: Review plan goes to S04. */
 export const PlanReady: Story = {
   args: { run: runPlanDone, runNumber: 1 },
-  parameters: { frame: { course: courseFrame(courseAt("draft"), "run"), activeRun: undefined } },
+  parameters: { frame: { course: courseFrame(courseAt("draft"), "run") } },
 };
 
 /** Full run finished: Open course goes to S06. */
 export const FullRunDone: Story = {
   args: { run: runFullDone },
-  parameters: { frame: { course: courseFrame(courseAt("in_review"), "run"), activeRun: undefined } },
+  parameters: { frame: { course: courseFrame(courseAt("in_review"), "run") } },
 };
 
 /**
@@ -52,17 +52,17 @@ export const FullRunDone: Story = {
  */
 export const FailedWithoutResume: Story = {
   args: { run: runFailed },
-  parameters: { frame: { course: courseFrame(courseAt("failed"), "run"), activeRun: undefined } },
+  parameters: { frame: { course: courseFrame(courseAt("failed"), "run") } },
 };
 
 /** Cancelled: a neutral alert and the way back to the course. */
 export const Cancelled: Story = {
   args: { run: runCancelled },
-  parameters: { frame: { course: courseFrame(courseAt("failed"), "run"), activeRun: undefined } },
+  parameters: { frame: { course: courseFrame(courseAt("failed"), "run") } },
 };
 
 /** Loading: skeleton steps. */
-export const Loading: Story = { args: { state: "loading" } };
+export const Loading: Story = { args: { state: "loading" }, parameters: { frame: { course: generating, activeRun } } };
 
 /** Error loading: the run keeps going; Try again. */
 export const LoadError: Story = { args: { state: "error" } };

@@ -1,0 +1,162 @@
+/* S06 Course overview. */
+.overview-rejected {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--onebe-layout-target-min);
+  padding: 0 var(--onebe-space-12);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-text-danger);
+  border-radius: var(--onebe-radius-pill);
+  background: var(--onebe-color-bg-danger);
+  color: var(--onebe-color-text-danger);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.overview-quote {
+  display: block;
+  max-width: var(--onebe-layout-measure);
+  color: var(--onebe-color-text-default);
+}
+
+/* The pathway as a route: a node per stage, joined by the route line. */
+.overview-pathway {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overview-pathway__stage {
+  position: relative;
+  display: grid;
+  gap: var(--onebe-space-4);
+  padding: 0 0 var(--onebe-space-24) var(--onebe-space-32);
+}
+
+.overview-pathway__stage::before {
+  position: absolute;
+  top: var(--onebe-space-4);
+  left: 0;
+  width: var(--onebe-space-16);
+  height: var(--onebe-space-16);
+  border: var(--onebe-space-4) solid var(--onebe-color-action-primary);
+  border-radius: var(--onebe-radius-pill);
+  background: var(--onebe-color-bg-surface);
+  content: "";
+}
+
+.overview-pathway__stage:last-child::before {
+  border-color: var(--onebe-color-diagram-target);
+  background: var(--onebe-color-text-default);
+  outline: var(--onebe-space-2) solid var(--onebe-color-bg-surface);
+  outline-offset: calc(var(--onebe-space-4) * -1 - var(--onebe-space-2));
+}
+
+.overview-pathway__stage:not(:last-child)::after {
+  position: absolute;
+  top: var(--onebe-space-24);
+  bottom: 0;
+  left: calc(var(--onebe-space-8) - var(--onebe-space-2));
+  border-left: var(--onebe-space-4) solid var(--onebe-color-action-primary);
+  content: "";
+}
+
+.overview-pathway__stage:last-child {
+  padding-bottom: 0;
+}
+
+.overview-pathway__title {
+  font-size: var(--onebe-font-style-body-font-size);
+  line-height: var(--onebe-font-style-body-line-height);
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.overview-pathway__modules {
+  display: grid;
+  gap: var(--onebe-space-8);
+  margin: var(--onebe-space-8) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overview-module {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--onebe-space-12);
+  padding: var(--onebe-space-12);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-app);
+}
+
+.overview-module__order {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--onebe-space-24);
+  height: var(--onebe-space-24);
+  border-radius: var(--onebe-radius-sm);
+  background: var(--onebe-color-bg-inverse);
+  color: var(--onebe-color-text-inverse);
+  font-size: var(--onebe-font-style-caption-font-size);
+  line-height: var(--onebe-font-style-caption-line-height);
+  font-weight: var(--onebe-font-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-module__text {
+  display: grid;
+  gap: var(--onebe-space-2);
+}
+
+.overview-qa {
+  display: grid;
+  gap: var(--onebe-space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overview-qa__row {
+  display: flex;
+  align-items: center;
+  gap: var(--onebe-space-12);
+  color: var(--onebe-color-text-muted);
+}
+
+.overview-qa__row > span {
+  color: var(--onebe-color-text-default);
+}
+
+.overview-qa__row--high {
+  color: var(--onebe-color-text-danger);
+}
+
+.overview-cost {
+  display: grid;
+  gap: var(--onebe-space-2);
+}
+
+.overview-cost__value {
+  font-size: var(--onebe-font-style-heading-2-font-size);
+  line-height: var(--onebe-font-style-heading-2-line-height);
+  font-weight: var(--onebe-font-style-heading-2-font-weight);
+  font-stretch: var(--onebe-font-style-heading-2-font-stretch);
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-objectives {
+  display: grid;
+  gap: var(--onebe-space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.overview-objectives li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--onebe-space-12);
+}
