@@ -573,8 +573,8 @@ export interface MediaTelemetry {
   render_seconds: number;
   reused_scene_count: number;
   rendered_scene_count: number;
-  lexicon_terms_applied?: number;
-  tts_provider?: string;
+  lexicon_terms_applied?: string[];
+  tts_provider?: "fake" | "kokoro" | "piper";
 }
 
 export interface ProduceMediaRequest {

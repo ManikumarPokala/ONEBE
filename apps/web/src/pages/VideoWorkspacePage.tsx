@@ -4,6 +4,8 @@ import { useNavigate, useParams } from "react-router";
 
 import {
   api,
+  ApiError,
+  assetDownloadFilename,
   type LessonOutline,
   type MediaAsset,
   type MediaProductionResponse,
@@ -37,6 +39,8 @@ import { emptyCoursePlaceholder, useCourseBase } from "./courseHelpers";
 import { extractProblemMessage, isCourseEditable } from "./errorHelpers";
 import { ShellLayout } from "./ShellLayout";
 
+const EMPTY_WEBVTT_DATA_URI = "data:text/vtt;charset=utf-8,WEBVTT%0A";
+
 const SCENE_KIND_LABELS: Record<SceneVisual["kind"], string> = {
   title_card: "Title card",
   bullet_points: "Key points",
@@ -68,6 +72,33 @@ function estimateSceneSeconds(scene: StoryboardScene): number {
   const pausesSec = scene.narration.segments.reduce((sum, seg) => sum + (seg.pause_after_ms ?? 0) / 1000, 0);
   const speechSec = Math.max(words / 2.4, 2);
   return Math.max(scene.target_seconds ?? 0, Math.round(speechSec + pausesSec));
+}
+
+function parseTelemetryJson(raw: string): Partial<MediaTelemetry> {
+  const parsed: unknown = JSON.parse(raw);
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("Telemetry payload must be a JSON object.");
+  }
+  const rec = parsed as Record<string, unknown>;
+  const provider = rec.tts_provider;
+  const ttsProvider =
+    provider === "fake" || provider === "kokoro" || provider === "piper" ? provider : undefined;
+  const lexiconTerms = Array.isArray(rec.lexicon_terms_applied)
+    ? rec.lexicon_terms_applied.filter((item): item is string => typeof item === "string")
+    : undefined;
+  return {
+    ...(typeof rec.tokens === "number" ? { tokens: rec.tokens } : {}),
+    ...(typeof rec.gpu_seconds === "number" ? { gpu_seconds: rec.gpu_seconds } : {}),
+    ...(typeof rec.render_seconds === "number" ? { render_seconds: rec.render_seconds } : {}),
+    ...(typeof rec.reused_scene_count === "number"
+      ? { reused_scene_count: rec.reused_scene_count }
+      : {}),
+    ...(typeof rec.rendered_scene_count === "number"
+      ? { rendered_scene_count: rec.rendered_scene_count }
+      : {}),
+    ...(lexiconTerms ? { lexicon_terms_applied: lexiconTerms } : {}),
+    ...(ttsProvider ? { tts_provider: ttsProvider } : {}),
+  };
 }
 
 function SceneVisualPreview({ visual }: { visual: SceneVisual }) {
@@ -119,8 +150,8 @@ function SceneVisualPreview({ visual }: { visual: SceneVisual }) {
                 {column.heading}
               </p>
               <ul className="screen-list">
-                {column.points.map((point) => (
-                  <li key={point}>{point}</li>
+                {column.points.map((point, idx) => (
+                  <li key={`${column.id}-${String(idx)}`}>{point}</li>
                 ))}
               </ul>
             </div>
@@ -172,8 +203,10 @@ function SceneNarrationEditor({
   lessonId: string;
   scene: StoryboardScene;
   canEdit: boolean;
-  sceneStatus: { tone: "success" | "danger"; message: string } | null;
-  onSceneStatusChange: (status: { tone: "success" | "danger"; message: string } | null) => void;
+  sceneStatus: { tone: "success" | "danger" | "warning"; message: string; isConflict?: boolean } | null;
+  onSceneStatusChange: (
+    status: { tone: "success" | "danger" | "warning"; message: string; isConflict?: boolean } | null,
+  ) => void;
 }) {
   const queryClient = useQueryClient();
   const [draftSegments, setDraftSegments] = useState<EditableSegment[]>(() =>
@@ -184,34 +217,62 @@ function SceneNarrationEditor({
     })),
   );
 
+  const buildPayload = (baseVersion: number) => ({
+    base_version: baseVersion,
+    ...(scene.purpose !== undefined ? { purpose: scene.purpose } : {}),
+    ...(scene.target_seconds !== undefined ? { target_seconds: scene.target_seconds } : {}),
+    narration: {
+      segments: draftSegments.map((seg) => ({
+        id: seg.id,
+        text: seg.text,
+        ...(seg.pause_after_ms > 0 ? { pause_after_ms: seg.pause_after_ms } : {}),
+      })),
+    },
+    visual: scene.visual,
+    beats: scene.beats,
+  });
+
   const saveSceneMutation = useMutation({
-    mutationFn: () =>
-      api.updateScene(courseId, scene.id, {
-        base_version: scene.meta.version,
-        ...(scene.purpose !== undefined ? { purpose: scene.purpose } : {}),
-        ...(scene.target_seconds !== undefined ? { target_seconds: scene.target_seconds } : {}),
-        narration: {
-          segments: draftSegments.map((seg) => ({
-            id: seg.id,
-            text: seg.text,
-            ...(seg.pause_after_ms > 0 ? { pause_after_ms: seg.pause_after_ms } : {}),
-          })),
-        },
-        visual: scene.visual,
-        beats: scene.beats,
-      }),
+    mutationFn: (overrideVersion?: number) =>
+      api.updateScene(courseId, scene.id, buildPayload(overrideVersion ?? scene.meta.version)),
     onSuccess: () => {
       onSceneStatusChange({ tone: "success", message: "Scene narration saved." });
       void queryClient.invalidateQueries({ queryKey: ["lesson-scenes", courseId, lessonId] });
       void queryClient.invalidateQueries({ queryKey: ["course-assets", courseId] });
+      void queryClient.invalidateQueries({ queryKey: ["course-qa", courseId] });
     },
     onError: (error) => {
+      const isConflict = error instanceof ApiError && error.status === 409;
       onSceneStatusChange({
-        tone: "danger",
+        tone: isConflict ? "warning" : "danger",
+        isConflict,
         message: extractProblemMessage(error, "Could not save scene edits."),
       });
     },
   });
+
+  const overwriteMutation = useMutation({
+    mutationFn: async () => {
+      const latestScenes = await api.listLessonScenes(courseId, lessonId);
+      const latest = latestScenes.find((item) => item.id === scene.id);
+      if (!latest) throw new Error("Scene no longer exists.");
+      return api.updateScene(courseId, scene.id, buildPayload(latest.meta.version));
+    },
+    onSuccess: () => {
+      onSceneStatusChange({ tone: "success", message: "Scene narration saved." });
+      void queryClient.invalidateQueries({ queryKey: ["lesson-scenes", courseId, lessonId] });
+      void queryClient.invalidateQueries({ queryKey: ["course-assets", courseId] });
+      void queryClient.invalidateQueries({ queryKey: ["course-qa", courseId] });
+    },
+    onError: (error) => {
+      onSceneStatusChange({
+        tone: "danger",
+        message: extractProblemMessage(error, "Could not overwrite scene edits."),
+      });
+    },
+  });
+
+  const busy = saveSceneMutation.isPending || overwriteMutation.isPending;
 
   return (
     <div className="video-narration">
@@ -225,7 +286,35 @@ function SceneNarrationEditor({
       </div>
 
       {sceneStatus && (
-        <Alert tone={sceneStatus.tone} announce>
+        <Alert
+          tone={sceneStatus.tone}
+          announce
+          action={
+            sceneStatus.isConflict ? (
+              <span className="screen-actions">
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    onSceneStatusChange(null);
+                    void queryClient.invalidateQueries({ queryKey: ["lesson-scenes", courseId, lessonId] });
+                  }}
+                >
+                  Reload latest
+                </Button>
+                <Button
+                  variant="primary"
+                  disabled={busy}
+                  onClick={() => {
+                    overwriteMutation.mutate();
+                  }}
+                >
+                  Keep mine &amp; save
+                </Button>
+              </span>
+            ) : undefined
+          }
+        >
           {sceneStatus.message}
         </Alert>
       )}
@@ -251,12 +340,12 @@ function SceneNarrationEditor({
                   label={`Pause ${String(index + 1)} (ms)`}
                   type="number"
                   min={0}
-                  max={5000}
+                  max={3000}
                   step={50}
                   value={String(segment.pause_after_ms)}
                   onChange={(event) => {
                     const parsed = Number.parseInt(event.target.value || "0", 10);
-                    const safe = Number.isNaN(parsed) ? 0 : Math.min(5000, Math.max(0, parsed));
+                    const safe = Number.isNaN(parsed) ? 0 : Math.min(3000, Math.max(0, parsed));
                     setDraftSegments((prev) =>
                       prev.map((item) =>
                         item.id === segment.id ? { ...item, pause_after_ms: safe } : item,
@@ -270,12 +359,12 @@ function SceneNarrationEditor({
           <div className="screen-actions">
             <Button
               variant="primary"
-              disabled={saveSceneMutation.isPending}
+              disabled={busy}
               onClick={() => {
-                saveSceneMutation.mutate();
+                saveSceneMutation.mutate(undefined);
               }}
             >
-              {saveSceneMutation.isPending ? "Saving scene…" : "Save scene"}
+              {busy ? "Saving scene…" : "Save scene"}
             </Button>
           </div>
         </div>
@@ -309,7 +398,10 @@ function VideoWorkspaceInner({
   const course = courseQuery.data ?? emptyCoursePlaceholder(courseId);
   const courseTitle = course.frame?.title ?? course.input.topic;
   const designer = user.roles.includes("designer");
-  const canEdit = designer && isCourseEditable(courseQuery.data?.status);
+  const canEdit =
+    designer &&
+    isCourseEditable(courseQuery.data?.status) &&
+    courseQuery.data?.status !== "failed";
 
   const lessons = useMemo<(LessonOutline & { number: string })[]>(() => {
     if (!courseQuery.data?.modules) return [];
@@ -337,9 +429,14 @@ function VideoWorkspaceInner({
   });
 
   const [selectedSceneId, setSelectedSceneId] = useState("");
-  const [sceneStatus, setSceneStatus] = useState<{ tone: "success" | "danger"; message: string } | null>(null);
+  const [sceneStatus, setSceneStatus] = useState<{
+    tone: "success" | "danger" | "warning";
+    message: string;
+    isConflict?: boolean;
+  } | null>(null);
   const [regenOpen, setRegenOpen] = useState(false);
   const [regenInstructions, setRegenInstructions] = useState("");
+  const [regenDialogError, setRegenDialogError] = useState<string | null>(null);
   const [regenBanner, setRegenBanner] = useState<{ tone: "success" | "danger"; message: string } | null>(null);
   const [lastProduction, setLastProduction] = useState<MediaProductionResponse | null>(null);
 
@@ -367,7 +464,7 @@ function VideoWorkspaceInner({
 
   const vttTextQuery = useQuery({
     queryKey: ["asset-text", vttAsset?.id, vttAsset?.sha256],
-    queryFn: () => (vttAsset ? api.fetchAssetText(vttAsset.content_url) : Promise.resolve("")),
+    queryFn: () => (vttAsset ? api.fetchAssetText(vttAsset) : Promise.resolve("")),
     enabled: Boolean(vttAsset),
   });
 
@@ -375,8 +472,8 @@ function VideoWorkspaceInner({
     queryKey: ["asset-telemetry", telemetryAsset?.id, telemetryAsset?.sha256],
     queryFn: async () => {
       if (!telemetryAsset) return {};
-      const raw = await api.fetchAssetText(telemetryAsset.content_url);
-      return JSON.parse(raw) as Partial<MediaTelemetry>;
+      const raw = await api.fetchAssetText(telemetryAsset);
+      return parseTelemetryJson(raw);
     },
     enabled: Boolean(telemetryAsset && !lastProduction),
   });
@@ -393,6 +490,7 @@ function VideoWorkspaceInner({
       void queryClient.invalidateQueries({ queryKey: ["lesson-scenes", courseId, resolvedLessonId] });
       void queryClient.invalidateQueries({ queryKey: ["course-assets", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["assets"] });
+      void queryClient.invalidateQueries({ queryKey: ["course-qa", courseId] });
     },
   });
 
@@ -406,24 +504,36 @@ function VideoWorkspaceInner({
     onSuccess: (run) => {
       setRegenOpen(false);
       setRegenInstructions("");
-      setRegenBanner({
-        tone: "success",
-        message: `Scene regeneration completed (${run.status}). Re-render media to assemble an updated MP4.`,
-      });
+      setRegenDialogError(null);
+      if (run.status === "failed") {
+        const failedStepError = run.steps.find((step) => step.status === "failed")?.error;
+        setRegenBanner({
+          tone: "danger",
+          message: failedStepError
+            ? `Scene regeneration failed: ${failedStepError}`
+            : "Scene regeneration failed.",
+        });
+      } else {
+        setRegenBanner({
+          tone: "success",
+          message: `Scene regeneration completed (${run.status}). Re-render media to assemble an updated MP4.`,
+        });
+      }
       void queryClient.invalidateQueries({ queryKey: ["lesson-scenes", courseId, resolvedLessonId] });
       void queryClient.invalidateQueries({ queryKey: ["course-runs", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-assets", courseId] });
+      void queryClient.invalidateQueries({ queryKey: ["assets"] });
+      void queryClient.invalidateQueries({ queryKey: ["course-qa", courseId] });
     },
     onError: (error) => {
-      setRegenBanner({
-        tone: "danger",
-        message: extractProblemMessage(error, "Could not regenerate scene."),
-      });
+      setRegenDialogError(extractProblemMessage(error, "Could not regenerate scene."));
     },
   });
 
   const activeTelemetry: Partial<MediaTelemetry> | undefined =
     lastProduction?.telemetry ?? telemetryTextQuery.data;
+
+  const vttContentUrl = vttAsset ? api.resolveAssetContentUrl(vttAsset) : undefined;
 
   const header = (
     <PageHeader
@@ -460,7 +570,7 @@ function VideoWorkspaceInner({
               Lesson text
             </LinkButton>
           )}
-          {canEdit && resolvedLessonId && (
+          {canEdit && resolvedLessonId && scenes.length > 0 && (
             <Button
               variant="primary"
               icon={videoAsset ? icons.regenerate : icons.video}
@@ -580,7 +690,7 @@ function VideoWorkspaceInner({
           </Alert>
         )}
 
-        {(videoAsset || vttAsset || wavAsset || activeTelemetry) && (
+        {(videoAsset || vttAsset || wavAsset || activeTelemetry || telemetryTextQuery.isError) && (
           <Panel
             title="Rendered video and subtitles"
             description="Deterministic local Manim + FFmpeg 1080p MP4 assembly with WebVTT captions."
@@ -589,18 +699,18 @@ function VideoWorkspaceInner({
                 {videoAsset && (
                   <a
                     className={buttonClassName("secondary")}
-                    href={videoAsset.content_url}
-                    download={`${resolvedLessonId}.mp4`}
+                    href={api.resolveAssetContentUrl(videoAsset)}
+                    download={assetDownloadFilename(videoAsset)}
                   >
                     <Icon icon={icons.download} size="sm" />
                     Download MP4
                   </a>
                 )}
-                {vttAsset && (
+                {vttAsset && vttContentUrl && (
                   <a
                     className={buttonClassName("secondary")}
-                    href={vttAsset.content_url}
-                    download={`${resolvedLessonId}.vtt`}
+                    href={vttContentUrl}
+                    download={assetDownloadFilename(vttAsset)}
                   >
                     <Icon icon={icons.subtitles} size="sm" />
                     Download VTT
@@ -609,8 +719,8 @@ function VideoWorkspaceInner({
                 {deckAsset && (
                   <a
                     className={buttonClassName("quiet")}
-                    href={deckAsset.content_url}
-                    download={`${courseId}-slides.pptx`}
+                    href={api.resolveAssetContentUrl(deckAsset)}
+                    download={assetDownloadFilename(deckAsset)}
                   >
                     <Icon icon={icons.slides} size="sm" />
                     Slides (PPTX)
@@ -619,8 +729,8 @@ function VideoWorkspaceInner({
                 {handoutAsset && (
                   <a
                     className={buttonClassName("quiet")}
-                    href={handoutAsset.content_url}
-                    download={`${courseId}-handout.pdf`}
+                    href={api.resolveAssetContentUrl(handoutAsset)}
+                    download={assetDownloadFilename(handoutAsset)}
                   >
                     <Icon icon={icons.handout} size="sm" />
                     Handout (PDF)
@@ -636,15 +746,15 @@ function VideoWorkspaceInner({
                     className="p5-video-player"
                     controls
                     preload="metadata"
-                    src={videoAsset.content_url}
-                    poster={lessonThumbAsset?.content_url}
+                    src={api.resolveAssetContentUrl(videoAsset)}
+                    poster={lessonThumbAsset ? api.resolveAssetContentUrl(lessonThumbAsset) : undefined}
                     aria-label={videoAsset.title}
                   >
                     <track
                       kind="captions"
                       srcLang="en"
-                      label="English"
-                      src={vttAsset?.content_url}
+                      label={vttContentUrl ? "English" : "English (captions pending)"}
+                      src={vttContentUrl ?? EMPTY_WEBVTT_DATA_URI}
                       default
                     />
                   </video>
@@ -662,12 +772,24 @@ function VideoWorkspaceInner({
                     className="p5-audio-player"
                     controls
                     preload="metadata"
-                    src={wavAsset.content_url}
+                    src={api.resolveAssetContentUrl(wavAsset)}
                     aria-label={wavAsset.title}
                   >
-                    <track kind="captions" srcLang="en" label="English" src={vttAsset?.content_url} default />
+                    <track
+                      kind="captions"
+                      srcLang="en"
+                      label={vttContentUrl ? "English" : "English (captions pending)"}
+                      src={vttContentUrl ?? EMPTY_WEBVTT_DATA_URI}
+                      default
+                    />
                   </audio>
                 </div>
+              )}
+
+              {telemetryTextQuery.isError && !lastProduction && (
+                <Alert tone="warning">
+                  Could not load saved render telemetry JSON. Re-render media to refresh metrics.
+                </Alert>
               )}
 
               {activeTelemetry && (
@@ -699,8 +821,10 @@ function VideoWorkspaceInner({
                           {
                             id: "lexicon",
                             term: "Lexicon terms applied",
-                            value: String(activeTelemetry.lexicon_terms_applied),
-                            numeric: true,
+                            value:
+                              activeTelemetry.lexicon_terms_applied.length > 0
+                                ? `${String(activeTelemetry.lexicon_terms_applied.length)} (${activeTelemetry.lexicon_terms_applied.join(", ")})`
+                                : "0",
                           },
                         ]
                       : []),
@@ -713,6 +837,8 @@ function VideoWorkspaceInner({
                   <h3 className="screen-section-title">WebVTT subtitles preview</h3>
                   {vttTextQuery.isLoading ? (
                     <Skeleton shape="block" height="var(--onebe-layout-textarea-min-height)" />
+                  ) : vttTextQuery.isError ? (
+                    <Alert tone="danger">Could not load WebVTT subtitles preview.</Alert>
                   ) : (
                     <pre className="p5-vtt-preview" aria-label="WebVTT subtitles">
                       {vttTextQuery.data ?? "Subtitles file generated."}
@@ -806,6 +932,7 @@ function VideoWorkspaceInner({
                     variant="secondary"
                     icon={icons.regenerate}
                     onClick={() => {
+                      setRegenDialogError(null);
                       setRegenOpen(true);
                     }}
                   >
@@ -827,7 +954,7 @@ function VideoWorkspaceInner({
                     <h3 className="screen-section-title">Rendered scene schematic</h3>
                     <img
                       className="p5-scene-rendered__img"
-                      src={sceneDiagramAsset.content_url}
+                      src={api.resolveAssetContentUrl(sceneDiagramAsset)}
                       alt={sceneDiagramAsset.title}
                     />
                   </div>
@@ -850,6 +977,7 @@ function VideoWorkspaceInner({
         <Dialog
           open={regenOpen && Boolean(selectedScene)}
           onClose={() => {
+            setRegenDialogError(null);
             setRegenOpen(false);
           }}
           title={selectedScene ? `Regenerate scene ${String(selectedScene.order)}?` : "Regenerate scene?"}
@@ -859,6 +987,7 @@ function VideoWorkspaceInner({
               <Button
                 variant="quiet"
                 onClick={() => {
+                  setRegenDialogError(null);
                   setRegenOpen(false);
                 }}
               >
@@ -878,6 +1007,11 @@ function VideoWorkspaceInner({
             </>
           }
         >
+          {regenDialogError && (
+            <Alert tone="danger" announce>
+              {regenDialogError}
+            </Alert>
+          )}
           <TextArea
             label="Instructions (optional)"
             rows={3}

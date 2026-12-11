@@ -279,12 +279,13 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
     cleanup();
   });
 
-  it("generates media, shows video/VTT/telemetry, edits scene narration with 409 check, and regenerates a scene", async () => {
+  it("generates media, renders OpenAPI telemetry, recovers 409 scene edits, and handles regen errors/failures", async () => {
     const user = userEvent.setup();
     let scenes: StoryboardScene[] = [];
     let assets: MediaAsset[] = [];
     let saveCalls = 0;
-    let regenPayload: unknown = null;
+    let regenCalls = 0;
+    const regenPayloads: unknown[] = [];
 
     fetchMock.mockImplementation((input, init) => {
       const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
@@ -313,8 +314,8 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
             render_seconds: 1.42,
             reused_scene_count: 0,
             rendered_scene_count: 2,
-            lexicon_terms_applied: 2,
-            tts_provider: "system-deterministic",
+            lexicon_terms_applied: ["erangel", "pochinki"],
+            tts_provider: "fake",
           },
         };
         return Promise.resolve(jsonResponse(200, payload));
@@ -329,34 +330,70 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
       }
       if (url === `/api/v1/courses/${COURSE_ID}/scenes/${SCN1_ID}` && method === "PUT") {
         saveCalls += 1;
-        if (saveCalls === 1) {
-          const parsed = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as {
-            narration: StoryboardScene["narration"];
-          };
+        const parsed = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as {
+          base_version: number;
+          narration: StoryboardScene["narration"];
+        };
+        if (saveCalls === 2 && parsed.base_version === 2) {
+          // Simulate concurrent server edit advancing version to 3
           const firstScene = scenes[0];
           if (firstScene) {
-            scenes = [
-              {
-                ...firstScene,
-                narration: parsed.narration,
-                meta: { ...firstScene.meta, version: 2, edited_by_human: true },
-              },
-              ...scenes.slice(1),
-            ];
-            return Promise.resolve(jsonResponse(200, scenes[0]));
+            scenes = [{ ...firstScene, meta: { ...firstScene.meta, version: 3 } }, ...scenes.slice(1)];
           }
+          return Promise.resolve(
+            jsonResponse(409, {
+              type: "about:blank",
+              title: "Conflict",
+              status: 409,
+              detail: "Scene was modified by another edit.",
+            }),
+          );
         }
-        return Promise.resolve(
-          jsonResponse(409, {
-            type: "about:blank",
-            title: "Conflict",
-            status: 409,
-            detail: "Scene was modified by another edit.",
-          }),
-        );
+        const firstScene = scenes[0];
+        if (firstScene) {
+          scenes = [
+            {
+              ...firstScene,
+              narration: parsed.narration,
+              meta: { ...firstScene.meta, version: parsed.base_version + 1, edited_by_human: true },
+            },
+            ...scenes.slice(1),
+          ];
+          return Promise.resolve(jsonResponse(200, scenes[0]));
+        }
       }
       if (url === `/api/v1/courses/${COURSE_ID}/regenerations` && method === "POST") {
-        regenPayload = JSON.parse(typeof init?.body === "string" ? init.body : "{}");
+        regenCalls += 1;
+        regenPayloads.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}"));
+        if (regenCalls === 1) {
+          return Promise.resolve(
+            jsonResponse(400, {
+              type: "about:blank",
+              title: "Validation failed",
+              status: 400,
+              detail: "Instructions cannot be empty noise.",
+            }),
+          );
+        }
+        if (regenCalls === 2) {
+          const failedRun: Run = {
+            id: "run_01JF0000000000000000000098",
+            course_id: COURSE_ID,
+            kind: "regeneration",
+            status: "failed",
+            created_at: "2026-12-11T12:09:00Z",
+            steps: [
+              {
+                key: "media",
+                agent: "media_production",
+                status: "failed",
+                attempts: 1,
+                error: "Scene output failed schema check.",
+              },
+            ],
+          };
+          return Promise.resolve(jsonResponse(202, failedRun));
+        }
         const run: Run = {
           id: "run_01JF0000000000000000000099",
           course_id: COURSE_ID,
@@ -373,14 +410,17 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
     renderAt(`/courses/${COURSE_ID}/lessons/${LES1_ID}/video`);
 
     expect(await screen.findByText("No storyboard scenes for this lesson yet")).toBeInTheDocument();
+    // Single primary Generate media button when 0 scenes exist
     const generateButtons = screen.getAllByRole("button", { name: "Generate media" });
+    expect(generateButtons).toHaveLength(1);
     const firstGenerateButton = generateButtons[0];
     if (!firstGenerateButton) throw new Error("Missing Generate media button");
     await user.click(firstGenerateButton);
 
     expect(await screen.findByText("Media produced locally")).toBeInTheDocument();
     expect(screen.getByText("0 s ($0.00)")).toBeInTheDocument();
-    expect(screen.getByText("system-deterministic")).toBeInTheDocument();
+    expect(screen.getByText("fake")).toBeInTheDocument();
+    expect(screen.getByText("2 (erangel, pochinki)")).toBeInTheDocument();
     expect(await screen.findByText(/Scan ridge cover before committing\./)).toBeInTheDocument();
 
     const videoEl = document.querySelector("video");
@@ -404,24 +444,33 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
     await user.click(screen.getByRole("button", { name: "Save scene" }));
     expect(await screen.findByText("Scene narration saved.")).toBeInTheDocument();
 
-    // Second save simulates 409 conflict
+    // Second save triggers 409 conflict; Keep mine & save resolves against latest version (3 -> 4)
     await user.click(screen.getByRole("button", { name: "Save scene" }));
     expect(await screen.findByText("Scene was modified by another edit.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Keep mine & save/i }));
+    expect(await screen.findByText("Scene narration saved.")).toBeInTheDocument();
 
-    // Scene regeneration dialog
+    // Regenerate scene: first request shows 400 error INSIDE dialog, second returns 202 status=failed, third succeeds
     await user.click(screen.getByRole("button", { name: "Regenerate scene" }));
-    const dialog = await screen.findByRole("dialog");
+    let dialog = await screen.findByRole("dialog");
     await user.type(
       within(dialog).getByLabelText("Instructions (optional)"),
       "Tighten pacing for final rotation.",
     );
     await user.click(within(dialog).getByRole("button", { name: "Regenerate scene" }));
+    expect(await within(dialog).findByText("Instructions cannot be empty noise.")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Regenerate scene" }));
+    expect(await screen.findByText(/Scene regeneration failed: Scene output failed schema check\./)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Regenerate scene" }));
+    dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Regenerate scene" }));
 
     await waitFor(() => {
-      expect(regenPayload).toEqual({
+      expect(regenPayloads[2]).toEqual({
         target_kind: "scene",
         target_id: SCN1_ID,
-        instructions: "Tighten pacing for final rotation.",
       });
     });
     expect(await screen.findByText(/Scene regeneration completed/)).toBeInTheDocument();
@@ -452,7 +501,7 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
     expect(screen.queryByRole("button", { name: "Regenerate scene" })).not.toBeInTheDocument();
   });
 
-  it("filters assets by game/course/type/search and previews PNG/SVG/MP4/VTT/WAV in dialog", async () => {
+  it("filters assets by game/course/type/search, clears filters, and previews PNG/SVG/MP4/VTT/WAV with track", async () => {
     const user = userEvent.setup();
     const seenAssetQueries: string[] = [];
 
@@ -460,8 +509,16 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
       const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
       if (url === "/api/v1/auth/session") return Promise.resolve(jsonResponse(200, DESIGNER));
       if (url === "/api/v1/game-packs") return Promise.resolve(jsonResponse(200, PACKS));
-      if (url.startsWith("/api/v1/courses")) {
+      if (url.startsWith("/api/v1/courses?") && !url.includes("/assets")) {
         return Promise.resolve(jsonResponse(200, { items: [COURSE_SUMMARY], next_cursor: null }));
+      }
+      if (url.startsWith(`/api/v1/courses/${COURSE_ID}/assets`)) {
+        return Promise.resolve(
+          jsonResponse(
+            200,
+            SAMPLE_ASSETS.filter((item) => item.kind === "subtitles_vtt"),
+          ),
+        );
       }
       if (url.startsWith("/api/v1/assets?")) {
         seenAssetQueries.push(url);
@@ -485,7 +542,7 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
 
     expect((await screen.findAllByText("Early Rotation Reads Thumbnail")).length).toBeGreaterThan(0);
 
-    // Preview PNG thumbnail
+    // Preview PNG thumbnail + verify .png download filename
     await user.click(screen.getByRole("button", { name: /Preview Early Rotation Reads Thumbnail/ }));
     let dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByAltText("Early Rotation Reads Thumbnail")).toHaveAttribute(
@@ -493,8 +550,17 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
       "/api/v1/assets/ast_thumb/content",
     );
     expect(within(dialog).getByRole("link", { name: "Download file" })).toHaveAttribute(
-      "href",
-      "/api/v1/assets/ast_thumb/content",
+      "download",
+      "early-rotation-reads-thumbnail.png",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+
+    // Preview SVG diagram
+    await user.click(screen.getByRole("button", { name: /Preview Ridge Split Schematic SVG/ }));
+    dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByAltText("Ridge Split Schematic SVG")).toHaveAttribute(
+      "src",
+      "/api/v1/assets/ast_svg/content",
     );
     await user.click(within(dialog).getByRole("button", { name: "Close" }));
 
@@ -504,8 +570,17 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
     expect(await within(dialog).findByText(/Asset VTT Cue/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Close" }));
 
-    // Filter by Game, Type, and Search
+    // Preview WAV audio with matching VTT track
+    await user.click(screen.getByRole("button", { name: /Preview Early Rotation Reads Voiceover/ }));
+    dialog = await screen.findByRole("dialog");
+    const audioEl = dialog.querySelector("audio");
+    expect(audioEl?.getAttribute("src")).toBe("/api/v1/assets/ast_wav/content");
+    expect(audioEl?.querySelector("track")?.getAttribute("src")).toBe("/api/v1/assets/ast_vtt/content");
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+
+    // Filter by Game, Course, Type=video_mp4 (drops VTT from table, triggers course-asset VTT fallback!), and Search
     await user.selectOptions(screen.getByLabelText("Game"), "bgmi");
+    await user.selectOptions(screen.getByLabelText("Course"), COURSE_ID);
     await user.selectOptions(screen.getByLabelText("Type"), "video_mp4");
     await user.type(screen.getByLabelText("Search files"), "Rotation");
 
@@ -514,10 +589,30 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
         seenAssetQueries.some(
           (queryUrl) =>
             queryUrl.includes("game_pack_id=bgmi") &&
+            queryUrl.includes(`course_id=${COURSE_ID}`) &&
             queryUrl.includes("kind=video_mp4") &&
             queryUrl.includes("q=Rotation"),
         ),
       ).toBe(true);
+    });
+
+    // Open MP4 video preview while filtered to video_mp4 and verify matching VTT <track> attaches via fallback
+    await user.click(screen.getByRole("button", { name: /Preview Early Rotation Reads Video/ }));
+    dialog = await screen.findByRole("dialog");
+    const videoEl = dialog.querySelector("video");
+    expect(videoEl?.getAttribute("src")).toBe("/api/v1/assets/ast_video/content");
+    await waitFor(() => {
+      expect(videoEl?.querySelector("track")?.getAttribute("src")).toBe("/api/v1/assets/ast_vtt/content");
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+
+    // Clear filters
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Game")).toHaveValue("");
+      expect(screen.getByLabelText("Course")).toHaveValue("");
+      expect(screen.getByLabelText("Type")).toHaveValue("");
+      expect(screen.getByLabelText("Search files")).toHaveValue("");
     });
   });
 });

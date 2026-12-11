@@ -281,11 +281,43 @@ export const api = {
     return request<MediaAsset[]>("GET", suffix ? `/api/v1/assets?${suffix}` : "/api/v1/assets");
   },
   assetContentUrl: (assetId: string): string => `/api/v1/assets/${encodeURIComponent(assetId)}/content`,
-  fetchAssetText: async (contentUrl: string): Promise<string> => {
-    const response = await fetch(contentUrl, { credentials: "same-origin" });
+  resolveAssetContentUrl: (asset: Pick<MediaAsset, "id" | "content_url">): string =>
+    /^\/api\/v1\/assets\/[A-Za-z0-9_-]+\/content$/.test(asset.content_url)
+      ? asset.content_url
+      : `/api/v1/assets/${encodeURIComponent(asset.id)}/content`,
+  fetchAssetText: async (asset: Pick<MediaAsset, "id" | "content_url">): Promise<string> => {
+    const safeUrl = /^\/api\/v1\/assets\/[A-Za-z0-9_-]+\/content$/.test(asset.content_url)
+      ? asset.content_url
+      : `/api/v1/assets/${encodeURIComponent(asset.id)}/content`;
+    const response = await fetch(safeUrl, { credentials: "same-origin" });
     if (!response.ok) {
       throw new ApiError(response.status, null);
     }
     return response.text();
   },
 };
+
+const KIND_EXTENSIONS: Record<MediaAssetKind, string> = {
+  video_mp4: "mp4",
+  subtitles_vtt: "vtt",
+  audio_wav: "wav",
+  diagram_svg: "svg",
+  diagram_png: "png",
+  thumbnail_course: "png",
+  thumbnail_lesson: "png",
+  slide_deck_pptx: "pptx",
+  handout_pdf: "pdf",
+  telemetry_json: "json",
+};
+
+/** Safe download filename preserving the file extension for each MediaAssetKind. */
+export function assetDownloadFilename(asset: Pick<MediaAsset, "id" | "kind" | "title">): string {
+  const ext = KIND_EXTENSIONS[asset.kind];
+  const cleanTitle = asset.title
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  const base = cleanTitle || asset.id;
+  return base.endsWith(`.${ext}`) ? base : `${base}.${ext}`;
+}

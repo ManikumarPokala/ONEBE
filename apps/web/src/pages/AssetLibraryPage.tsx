@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 
-import { api, type MediaAsset, type MediaAssetKind, type User } from "../api";
+import { api, assetDownloadFilename, type MediaAsset, type MediaAssetKind, type User } from "../api";
 import { Alert } from "../components/Alert/Alert";
 import { Button } from "../components/Button/Button";
 import { buttonClassName } from "../components/Button/buttonClassName";
@@ -51,6 +51,8 @@ const KIND_ICONS: Record<MediaAssetKind, IconName> = {
 };
 
 const DATE_FORMAT = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const ASSET_LIST_LIMIT = 100;
+const EMPTY_WEBVTT_DATA_URI = "data:text/vtt;charset=utf-8,WEBVTT%0A";
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${String(bytes)} B`;
@@ -76,8 +78,19 @@ export function AssetLibraryPage({ user }: { user: User }) {
   const [gameFilter, setGameFilter] = useState("");
   const [courseFilter, setCourseFilter] = useState("");
   const [kindFilter, setKindFilter] = useState<MediaAssetKind | "">("");
-  const [query, setQuery] = useState("");
+  const [queryInput, setQueryInput] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [previewAsset, setPreviewAsset] = useState<MediaAsset | null>(null);
+
+  useEffect(() => {
+    const trimmed = queryInput.trim();
+    const handle = window.setTimeout(() => {
+      setDebouncedQuery(trimmed);
+    }, trimmed ? 180 : 0);
+    return () => {
+      window.clearTimeout(handle);
+    };
+  }, [queryInput]);
 
   const packsQuery = useQuery({
     queryKey: ["game-packs"],
@@ -90,35 +103,30 @@ export function AssetLibraryPage({ user }: { user: User }) {
   });
 
   const assetsQuery = useQuery({
-    queryKey: ["assets", gameFilter, courseFilter, kindFilter, query.trim()],
+    queryKey: ["assets", gameFilter, courseFilter, kindFilter, debouncedQuery],
     queryFn: () =>
       api.listAssets({
         ...(gameFilter ? { game_pack_id: gameFilter } : {}),
         ...(courseFilter ? { course_id: courseFilter } : {}),
         ...(kindFilter ? { kind: kindFilter } : {}),
-        ...(query.trim() ? { q: query.trim() } : {}),
-        limit: 100,
+        ...(debouncedQuery ? { q: debouncedQuery } : {}),
+        limit: ASSET_LIST_LIMIT,
       }),
   });
 
   const previewTextQuery = useQuery({
     queryKey: ["asset-preview-text", previewAsset?.id, previewAsset?.sha256],
-    queryFn: () => (previewAsset ? api.fetchAssetText(previewAsset.content_url) : Promise.resolve("")),
+    queryFn: () => (previewAsset ? api.fetchAssetText(previewAsset) : Promise.resolve("")),
     enabled: Boolean(previewAsset && isTextKind(previewAsset.kind)),
   });
 
   const assets = assetsQuery.data ?? [];
-  const filtered = Boolean(gameFilter || courseFilter || kindFilter || query.trim());
+  const filtered = Boolean(gameFilter || courseFilter || kindFilter || debouncedQuery);
 
-  const clearFilters = () => {
-    setGameFilter("");
-    setCourseFilter("");
-    setKindFilter("");
-    setQuery("");
-  };
-
-  const matchingVttForPreviewVideo =
-    previewAsset && previewAsset.kind === "video_mp4" && previewAsset.lesson_id
+  const inlineMatchingVtt =
+    previewAsset &&
+    (previewAsset.kind === "video_mp4" || previewAsset.kind === "audio_wav") &&
+    previewAsset.lesson_id
       ? assets.find(
           (item) =>
             item.kind === "subtitles_vtt" &&
@@ -126,6 +134,34 @@ export function AssetLibraryPage({ user }: { user: User }) {
             item.lesson_id === previewAsset.lesson_id,
         )
       : undefined;
+
+  const previewLessonVttQuery = useQuery({
+    queryKey: ["preview-lesson-vtt", previewAsset?.course_id, previewAsset?.lesson_id],
+    queryFn: () =>
+      previewAsset?.lesson_id
+        ? api.listCourseAssets(previewAsset.course_id, {
+            lesson_id: previewAsset.lesson_id,
+            kind: "subtitles_vtt",
+          })
+        : Promise.resolve([]),
+    enabled: Boolean(
+      previewAsset &&
+        (previewAsset.kind === "video_mp4" || previewAsset.kind === "audio_wav") &&
+        previewAsset.lesson_id &&
+        !inlineMatchingVtt,
+    ),
+  });
+
+  const matchingVttAsset = inlineMatchingVtt ?? previewLessonVttQuery.data?.[0];
+  const matchingVttUrl = matchingVttAsset ? api.resolveAssetContentUrl(matchingVttAsset) : undefined;
+
+  const clearFilters = () => {
+    setGameFilter("");
+    setCourseFilter("");
+    setKindFilter("");
+    setQueryInput("");
+    setDebouncedQuery("");
+  };
 
   const columns: TableColumn<MediaAsset>[] = [
     {
@@ -215,8 +251,8 @@ export function AssetLibraryPage({ user }: { user: User }) {
           </Button>
           <a
             className={buttonClassName("quiet")}
-            href={asset.content_url}
-            download={asset.title}
+            href={api.resolveAssetContentUrl(asset)}
+            download={assetDownloadFilename(asset)}
             aria-label={`Download ${asset.title}`}
           >
             <Icon icon={icons.download} size="sm" />
@@ -292,19 +328,25 @@ export function AssetLibraryPage({ user }: { user: User }) {
                 <TextField
                   type="search"
                   label="Search files"
-                  value={query}
+                  value={queryInput}
                   placeholder="Title, kind, or ID"
                   onChange={(event) => {
-                    setQuery(event.target.value);
+                    setQueryInput(event.target.value);
                   }}
                 />
-                {filtered && (
+                {(filtered || queryInput.trim()) && (
                   <Button variant="quiet" onClick={clearFilters}>
                     Clear filters
                   </Button>
                 )}
               </div>
             </div>
+
+            {assets.length >= ASSET_LIST_LIMIT && (
+              <Alert tone="info">
+                Showing the first {String(ASSET_LIST_LIMIT)} matching assets. Filter by Game, Course, or Type to narrow results.
+              </Alert>
+            )}
 
             {assetsQuery.isSuccess && assets.length === 0 && !filtered ? (
               <div className="screen-empty">
@@ -374,8 +416,8 @@ export function AssetLibraryPage({ user }: { user: User }) {
               {previewAsset && (
                 <a
                   className={buttonClassName("primary")}
-                  href={previewAsset.content_url}
-                  download={previewAsset.title}
+                  href={api.resolveAssetContentUrl(previewAsset)}
+                  download={assetDownloadFilename(previewAsset)}
                 >
                   <Icon icon={icons.download} size="sm" />
                   Download file
@@ -389,7 +431,7 @@ export function AssetLibraryPage({ user }: { user: User }) {
               {isImageKind(previewAsset.kind) && (
                 <img
                   className="p5-asset-preview-img"
-                  src={previewAsset.content_url}
+                  src={api.resolveAssetContentUrl(previewAsset)}
                   alt={previewAsset.title}
                 />
               )}
@@ -400,14 +442,14 @@ export function AssetLibraryPage({ user }: { user: User }) {
                     className="p5-video-player"
                     controls
                     preload="metadata"
-                    src={previewAsset.content_url}
+                    src={api.resolveAssetContentUrl(previewAsset)}
                     aria-label={previewAsset.title}
                   >
                     <track
                       kind="captions"
                       srcLang="en"
-                      label="English"
-                      src={matchingVttForPreviewVideo?.content_url}
+                      label={matchingVttUrl ? "English" : "English (captions pending)"}
+                      src={matchingVttUrl ?? EMPTY_WEBVTT_DATA_URI}
                       default
                     />
                   </video>
@@ -419,10 +461,16 @@ export function AssetLibraryPage({ user }: { user: User }) {
                   className="p5-audio-player"
                   controls
                   preload="metadata"
-                  src={previewAsset.content_url}
+                  src={api.resolveAssetContentUrl(previewAsset)}
                   aria-label={previewAsset.title}
                 >
-                  <track kind="captions" srcLang="en" label="English" default />
+                  <track
+                    kind="captions"
+                    srcLang="en"
+                    label={matchingVttUrl ? "English" : "English (captions pending)"}
+                    src={matchingVttUrl ?? EMPTY_WEBVTT_DATA_URI}
+                    default
+                  />
                 </audio>
               )}
 
