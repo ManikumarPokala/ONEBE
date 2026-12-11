@@ -11,22 +11,26 @@ bottom 160 px kept free of text on content scenes so player subtitles never cove
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-from manim import Create, Scene, VGroup, VMobject
+from manim import Create, MarkupText, Scene, VGroup, VMobject
 
 from onebe_media import fonts, logo
 from onebe_media.models import BulletPoints, EndCard, SceneSpec, TacticalMap, TitleCard
-from onebe_media.theme import Theme, cubic_bezier, theme
+from onebe_media.theme import Theme, TypeStyle, cubic_bezier, theme
 from onebe_media.video import canvas as cv
+from onebe_media.video.canvas import TextBlock
 from onebe_media.video.diagram import LEGEND_TEXT, Board, build_map, legend_swatch, target
 
 MARGIN = 144.0
 CHROME_BASELINE = 104.0
 LEAD_FRAMES = 15  # the still frame before the route draws (0.5 s)
 VIDEO_BOARD = Board(MARGIN, 232.0, 1216.0, 684.0)
+SAFE_BOTTOM = cv.HEIGHT - 160.0  # the bottom 160 px carry no text: player subtitles go there
 
 
 @dataclass
@@ -39,15 +43,13 @@ class Composition:
 def _chrome(spec: SceneSpec, t: Theme) -> VGroup:
     group = VGroup()
     if spec.lesson_label:
-        group.add(
-            cv.text_line(
-                spec.lesson_label,
-                t.video_type("small").weighted(500),
-                t.color("muted"),
-                MARGIN,
-                CHROME_BASELINE,
-            )
+        style, lines = cv.fit_style(
+            spec.lesson_label,
+            [(t.video_type("small").weighted(500), 1), (t.video_type("caption"), 1)],
+            cv.WIDTH - 2 * MARGIN,
+            "lesson label",
         )
+        group.add(cv.text_line(lines[0], style, t.color("muted"), MARGIN, CHROME_BASELINE))
     return group
 
 
@@ -112,13 +114,7 @@ def title_card(spec: SceneSpec, t: Theme) -> Composition:
     # Right: a route-green board with a faint grid and the mark's route, drawn large.
     panel_x = 1248.0
     static.add(cv.rect(panel_x, 0, cv.WIDTH - panel_x, cv.HEIGHT, t.color("route")))
-    step = 96.0
-    for i in range(1, 7):
-        x = panel_x + i * step
-        static.add(cv.line((x, 0), (x, cv.HEIGHT), t.color("surface"), 2, opacity=0.12))
-    for j in range(1, 12):
-        y = j * step - 36
-        static.add(cv.line((panel_x, y), (cv.WIDTH, y), t.color("surface"), 2, opacity=0.12))
+    _panel_grid(static, panel_x, cv.WIDTH, t)
     mark, route = _logo_shapes("white", "horizontal", 1350, 330, 420, include_letters=False)
     static.add(mark)
 
@@ -130,22 +126,52 @@ def title_card(spec: SceneSpec, t: Theme) -> Composition:
 
     text_width = panel_x - MARGIN - 112
     style, lines = cv.fit_style(
-        data.title, [t.video_type("display"), t.video_type("heading-1")], text_width, 3
+        data.title,
+        [
+            (t.video_type("display"), 3),
+            (t.video_type("heading-1"), 3),
+            (t.video_type("heading-2"), 4),
+            (t.video_type("heading-3"), 4),
+        ],
+        text_width,
+        "title",
     )
     sub_style = t.video_type("body").scaled(1.125).weighted(400)
-    sub_lines = cv.wrap(data.subtitle, sub_style, 860) if data.subtitle else []
+    sub_lines: list[str] = []
+    sub_width = 860.0  # a comfortable measure; long subtitles use the title's full width
+    if data.subtitle:
+        try:
+            sub_style, sub_lines = cv.fit_style(data.subtitle, [(sub_style, 3)], sub_width)
+        except cv.LayoutError:
+            sub_width = text_width
+            sub_style, sub_lines = cv.fit_style(
+                data.subtitle,
+                [(t.video_type("body").weighted(400), 4), (t.video_type("small").weighted(400), 5)],
+                sub_width,
+                "subtitle",
+            )
     eyebrow = t.video_type("heading-3").weighted(600)
+    eyebrow_lines = cv.wrap(spec.lesson_label, eyebrow, text_width) if spec.lesson_label else []
     block = (
-        (eyebrow.line_height + 24 if spec.lesson_label else 0)
+        (len(eyebrow_lines) * eyebrow.line_height + 24 if eyebrow_lines else 0)
         + len(lines) * style.line_height
-        + (32 + len(sub_lines) * sub_style.line_height)
+        + (32 + len(sub_lines) * sub_style.line_height if sub_lines else 0)
     )
-    top = 560 - block / 2
+    # Centred on the frame's optical centre, but never above the lockup or into the band.
+    top = min(max(560 - block / 2, 180.0), SAFE_BOTTOM - block)
     y = top
-    if spec.lesson_label:
-        base = cv.first_baseline(y, eyebrow)
-        static.add(cv.text_line(spec.lesson_label, eyebrow, t.color("route"), MARGIN, base))
-        y += eyebrow.line_height + 24
+    if eyebrow_lines:
+        static.add(
+            cv.text_block(
+                eyebrow_lines,
+                eyebrow,
+                t.color("route"),
+                MARGIN,
+                cv.first_baseline(y, eyebrow),
+                text_width,
+            ).group
+        )
+        y += len(eyebrow_lines) * eyebrow.line_height + 24
     title = cv.text_block(
         lines, style, t.color("ink"), MARGIN, cv.first_baseline(y, style), text_width
     )
@@ -154,69 +180,175 @@ def title_card(spec: SceneSpec, t: Theme) -> Composition:
     if sub_lines:
         static.add(
             cv.text_block(
-                sub_lines, sub_style, t.color("muted"), MARGIN, cv.first_baseline(y, sub_style), 860
+                sub_lines,
+                sub_style,
+                t.color("muted"),
+                MARGIN,
+                cv.first_baseline(y, sub_style),
+                sub_width,
             ).group
         )
     return Composition(static, route, VGroup())
 
 
+def _panel_grid(group: VGroup, x0: float, x1: float, t: Theme) -> None:
+    """The faint 96 px grid used on route-green panels."""
+    step = 96.0
+    x = x0 + step
+    while x < x1 - 1:
+        group.add(cv.line((x, 0), (x, cv.HEIGHT), t.color("surface"), 2, opacity=0.12))
+        x += step
+    for j in range(1, 12):
+        y = j * step - 36
+        group.add(cv.line((x0, y), (x1, y), t.color("surface"), 2, opacity=0.12))
+
+
 HEADING_TOP = 232.0
+SPLIT_TEXT_X = 912.0  # list column in the split layout (heading left, list right)
+STACK_TOP = 136.0  # heading top in the stacked layout (heading above a full-width list)
+# (items, characters per item) that the objectives and key-points scenes are tested to fit
+# with a 100-character heading, in capitals (tests/test_video_layout.py). The contract allows
+# up to 6 items of 120 characters: longer lists raise LayoutError rather than clipping.
+LIST_TESTED_MAXIMUMS = ((6, 75), (5, 120))
 
 
-def _left_heading(heading: str, t: Theme) -> tuple[VGroup, float, float]:
-    """Heading in the left column. Returns (group, first baseline, last baseline)."""
-    style, lines = cv.fit_style(
-        heading, [t.video_type("heading-1"), t.video_type("heading-2")], 560, 3
+@dataclass(frozen=True)
+class ListFit:
+    style: TypeStyle
+    lines: list[list[str]]
+    heights: list[float]  # each item's row height, including its padding
+    gap: float
+
+    @property
+    def total(self) -> float:
+        return sum(self.heights) + self.gap * (len(self.heights) - 1)
+
+
+def _fit_list(
+    texts: Sequence[str],
+    ladder: Sequence[tuple[TypeStyle, float]],
+    width: float,
+    available: float,
+    row: Callable[[TypeStyle, int], float],
+) -> ListFit | None:
+    """The first ``(style, gap)`` step whose rows fit ``available`` px, or None."""
+    for style, gap in ladder:
+        lines = [cv.wrap(text, style, width) for text in texts]
+        fit = ListFit(style, lines, [row(style, len(ls)) for ls in lines], gap)
+        if fit.total <= available:
+            return fit
+    return None
+
+
+def _heading_split(heading: str, t: Theme) -> tuple[TypeStyle, list[str]] | None:
+    """Heading in the 560 px left column, or None if it needs the stacked layout."""
+    try:
+        return cv.fit_style(
+            heading,
+            [(t.video_type("heading-1"), 3), (t.video_type("heading-2"), 4)],
+            560,
+            "heading",
+        )
+    except cv.LayoutError:
+        return None
+
+
+def _list_scene_layout(
+    spec: SceneSpec,
+    data: BulletPoints,
+    t: Theme,
+    split_ladder: Sequence[tuple[TypeStyle, float]],
+    stack_ladder: Sequence[tuple[TypeStyle, float]],
+    stack_indent: float,
+    row: Callable[[TypeStyle, int], float],
+    stack_reserve: float,
+) -> tuple[bool, TextBlock, ListFit, float]:
+    """Pick the split layout if everything fits, else the stacked one, else raise.
+
+    Returns (split, heading block, list fit, list top).
+    """
+    texts = [item.text for item in data.items]
+    split_heading = _heading_split(data.heading, t)
+    if split_heading is not None:
+        fit = _fit_list(texts, split_ladder, 1776.0 - SPLIT_TEXT_X, SAFE_BOTTOM - HEADING_TOP, row)
+        if fit is not None:
+            style, lines = split_heading
+            block = cv.text_block(
+                lines, style, t.color("ink"), MARGIN, cv.first_baseline(HEADING_TOP, style), 560
+            )
+            return True, block, fit, HEADING_TOP
+    width = cv.WIDTH - 2 * MARGIN
+    list_width = 1776.0 - MARGIN - stack_indent
+    for style in (t.video_type("heading-2"), t.video_type("heading-3")):
+        lines = cv.wrap(data.heading, style, width)
+        if len(lines) > 2:
+            continue
+        top = STACK_TOP + len(lines) * style.line_height + stack_reserve
+        stacked = _fit_list(texts, stack_ladder, list_width, SAFE_BOTTOM - top, row)
+        if stacked is not None:
+            block = cv.text_block(
+                lines, style, t.color("ink"), MARGIN, cv.first_baseline(STACK_TOP, style), width
+            )
+            return False, block, stacked, top
+    raise cv.LayoutError(
+        f"{spec.template} {spec.id!r}: the heading and {len(texts)} items do not fit above the "
+        "subtitle band at any type size; shorten them or split the items across scenes"
     )
-    block = cv.text_block(
-        lines, style, t.color("ink"), MARGIN, cv.first_baseline(HEADING_TOP, style), 560
-    )
-    return block.group, block.first_baseline, block.last_baseline
 
 
 def objectives(spec: SceneSpec, t: Theme) -> Composition:
     data = _visual(spec, BulletPoints)
     static = VGroup(_chrome(spec, t))
-    heading, first, last = _left_heading(data.heading, t)
-    static.add(heading)
     count = len(data.items)
-    meta = t.video_type("body").weighted(450)
-    static.add(
-        cv.text_line(
-            f"{count} objective{'s' if count != 1 else ''}",
-            meta,
-            t.color("muted"),
-            MARGIN,
-            last + 72,
-        )
-    )
-
-    # Right: the objectives as stops on one route, ending at the target.
-    node_x, text_x, text_w = 852.0, 912.0, 1776.0 - 912.0
-    item_style = t.video_type("heading-3").weighted(500)
-    wrapped = [cv.wrap(item.text, item_style, text_w) for item in data.items]
-    gap = 48.0
-    heights = [len(w) * item_style.line_height for w in wrapped]
-    total = sum(heights) + gap * (count - 1)
-    if total > 640:  # long lists step down to body size
-        item_style = t.video_type("body").weighted(500)
-        wrapped = [cv.wrap(item.text, item_style, text_w) for item in data.items]
-        heights = [len(w) * item_style.line_height for w in wrapped]
-        gap = 36.0
-        total = sum(heights) + gap * (count - 1)
-    # The list's first line shares the heading's first baseline.
-    y = first - (cv.first_baseline(0, item_style))
     _, _, cap = fonts.vertical_metrics()
+
+    def row(style: TypeStyle, n: int) -> float:
+        return n * style.line_height
+
+    split, heading, fit, top = _list_scene_layout(
+        spec,
+        data,
+        t,
+        [
+            (t.video_type("heading-3").weighted(500), 48.0),
+            (t.video_type("body").weighted(500), 36.0),
+            (t.video_type("small").weighted(500), 24.0),
+        ],
+        [(t.video_type("body").weighted(500), 28.0), (t.video_type("small").weighted(500), 20.0)],
+        60.0,
+        row,
+        40.0,
+    )
+    static.add(heading.group)
+    if split:
+        meta = t.video_type("body").weighted(450)
+        static.add(
+            cv.text_line(
+                f"{count} objective{'s' if count != 1 else ''}",
+                meta,
+                t.color("muted"),
+                MARGIN,
+                heading.last_baseline + 72,
+            )
+        )
+        node_x, text_x = 852.0, SPLIT_TEXT_X
+        # The list's first line shares the heading's first baseline.
+        y = heading.first_baseline - cv.first_baseline(0, fit.style)
+    else:
+        node_x, text_x = MARGIN + 13, MARGIN + 60
+        y = top
+    text_w = 1776.0 - text_x
+
+    # The objectives as stops on one route, ending at the target.
     nodes: list[tuple[float, float]] = []
     labels = VGroup()
-    for lines, h in zip(wrapped, heights, strict=True):
-        base = cv.first_baseline(y, item_style)
-        labels.add(cv.text_block(lines, item_style, t.color("ink"), text_x, base, text_w).group)
-        nodes.append((node_x, base - cap * item_style.size / 2))
-        y += h + gap
+    for lines, h in zip(fit.lines, fit.heights, strict=True):
+        base = cv.first_baseline(y, fit.style)
+        labels.add(cv.text_block(lines, fit.style, t.color("ink"), text_x, base, text_w).group)
+        nodes.append((node_x, base - cap * fit.style.size / 2))
+        y += h + fit.gap
     static.add(labels)
-    track = cv.line(nodes[0], nodes[-1], t.color("grid"), 6)
-    static.add(track)
+    static.add(cv.line(nodes[0], nodes[-1], t.color("grid"), 6))
     route = (
         cv.style_stroke(cv.rounded_polyline([nodes[0], nodes[-1]], 0), t.color("route"), 6)
         if count > 1
@@ -236,59 +368,92 @@ def objectives(spec: SceneSpec, t: Theme) -> Composition:
 def key_points(spec: SceneSpec, t: Theme) -> Composition:
     data = _visual(spec, BulletPoints)
     static = VGroup(_chrome(spec, t))
-    heading, first, last = _left_heading(data.heading, t)
-    static.add(heading)
+    large, medium, small = (
+        t.video_type("heading-3").weighted(450),
+        t.video_type("body").weighted(450),
+        t.video_type("small").weighted(450),
+    )
+    # Row padding and numeral style by item size: numerals step down with the items.
+    pads = {large.size: 36.0, medium.size: 20.0, small.size: 12.0}
+
+    def numeral(style: TypeStyle) -> TypeStyle:
+        return t.video_type("heading-2" if style.size >= large.size else "heading-3")
+
+    def row(style: TypeStyle, n: int) -> float:
+        lines_h = n * style.line_height
+        return float(max(lines_h, numeral(style).line_height) + 2 * pads[style.size])
+
+    split, heading, fit, top = _list_scene_layout(
+        spec,
+        data,
+        t,
+        [(large, 0.0), (medium, 0.0), (small, 0.0)],
+        [(medium, 0.0), (small, 0.0)],
+        80.0,
+        row,
+        72.0,
+    )
+    num_style = numeral(fit.style)
+    static.add(heading.group)
+    pad = pads[fit.style.size]
     # A short route under the heading: the scene's one animation.
-    y = last + 64
+    y = heading.last_baseline + (64 if split else 44)
     origin, end = (MARGIN + 13, y), (MARGIN + 196, y)
     route = cv.style_stroke(cv.rounded_polyline([origin, end], 0), t.color("route"), 6)
     foreground = VGroup(cv.disc(origin, 13, t.color("route")), *target(end, 0.9, t))
 
-    num_style = t.video_type("heading-2")
-    item_style = t.video_type("heading-3").weighted(450)
-    text_x, text_w = 912.0, 1776.0 - 912.0
-    wrapped = [cv.wrap(item.text, item_style, text_w) for item in data.items]
-    pad = 36.0
-    heights = [max(len(w) * item_style.line_height, num_style.line_height) for w in wrapped]
-    total = sum(heights) + 2 * pad * len(heights)
-    if total > 660:
-        item_style = t.video_type("body").weighted(450)
-        wrapped = [cv.wrap(item.text, item_style, text_w) for item in data.items]
-        pad = 24.0
-        heights = [max(len(w) * item_style.line_height, num_style.line_height) for w in wrapped]
-        total = sum(heights) + 2 * pad * len(heights)
-    yy = first - cv.first_baseline(pad, item_style)
-    for index, (lines, h) in enumerate(zip(wrapped, heights, strict=True)):
+    if split:
+        num_x, text_x, rule_x = 800.0, SPLIT_TEXT_X, 800.0
+        yy = heading.first_baseline - cv.first_baseline(pad, fit.style)
+    else:
+        num_x, text_x, rule_x = MARGIN, MARGIN + 80, MARGIN
+        yy = top
+    text_w = 1776.0 - text_x
+    for index, (lines, h) in enumerate(zip(fit.lines, fit.heights, strict=True)):
         if index:
-            static.add(cv.line((800, yy), (1776, yy), t.color("grid"), 2))
-        base = cv.first_baseline(yy + pad, item_style)
-        static.add(
-            cv.text_line(
-                str(index + 1),
-                num_style,
-                t.color("route"),
-                800,
-                base + (num_style.size - item_style.size) * 0.0,
-            )
-        )
-        static.add(cv.text_block(lines, item_style, t.color("ink"), text_x, base, text_w).group)
-        yy += h + 2 * pad
+            static.add(cv.line((rule_x, yy), (1776, yy), t.color("grid"), 2))
+        base = cv.first_baseline(yy + pad, fit.style)
+        static.add(cv.text_line(str(index + 1), num_style, t.color("route"), num_x, base))
+        static.add(cv.text_block(lines, fit.style, t.color("ink"), text_x, base, text_w).group)
+        yy += h
     return Composition(static, route, foreground)
 
 
 def tactical_map(spec: SceneSpec, t: Theme) -> Composition:
     data = _visual(spec, TacticalMap)
     static = VGroup(_chrome(spec, t))
-    title_style = t.video_type("heading-2")
-    static.add(cv.text_line(data.title or "Schematic", title_style, t.color("ink"), MARGIN, 186))
-    drawing = build_map(data, VIDEO_BOARD, t)
+    title_style, title_lines = cv.fit_style(
+        data.title or "Schematic",
+        [
+            (t.video_type("heading-2"), 1),
+            (t.video_type("heading-3"), 1),
+            (t.video_type("heading-3"), 2),
+        ],
+        cv.WIDTH - 2 * MARGIN,
+        "map title",
+    )
+    board = VIDEO_BOARD
+    if len(title_lines) == 2:
+        # A two-line title moves the board down and scales it, keeping 16:9.
+        first = 186.0 - title_style.line_height / 2
+        static.add(
+            cv.text_block(
+                title_lines, title_style, t.color("ink"), MARGIN, first, cv.WIDTH - 2 * MARGIN
+            ).group
+        )
+        top = first + title_style.line_height + 46
+        bottom = VIDEO_BOARD.y + VIDEO_BOARD.h
+        board = Board(MARGIN, top, (bottom - top) * 16 / 9, bottom - top)
+    else:
+        static.add(cv.text_line(title_lines[0], title_style, t.color("ink"), MARGIN, 186))
+    drawing = build_map(data, board, t)
     static.add(drawing.background)
 
     # Legend column, aligned to the board's top.
-    lx = VIDEO_BOARD.x + VIDEO_BOARD.w + 64
+    lx = board.x + board.w + 64
     small = t.video_type("small")
-    static.add(cv.text_line("Key", small.weighted(650), t.color("muted"), lx, VIDEO_BOARD.y + 30))
-    y = VIDEO_BOARD.y + 96
+    static.add(cv.text_line("Key", small.weighted(650), t.color("muted"), lx, board.y + 30))
+    y = board.y + 96
     for kind in drawing.legend:
         static.add(legend_swatch(kind, (lx + 22, y - 10), t))
         static.add(cv.text_line(LEGEND_TEXT[kind], small.weighted(500), t.color("ink"), lx + 64, y))
@@ -300,7 +465,7 @@ def tactical_map(spec: SceneSpec, t: Theme) -> Composition:
             note,
             t.color("muted"),
             lx,
-            VIDEO_BOARD.y + VIDEO_BOARD.h - note.line_height,
+            board.y + board.h - note.line_height,
             1776 - lx,
         ).group
     )
@@ -308,33 +473,137 @@ def tactical_map(spec: SceneSpec, t: Theme) -> Composition:
 
 
 def end_card(spec: SceneSpec, t: Theme) -> Composition:
+    """The closing card on route green (brand: the main dark presentation), with the
+    reversed lockup (white, amber target)."""
     data = _visual(spec, EndCard)
-    static = VGroup()
-    lock = logo.lockup("stacked", "full")
-    height = 250.0
-    width = lock.width * height / lock.height
-    shapes, route = _logo_shapes("full", "stacked", (cv.WIDTH - width) / 2, 250, height)
-    static.add(shapes)
-    heading = t.video_type("heading-2")
-    static.add(
-        cv.text_line(data.heading, heading, t.color("ink"), cv.WIDTH / 2, 640, align="center")
+    static = VGroup(cv.rect(0, 0, cv.WIDTH, cv.HEIGHT, t.color("route")))
+    _panel_grid(static, 0, cv.WIDTH, t)
+    centre = cv.WIDTH / 2
+    width = cv.WIDTH - 2 * MARGIN
+    heading, heading_lines = cv.fit_style(
+        data.heading,
+        [(t.video_type("heading-2"), 1), (t.video_type("heading-2"), 2)],
+        width,
+        "end card heading",
     )
-    if data.next_up:
-        body = t.video_type("body").weighted(450)
-        static.add(
-            cv.text_line(data.next_up, body, t.color("muted"), cv.WIDTH / 2, 706, align="center")
+    body = t.video_type("body").weighted(450)
+    next_lines = (
+        cv.fit_style(data.next_up, [(body, 2)], width, "next up")[1] if data.next_up else []
+    )
+    note = t.video_type("caption")
+    notice_lines = cv.wrap(data.notice, note, 1280) if data.notice else []
+    # The notice sits at the foot of the card, above a rule; the rest is centred above it.
+    last = 1000.0
+    notice_first = last - (len(notice_lines) - 1) * note.line_height
+    rule_y = notice_first - 64 if notice_lines else cv.HEIGHT - 80
+    text_h = len(heading_lines) * heading.line_height + (
+        16 + len(next_lines) * body.line_height if next_lines else 0
+    )
+    space = rule_y - 48 - 96  # 96 px top margin, 48 px above the rule
+    logo_h = min(250.0, space - 64 - text_h)
+    if logo_h < 140:
+        raise cv.LayoutError(
+            f"end card {spec.id!r}: heading, next-up line and notice do not fit; shorten them"
         )
-    if data.notice:
-        note = t.video_type("caption")
-        lines = cv.wrap(data.notice, note, 1280)
-        base = 1000 - (len(lines) - 1) * note.line_height
-        static.add(cv.line((MARGIN, base - 64), (cv.WIDTH - MARGIN, base - 64), t.color("grid"), 2))
+    block = logo_h + 64 + text_h
+    top = 96 + (space - block) / 2
+    lock = logo.lockup("stacked", "white")
+    logo_w = lock.width * logo_h / lock.height
+    shapes, route = _logo_shapes("white", "stacked", centre - logo_w / 2, top, logo_h)
+    static.add(shapes)
+    y = top + logo_h + 64
+    static.add(
+        cv.text_block(
+            heading_lines,
+            heading,
+            t.color("surface"),
+            centre,
+            cv.first_baseline(y, heading),
+            width,
+            align="center",
+        ).group
+    )
+    y += len(heading_lines) * heading.line_height + 16
+    if next_lines:
         static.add(
             cv.text_block(
-                lines, note, t.color("muted"), cv.WIDTH / 2, base, 1280, align="center"
+                next_lines,
+                body,
+                t.color("route_tint"),
+                centre,
+                cv.first_baseline(y, body),
+                width,
+                align="center",
+            ).group
+        )
+    if notice_lines:
+        static.add(
+            cv.line(
+                (MARGIN, rule_y), (cv.WIDTH - MARGIN, rule_y), t.color("surface"), 2, opacity=0.3
+            )
+        )
+        static.add(
+            cv.text_block(
+                notice_lines,
+                note,
+                t.color("route_tint"),
+                centre,
+                notice_first,
+                1280,
+                align="center",
             ).group
         )
     return Composition(static, route, VGroup())
+
+
+def text_boxes(comp: Composition) -> list[tuple[str, float, float, float, float]]:
+    """(text, left, top, right, bottom) in px of every text line in a composition."""
+    boxes: list[tuple[str, float, float, float, float]] = []
+    for mob in [*comp.static.get_family(), *comp.foreground.get_family()]:
+        if not isinstance(mob, MarkupText) or not mob.submobjects:
+            continue
+        left, bottom, _ = mob.get_corner(np.array([-1.0, -1.0, 0.0]))
+        right, top, _ = mob.get_corner(np.array([1.0, 1.0, 0.0]))
+        boxes.append(
+            (
+                re.sub(r"<[^>]+>", "", str(mob.original_text)),
+                float(left) * cv.UNIT + cv.WIDTH / 2,
+                cv.HEIGHT / 2 - float(top) * cv.UNIT,
+                float(right) * cv.UNIT + cv.WIDTH / 2,
+                cv.HEIGHT / 2 - float(bottom) * cv.UNIT,
+            )
+        )
+    return boxes
+
+
+def check_safe_area(spec: SceneSpec, comp: Composition) -> None:
+    """Raise :class:`LayoutError` if any text leaves the frame's margins, enters the
+    subtitle band (all scenes but the end card) or overlaps other text."""
+    boxes = text_boxes(comp)
+    floor = cv.HEIGHT - 40 if spec.template == "end_card" else SAFE_BOTTOM
+    for index, (text, left, top, right, bottom) in enumerate(boxes):
+        if left < MARGIN - 4 or right > cv.WIDTH - MARGIN + 4 or top < 40 or bottom > floor + 1:
+            raise cv.LayoutError(
+                f"{spec.template} {spec.id!r}: {text[:40]!r} leaves the safe area "
+                f"({left:.0f}, {top:.0f}, {right:.0f}, {bottom:.0f})"
+            )
+        for other in boxes[index + 1 :]:
+            if (
+                left < other[3] - 1
+                and other[1] < right - 1
+                and top < other[4] - 1
+                and (other[2] < bottom - 1)
+            ):
+                raise cv.LayoutError(
+                    f"{spec.template} {spec.id!r}: {text[:40]!r} overlaps {other[0][:40]!r}"
+                )
+
+
+def compose(spec: SceneSpec, t: Theme | None = None) -> Composition:
+    """Lay out ``spec`` with its template and check the safe area (raises LayoutError)."""
+    comp = TEMPLATES[spec.template](spec, t or theme())
+    check_safe_area(spec, comp)
+    return comp
 
 
 TEMPLATES = {
@@ -366,7 +635,7 @@ class BrandScene(Scene):  # type: ignore[misc]
 
     def construct(self) -> None:
         t = theme()
-        comp = TEMPLATES[self.spec.template](self.spec, t)
+        comp = compose(self.spec, t)
         comp.static.z_index = 0
         comp.foreground.z_index = 2
         self.add(comp.static)

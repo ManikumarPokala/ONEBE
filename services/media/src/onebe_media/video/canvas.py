@@ -147,15 +147,22 @@ def text_block(
     return TextBlock(group, lines, baseline, baseline + (len(lines) - 1) * style.line_height)
 
 
+class LayoutError(ValueError):
+    """Text does not fit a template's safe area at any step of its type ladder."""
+
+
 def fit_style(
-    text: str, styles: Sequence[TypeStyle], max_width: float, max_lines: int
+    text: str, ladder: Sequence[tuple[TypeStyle, int]], max_width: float, what: str = "text"
 ) -> tuple[TypeStyle, list[str]]:
-    """The first (largest) style that sets ``text`` in at most ``max_lines`` lines."""
-    for style in styles:
+    """The first ``(style, max lines)`` step of ``ladder`` that sets ``text``.
+
+    Raises :class:`LayoutError` when no step fits, instead of letting text overflow.
+    """
+    for style, max_lines in ladder:
         lines = wrap(text, style, max_width)
         if len(lines) <= max_lines:
             return style, lines
-    return styles[-1], wrap(text, styles[-1], max_width)
+    raise LayoutError(f"{what} {text[:40]!r}... does not fit at any type size; shorten it")
 
 
 # --- Shapes -------------------------------------------------------------------------------

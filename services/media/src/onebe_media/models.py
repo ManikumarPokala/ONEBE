@@ -99,6 +99,9 @@ _TEMPLATE_VISUAL: dict[str, type[BaseModel]] = {
 }
 
 
+LESSON_LABEL_MAX_CHARS = 60  # template chrome: "Module 2 · Lesson 3"
+
+
 class SceneSpec(_Strict):
     """One scene to render: a template, its data and how long it holds."""
 
@@ -106,7 +109,9 @@ class SceneSpec(_Strict):
     template: Template
     visual: Annotated[Visual, Field(discriminator="kind")]
     duration_s: Annotated[float, Field(ge=3, le=90)] = 8.0
-    lesson_label: Annotated[str, StringConstraints(max_length=100, pattern=r"\S")] | None = None
+    lesson_label: (
+        Annotated[str, StringConstraints(max_length=LESSON_LABEL_MAX_CHARS, pattern=r"\S")] | None
+    ) = None
 
     @model_validator(mode="after")
     def _visual_matches_template(self) -> SceneSpec:
