@@ -63,6 +63,7 @@ export interface CourseSummary {
   title: string | null;
   topic: string;
   game: string;
+  game_patch_version?: string;
   status: CourseStatus;
   updated_at: string;
 }

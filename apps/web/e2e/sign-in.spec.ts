@@ -16,14 +16,14 @@ test("sign in, reach the authenticated home page, sign out", async ({ page }) =>
   await page.getByRole("button", { name: "Sign in" }).click();
 
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("heading", { name: "Courses" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Courses", exact: true })).toBeVisible();
   await expect(page.getByText("Dev Reviewer")).toBeVisible();
   await expect(page.getByRole("banner").getByText("Domain Reviewer")).toBeVisible();
   await expectNoA11yViolations(page);
 
   // The session survives a reload: it is a server-side session, not client state.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Courses" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Courses", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/sign-in$/);

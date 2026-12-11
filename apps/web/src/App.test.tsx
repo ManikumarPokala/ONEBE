@@ -55,10 +55,28 @@ describe("ONEBE skeleton journey", () => {
 
   it("signs in with the chosen role, shows home, then signs out with the CSRF token", async () => {
     const user = userEvent.setup();
-    fetchMock
-      .mockResolvedValueOnce(unauthorized()) // session check on /
-      .mockResolvedValueOnce(json(200, { ...designer, roles: ["reviewer"] })) // dev-login
-      .mockResolvedValueOnce(new Response(null, { status: 204 })); // logout
+    let loggedIn = false;
+    fetchMock.mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+      if (url === "/api/v1/auth/session") {
+        return Promise.resolve(loggedIn ? json(200, { ...designer, roles: ["reviewer"] }) : unauthorized());
+      }
+      if (url === "/api/v1/auth/dev-login") {
+        loggedIn = true;
+        return Promise.resolve(json(200, { ...designer, roles: ["reviewer"] }));
+      }
+      if (url === "/api/v1/auth/logout") {
+        loggedIn = false;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url === "/api/v1/courses") {
+        return Promise.resolve(json(200, { items: [], next_cursor: null }));
+      }
+      if (url === "/api/v1/game-packs") {
+        return Promise.resolve(json(200, []));
+      }
+      return Promise.resolve(json(404, { type: "about:blank", title: "Not Found", status: 404 }));
+    });
     renderAt("/");
 
     await user.selectOptions(await screen.findByLabelText("Role"), "reviewer");
@@ -67,24 +85,27 @@ describe("ONEBE skeleton journey", () => {
     expect(await screen.findByRole("heading", { name: "Courses" })).toBeInTheDocument();
     expect(screen.getByText("Dev Designer")).toBeInTheDocument();
     expect(screen.getByText("Domain Reviewer")).toBeInTheDocument();
-    const loginCall = fetchMock.mock.calls[1];
-    expect(loginCall?.[0]).toBe("/api/v1/auth/dev-login");
+    const loginCall = fetchMock.mock.calls.find(([url]) => url === "/api/v1/auth/dev-login");
     expect(loginCall?.[1]?.body).toBe(JSON.stringify({ role: "reviewer" }));
 
     // The top bar renders a labelled and an icon-only Sign out and CSS shows one of them; jsdom
     // loads no CSS, so both are present here. The first is the labelled one.
     await user.click(screen.getAllByRole("button", { name: "Sign out" })[0] as HTMLElement);
     expect(await screen.findByRole("heading", { name: "Sign in to ONEBE" })).toBeInTheDocument();
-    const logoutCall = fetchMock.mock.calls[2];
-    expect(logoutCall?.[0]).toBe("/api/v1/auth/logout");
+    const logoutCall = fetchMock.mock.calls.find(([url]) => url === "/api/v1/auth/logout");
     expect((logoutCall?.[1]?.headers as Record<string, string>)["X-CSRF-Token"]).toBe("test-token");
   });
 
   it("finishes signing out when the server has already lost the session", async () => {
     const user = userEvent.setup();
-    fetchMock
-      .mockResolvedValueOnce(json(200, designer)) // session check on /
-      .mockResolvedValueOnce(unauthorized()); // logout: session unknown after an API restart
+    fetchMock.mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+      if (url === "/api/v1/auth/session") return Promise.resolve(json(200, designer));
+      if (url === "/api/v1/auth/logout") return Promise.resolve(unauthorized());
+      if (url === "/api/v1/courses") return Promise.resolve(json(200, { items: [], next_cursor: null }));
+      if (url === "/api/v1/game-packs") return Promise.resolve(json(200, []));
+      return Promise.resolve(json(404, { type: "about:blank", title: "Not Found", status: 404 }));
+    });
     renderAt("/");
 
     await user.click((await screen.findAllByRole("button", { name: "Sign out" }))[0] as HTMLElement);
@@ -98,7 +119,33 @@ describe("ONEBE skeleton journey", () => {
   });
 
   it("gives unknown pages a way back", async () => {
-    renderAt("/no-such-page");
-    expect(await screen.findByRole("link", { name: "Go to home" })).toHaveAttribute("href", "/");
+    fetchMock.mockResolvedValue(unauthorized());
+    renderAt("/this-route-does-not-exist");
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Go to home" })).toHaveAttribute("href", "/");
+  });
+
+  it("renders the course wizard for designers and blocks non-designers cleanly", async () => {
+    fetchMock.mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+      if (url === "/api/v1/auth/session") {
+        return Promise.resolve(json(200, { ...designer, roles: ["viewer"] }));
+      }
+      return Promise.resolve(json(200, []));
+    });
+    renderAt("/courses/new");
+    expect(await screen.findByRole("heading", { name: "Your role can't open this page" })).toBeInTheDocument();
+
+    fetchMock.mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+      if (url === "/api/v1/auth/session") return Promise.resolve(json(200, designer));
+      if (url === "/api/v1/game-packs") {
+        return Promise.resolve(json(200, [{ id: "bgmi", name: "BGMI", patch_version: "4.7.0", enabled: true }]));
+      }
+      return Promise.resolve(json(200, []));
+    });
+    renderAt("/courses/new");
+    expect(await screen.findByRole("heading", { name: "New course" })).toBeInTheDocument();
+    expect(await screen.findByText(/BGMI/)).toBeInTheDocument();
   });
 });
