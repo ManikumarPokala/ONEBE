@@ -778,6 +778,10 @@ class CourseService:
             ).scalar_one_or_none()
             if course is None:
                 raise CourseNotFoundError(course_id)
+            if course.status in {"rejected", "exported"}:
+                raise CourseStateError(
+                    f"Cannot edit plan for a course with status '{course.status}'"
+                )
             active = session.execute(
                 select(RunRow.id).where(
                     RunRow.course_id == course_id,
@@ -797,7 +801,7 @@ class CourseService:
                 CourseVersionRow(
                     course_id=course.id,
                     version=course.version,
-                    snapshot={"plan": saved},
+                    snapshot={"plan": saved, "status": course.status},
                     actor_id=actor.id,
                     reason="plan.updated",
                     created_at=now,
@@ -834,6 +838,10 @@ class CourseService:
             ).scalar_one_or_none()
             if course is None:
                 raise CourseNotFoundError(course_id)
+            if course.status in {"rejected", "exported"}:
+                raise CourseStateError(
+                    f"Cannot start generation for a course with status '{course.status}'"
+                )
             if stage == "plan":
                 steps = build_plan_steps()
                 kind = RunKind.PLAN
@@ -893,6 +901,10 @@ class CourseService:
             ).scalar_one_or_none()
             if course is None:
                 raise CourseNotFoundError(course_id)
+            if course.status in {"rejected", "exported"}:
+                raise CourseStateError(
+                    f"Cannot resume a run for a course with status '{course.status}'"
+                )
             latest_run_id = session.execute(
                 select(RunRow.id)
                 .where(RunRow.course_id == course_id)
@@ -995,8 +1007,8 @@ class CourseService:
         CourseService._require_no_active_run(session, course_id)
         if course.course_doc is None:
             raise CourseStateError("Course has not been generated yet")
-        if course.status == "rejected":
-            raise CourseStateError("Rejected courses cannot be modified (start a new course)")
+        if course.status in {"rejected", "exported"}:
+            raise CourseStateError(f"Courses with status '{course.status}' cannot be modified")
         return course, course.course_doc
 
     @staticmethod
@@ -1062,7 +1074,6 @@ class CourseService:
                 raw_claims,
                 pack=pack,
                 registry=self._game_packs,
-                allow_explicit_sources=True,
                 reject_unknown_sources=True,
             )
         except InvalidClaimSourceError as exc:
@@ -1149,11 +1160,144 @@ class CourseService:
             "claims": [],
             "meta": {
                 "run_id": new_id("run"),
-                "version": course.version,
+                "version": 1,
                 "generated_at": _iso_utc(now),
                 "edited_by_human": True,
             },
         }
+
+    @staticmethod
+    def _validate_course_cross_refs(course_doc: dict[str, Any]) -> None:
+        errors: list[dict[str, str]] = []
+        frame = course_doc.get("frame") or {}
+        objective_ids = {str(obj["id"]) for obj in frame.get("objectives", [])}
+        modules = course_doc.get("modules", [])
+        seen_mods: set[str] = set()
+        seen_lessons: set[str] = set()
+        for m_idx, mod in enumerate(modules):
+            mod_id = str(mod["id"])
+            if mod_id in seen_mods:
+                errors.append(
+                    {"path": f"$.modules[{m_idx}].id", "message": f"Duplicate module id: {mod_id}"}
+                )
+            seen_mods.add(mod_id)
+            if mod.get("order") != m_idx + 1:
+                errors.append(
+                    {
+                        "path": f"$.modules[{m_idx}].order",
+                        "message": f"Module order must be {m_idx + 1}",
+                    }
+                )
+            for l_idx, les in enumerate(mod.get("lessons", [])):
+                les_id = str(les["id"])
+                if les_id in seen_lessons:
+                    errors.append(
+                        {
+                            "path": f"$.modules[{m_idx}].lessons[{l_idx}].id",
+                            "message": f"Duplicate lesson id: {les_id}",
+                        }
+                    )
+                seen_lessons.add(les_id)
+                if les.get("order") != l_idx + 1:
+                    errors.append(
+                        {
+                            "path": f"$.modules[{m_idx}].lessons[{l_idx}].order",
+                            "message": f"Lesson order must be {l_idx + 1}",
+                        }
+                    )
+                bad_objs = [oid for oid in les.get("objective_ids", []) if oid not in objective_ids]
+                if bad_objs:
+                    errors.append(
+                        {
+                            "path": f"$.modules[{m_idx}].lessons[{l_idx}].objective_ids",
+                            "message": f"Unknown objective_id(s): {bad_objs}",
+                        }
+                    )
+
+        pathway_mods: set[str] = set()
+        for p_idx, stage in enumerate(frame.get("pathway", [])):
+            for mid in stage.get("module_ids", []):
+                if mid not in seen_mods:
+                    errors.append(
+                        {
+                            "path": f"$.frame.pathway[{p_idx}].module_ids",
+                            "message": f"Unknown module_id in pathway: {mid}",
+                        }
+                    )
+                pathway_mods.add(str(mid))
+        missing_from_pathway = sorted(seen_mods - pathway_mods)
+        if missing_from_pathway:
+            errors.append(
+                {
+                    "path": "$.frame.pathway",
+                    "message": f"Module(s) missing from pathway: {missing_from_pathway}",
+                }
+            )
+        if errors:
+            raise CourseValidationError("Course cross-reference validation failed", errors)
+
+    @staticmethod
+    def _validate_assessment_cross_refs(
+        item_doc: dict[str, Any],
+        *,
+        course_doc: dict[str, Any],
+        lesson_ids: set[str],
+    ) -> None:
+        errors: list[dict[str, str]] = []
+        objective_ids = {str(obj["id"]) for obj in course_doc["frame"].get("objectives", [])}
+        bad_objs = [oid for oid in item_doc.get("objective_ids", []) if oid not in objective_ids]
+        if bad_objs:
+            errors.append(
+                {
+                    "path": "$.objective_ids",
+                    "message": f"Unknown objective_id(s): {bad_objs}",
+                }
+            )
+        lesson_id = item_doc.get("lesson_id")
+        if lesson_id is not None and str(lesson_id) not in lesson_ids:
+            errors.append(
+                {
+                    "path": "$.lesson_id",
+                    "message": f"Unknown lesson_id: {lesson_id}",
+                }
+            )
+        options = item_doc.get("options")
+        if isinstance(options, list):
+            opt_ids = [str(opt["id"]) for opt in options if isinstance(opt, dict) and "id" in opt]
+            if len(opt_ids) != len(set(opt_ids)):
+                errors.append(
+                    {"path": "$.options", "message": "Option ids must be unique within an item"}
+                )
+        rubric = item_doc.get("rubric")
+        if isinstance(rubric, dict):
+            raw_levels = [str(lvl["id"]) for lvl in rubric.get("levels", [])]
+            if len(raw_levels) != len(set(raw_levels)):
+                errors.append(
+                    {"path": "$.rubric.levels", "message": "Rubric level ids must be unique"}
+                )
+            level_set = set(raw_levels)
+            for c_idx, crit in enumerate(rubric.get("criteria", [])):
+                c_bad = [oid for oid in crit.get("objective_ids", []) if oid not in objective_ids]
+                if c_bad:
+                    errors.append(
+                        {
+                            "path": f"$.rubric.criteria[{c_idx}].objective_ids",
+                            "message": f"Unknown objective_id(s): {c_bad}",
+                        }
+                    )
+                desc_keys = set((crit.get("descriptors") or {}).keys())
+                if desc_keys != level_set:
+                    errors.append(
+                        {
+                            "path": f"$.rubric.criteria[{c_idx}].descriptors",
+                            "message": (
+                                f"Descriptor keys {sorted(desc_keys)} must match "
+                                f"level ids {sorted(level_set)}"
+                            ),
+                        }
+                    )
+        if errors:
+            raise CourseValidationError("Assessment cross-reference validation failed", errors)
 
     def update_course(self, course_id: str, body: dict[str, Any], *, actor: User) -> dict[str, Any]:
         extra = set(body.keys()) - _COURSE_EDIT_KEYS
@@ -1191,6 +1335,7 @@ class CourseService:
             meta["edited_by_human"] = True
             candidate["meta"] = meta
             self._validate("course", candidate)
+            self._validate_course_cross_refs(candidate)
 
             existing_lessons = {
                 row.id: row
@@ -1200,30 +1345,43 @@ class CourseService:
             }
             kept_lesson_ids: set[str] = set()
             valid_module_ids: set[str] = set()
+            lesson_target_module: dict[str, str] = {}
             for m_idx, mod in enumerate(candidate["modules"]):
                 mod_id = str(mod["id"])
                 valid_module_ids.add(mod_id)
                 for l_idx, les_entry in enumerate(mod["lessons"]):
                     les_id = str(les_entry["id"])
                     kept_lesson_ids.add(les_id)
+                    lesson_target_module[les_id] = mod_id
                     existing_row = existing_lessons.get(les_id)
                     if existing_row is not None:
                         les_doc = deepcopy(existing_row.doc)
+                        changed = (
+                            les_doc.get("module_id") != mod_id
+                            or les_doc.get("title") != str(les_entry["title"])
+                            or les_doc.get("objective_ids") != list(les_entry["objective_ids"])
+                            or (
+                                "estimated_minutes" in les_entry
+                                and les_doc.get("estimated_minutes")
+                                != les_entry["estimated_minutes"]
+                            )
+                        )
                         les_doc["module_id"] = mod_id
                         les_doc["title"] = str(les_entry["title"])
                         les_doc["objective_ids"] = list(les_entry["objective_ids"])
                         if "estimated_minutes" in les_entry:
                             les_doc["estimated_minutes"] = les_entry["estimated_minutes"]
-                        les_meta = dict(les_doc.get("meta") or {})
-                        les_meta["version"] = existing_row.version
-                        les_doc["meta"] = les_meta
+                        if changed:
+                            existing_row.version += 1
+                            les_meta = dict(les_doc.get("meta") or {})
+                            les_meta["version"] = existing_row.version
+                            les_doc["meta"] = les_meta
                         self._validate("lesson", les_doc)
                         existing_row.module_id = mod_id
                         existing_row.order_index = m_idx * 100 + l_idx
                         existing_row.doc = les_doc
                         existing_row.updated_at = now
                     else:
-                        course.version = new_ver
                         starter = self._starter_lesson_doc(
                             course=course, module_id=mod_id, les_entry=les_entry, now=now
                         )
@@ -1244,16 +1402,32 @@ class CourseService:
                 if les_id not in kept_lesson_ids:
                     session.delete(row)
 
-            # Remove assessment items bound only to deleted modules, and clear dangling lesson_id.
+            # Sync moved lessons' assessment items, drop deleted module items, clear lesson_id.
             for item_row in session.scalars(
                 select(AssessmentItemRow).where(AssessmentItemRow.course_id == course_id)
             ).all():
-                if item_row.module_id not in valid_module_ids:
+                if item_row.lesson_id and item_row.lesson_id in lesson_target_module:
+                    target_mod = lesson_target_module[item_row.lesson_id]
+                    if item_row.module_id != target_mod:
+                        item_doc = deepcopy(item_row.doc)
+                        item_row.version += 1
+                        item_row.module_id = target_mod
+                        item_doc["module_id"] = target_mod
+                        item_meta = dict(item_doc.get("meta") or {})
+                        item_meta["version"] = item_row.version
+                        item_doc["meta"] = item_meta
+                        item_row.doc = item_doc
+                        item_row.updated_at = now
+                elif item_row.module_id not in valid_module_ids:
                     session.delete(item_row)
                 elif item_row.lesson_id and item_row.lesson_id not in kept_lesson_ids:
                     item_doc = deepcopy(item_row.doc)
                     item_doc.pop("lesson_id", None)
+                    item_row.version += 1
                     item_row.lesson_id = None
+                    item_meta = dict(item_doc.get("meta") or {})
+                    item_meta["version"] = item_row.version
+                    item_doc["meta"] = item_meta
                     item_row.doc = item_doc
                     item_row.updated_at = now
 
@@ -1341,6 +1515,18 @@ class CourseService:
             if "estimated_minutes" in body and body["estimated_minutes"] is not None:
                 candidate["estimated_minutes"] = body["estimated_minutes"]
             self._validate("lesson", candidate)
+            valid_objs = {str(o["id"]) for o in existing_course_doc["frame"].get("objectives", [])}
+            bad_objs = [oid for oid in candidate["objective_ids"] if oid not in valid_objs]
+            if bad_objs:
+                raise CourseValidationError(
+                    f"Unknown objective_id(s): {bad_objs}",
+                    [
+                        {
+                            "path": "$.objective_ids",
+                            "message": f"Unknown objective_id(s): {bad_objs}",
+                        }
+                    ],
+                )
 
             lesson_row.version = new_lesson_ver
             lesson_row.doc = candidate
@@ -1417,6 +1603,12 @@ class CourseService:
             if "claims" in body:
                 candidate["claims"] = self._verify_client_claims(body["claims"], pack)
             self._validate("assessment-item", candidate)
+            course_lesson_ids = set(
+                session.scalars(select(LessonRow.id).where(LessonRow.course_id == course_id)).all()
+            )
+            self._validate_assessment_cross_refs(
+                candidate, course_doc=existing_course_doc, lesson_ids=course_lesson_ids
+            )
 
             max_order = (
                 session.scalars(
@@ -1510,6 +1702,12 @@ class CourseService:
             if "claims" in body:
                 candidate["claims"] = self._verify_client_claims(body["claims"], pack)
             self._validate("assessment-item", candidate)
+            course_lesson_ids = set(
+                session.scalars(select(LessonRow.id).where(LessonRow.course_id == course_id)).all()
+            )
+            self._validate_assessment_cross_refs(
+                candidate, course_doc=existing_course_doc, lesson_ids=course_lesson_ids
+            )
 
             item_row.module_id = target_module
             item_row.lesson_id = str(candidate["lesson_id"]) if candidate.get("lesson_id") else None
@@ -1711,7 +1909,15 @@ class CourseService:
 
             prev_round = int((course.qa_report_doc.get("review") or {}).get("round", 0))
             next_round = prev_round + 1
-            self_approval = course.created_by == actor.id if course.created_by else False
+            started_by_actor = (
+                session.execute(
+                    select(RunRow.id)
+                    .where(RunRow.course_id == course.id, RunRow.started_by == actor.id)
+                    .limit(1)
+                ).first()
+                is not None
+            )
+            self_approval = bool((course.created_by == actor.id) or started_by_actor)
             review_doc: dict[str, Any] = {
                 "status": decision,
                 "reviewer_id": actor.id,

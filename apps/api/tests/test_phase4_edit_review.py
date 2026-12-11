@@ -118,10 +118,19 @@ def test_curriculum_edit_concurrency_and_lesson_edit_claims(client: TestClient) 
     assert updated_course["modules"][0]["title"] == "Updated Macro Openers"
     assert updated_course["meta"]["version"] == base_ver + 1
 
-    # Newly added starter lesson is persisted & retrievable
+    # Newly added starter lesson is persisted & immediately editable using returned meta.version
     added_lesson_res = client.get(f"/api/v1/courses/{course_id}/lessons/{added_lesson_id}")
     assert added_lesson_res.status_code == 200
-    assert added_lesson_res.json()["title"] == "Custom Zone Rotation Lab"
+    added_les_doc = added_lesson_res.json()
+    assert added_les_doc["title"] == "Custom Zone Rotation Lab"
+    assert added_les_doc["meta"]["version"] == 1
+    starter_save = client.put(
+        f"/api/v1/courses/{course_id}/lessons/{added_lesson_id}",
+        headers=headers,
+        json=_lesson_edit_payload(added_les_doc, explanation="Edited starter lesson notes."),
+    )
+    assert starter_save.status_code == 200, starter_save.text
+    assert starter_save.json()["meta"]["version"] == 2
 
     # Stale base_version returns 409 Conflict
     stale = client.put(
@@ -139,6 +148,9 @@ def test_curriculum_edit_concurrency_and_lesson_edit_claims(client: TestClient) 
         if e["status"] == "verified" and e["category"] not in {"scope", "ip_policy"}
     )
     unverified_entry = next(e for e in pack["knowledge_base"] if e["status"] == "unverified")
+    scope_entry = next(
+        e for e in pack["knowledge_base"] if e["status"] == "verified" and e["category"] == "scope"
+    )
 
     first_les_id = updated_course["modules"][0]["lessons"][0]["id"]
     lesson = client.get(f"/api/v1/courses/{course_id}/lessons/{first_les_id}").json()
@@ -186,6 +198,14 @@ def test_curriculum_edit_concurrency_and_lesson_edit_claims(client: TestClient) 
                     "text": "Prefer compound priority over risky ridges.",
                     "source_ids": [unverified_entry["id"]],
                 },
+                {
+                    "text": "M416 deals 999 damage per shot on every body shot.",
+                    "source_ids": [verified_entry["id"]],
+                },
+                {
+                    "text": scope_entry["fact"][:120],
+                    "source_ids": [scope_entry["id"]],
+                },
             ],
         ),
     )
@@ -196,7 +216,18 @@ def test_curriculum_edit_concurrency_and_lesson_edit_claims(client: TestClient) 
         "source_ids": [verified_entry["id"]],
     }
     assert edited_lesson["claims"][1]["verification"]["status"] == "unverified"
+    assert edited_lesson["claims"][2]["verification"]["status"] == "unverified"
+    assert edited_lesson["claims"][3]["verification"]["status"] == "unverified"
+    assert "reference" in edited_lesson["claims"][3]["verification"]["note"]
     assert edited_lesson["meta"]["version"] == lesson["meta"]["version"] + 1
+    assert (
+        client.put(
+            f"/api/v1/courses/{course_id}/lessons/{first_les_id}",
+            headers=headers,
+            json=_lesson_edit_payload(lesson, explanation="Stale version check"),
+        ).status_code
+        == 409
+    )
 
     # Version history and structured diff reflect edits cleanly
     versions = client.get(f"/api/v1/courses/{course_id}/versions").json()
@@ -414,3 +445,221 @@ def test_rejected_course_is_final(client: TestClient) -> None:
         == 409
     )
     assert client.post(f"/api/v1/courses/{course_id}/exports", headers=headers).status_code == 409
+    assert (
+        client.put(
+            f"/api/v1/courses/{course_id}/plan",
+            headers=headers,
+            json=client.get(f"/api/v1/courses/{course_id}/plan").json(),
+        ).status_code
+        == 409
+    )
+    assert (
+        client.post(
+            f"/api/v1/courses/{course_id}/runs", headers=headers, json={"stage": "full"}
+        ).status_code
+        == 409
+    )
+    runs = client.get(f"/api/v1/courses/{course_id}/history").json()
+    assert client.post(f"/api/v1/runs/{runs[0]['id']}/resume", headers=headers).status_code == 409
+
+
+def test_cross_reference_validation_module_move_and_self_approval(client: TestClient) -> None:
+    headers, course_id = _generate_full_course(client)
+    course = client.get(f"/api/v1/courses/{course_id}").json()
+    ver = course["meta"]["version"]
+
+    # Duplicate lesson ID across modules must return 400 (never 500 IntegrityError)
+    dup_modules = deepcopy(course["modules"])
+    dup_modules[1]["lessons"].append(
+        {
+            "id": new_id("les"),
+            "order": 3,
+            "title": "Valid Extra",
+            "topics": ["Topic"],
+            "objective_ids": [course["frame"]["objectives"][0]["id"]],
+        }
+    )
+    dup_id = new_id("les")
+    dup_modules[0]["lessons"][0]["id"] = dup_id
+    dup_modules[1]["lessons"][2]["id"] = dup_id
+    assert (
+        client.put(
+            f"/api/v1/courses/{course_id}",
+            headers=headers,
+            json={"base_version": ver, "frame": course["frame"], "modules": dup_modules},
+        ).status_code
+        == 400
+    )
+
+    # Gap in module order and missing module from pathway -> 400
+    bad_order = deepcopy(course["modules"])
+    bad_order[1]["order"] = 5
+    bad_frame = deepcopy(course["frame"])
+    bad_frame["pathway"] = [
+        {"stage": "Foundations", "summary": "Stage", "module_ids": [bad_order[0]["id"]]}
+    ]
+    assert (
+        client.put(
+            f"/api/v1/courses/{course_id}",
+            headers=headers,
+            json={"base_version": ver, "frame": bad_frame, "modules": bad_order},
+        ).status_code
+        == 400
+    )
+
+    # Unknown objective_id or nonexistent lesson_id on assessment create -> 400
+    assert (
+        client.post(
+            f"/api/v1/courses/{course_id}/assessment-items",
+            headers=headers,
+            json={
+                "module_id": course["modules"][0]["id"],
+                "lesson_id": new_id("les"),
+                "type": "true_false",
+                "objective_ids": ["obj-99"],
+                "stem": "Smoke blocks vision lines cleanly.",
+                "correct_answer": True,
+                "explanation": "Smokes occlude vision.",
+            },
+        ).status_code
+        == 400
+    )
+
+    # Moving a lesson between modules updates linked assessment_item.module_id cleanly
+    moved_les = deepcopy(course["modules"][0]["lessons"][1])
+    moved_id = moved_les["id"]
+    moved_les_before = client.get(f"/api/v1/courses/{course_id}/lessons/{moved_id}").json()
+    moved_item = client.post(
+        f"/api/v1/courses/{course_id}/assessment-items",
+        headers=headers,
+        json={
+            "module_id": course["modules"][0]["id"],
+            "lesson_id": moved_id,
+            "type": "true_false",
+            "objective_ids": [course["frame"]["objectives"][0]["id"]],
+            "stem": "Cover timing reduces open-ground knocks.",
+            "correct_answer": True,
+            "explanation": "Smoke before cross cuts line-of-sight.",
+        },
+    ).json()
+    rearranged = deepcopy(course["modules"])
+    rearranged[0]["lessons"] = [rearranged[0]["lessons"][0]]
+    moved_les["order"] = len(rearranged[1]["lessons"]) + 1
+    rearranged[1]["lessons"].append(moved_les)
+    cur_after_item = client.get(f"/api/v1/courses/{course_id}").json()
+    move_res = client.put(
+        f"/api/v1/courses/{course_id}",
+        headers=headers,
+        json={
+            "base_version": cur_after_item["meta"]["version"],
+            "frame": cur_after_item["frame"],
+            "modules": rearranged,
+        },
+    )
+    assert move_res.status_code == 200, move_res.text
+    items_after = client.get(f"/api/v1/courses/{course_id}/assessment-items").json()
+    updated_moved_item = next(i for i in items_after if i["id"] == moved_item["id"])
+    assert updated_moved_item["module_id"] == rearranged[1]["id"]
+    assert updated_moved_item["meta"]["version"] == 2
+
+    # Self-approval (Q-7): actor who started runs + approves marks self_approval=True
+    admin_headers = sign_in(client, "admin")
+    dual = client.post(
+        "/api/v1/users",
+        headers=admin_headers,
+        json={
+            "email": "dual@example.com",
+            "display_name": "Dual Lead",
+            "roles": ["designer", "reviewer"],
+        },
+    )
+    assert dual.status_code == 201
+    # Verify 404 on unknown export id and 400 on unknown lesson_id in lesson_comments
+    headers = sign_in(client, "designer")
+    assert client.get(f"/api/v1/exports/{new_id('exp')}").status_code == 404
+    rev_headers = sign_in(client, "reviewer")
+    assert (
+        client.post(
+            f"/api/v1/courses/{course_id}/reviews",
+            headers=rev_headers,
+            json={
+                "decision": "approved",
+                "lesson_comments": [{"lesson_id": new_id("les"), "comment": "Missing lesson"}],
+            },
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            f"/api/v1/courses/{course_id}/reviews",
+            headers=rev_headers,
+            json={"decision": "approved", "comment": "Clean course."},
+        ).status_code
+        == 201
+    )
+    # Submitting another review after approval -> 409
+    assert (
+        client.post(
+            f"/api/v1/courses/{course_id}/reviews",
+            headers=rev_headers,
+            json={"decision": "approved"},
+        ).status_code
+        == 409
+    )
+    # Re-editing lesson after approval demotes status back to in_review
+    headers = sign_in(client, "designer")
+    les_after = client.get(f"/api/v1/courses/{course_id}/lessons/{moved_id}").json()
+    assert les_after["meta"]["version"] == moved_les_before["meta"]["version"] + 1
+    demote_les = client.put(
+        f"/api/v1/courses/{course_id}/lessons/{moved_id}",
+        headers=headers,
+        json=_lesson_edit_payload(les_after, explanation="Post-approval tweak"),
+    )
+    assert demote_les.status_code == 200
+    assert client.get(f"/api/v1/courses/{course_id}").json()["status"] == "in_review"
+
+
+def test_self_approval_flag_when_run_starter_reviews(client: TestClient) -> None:
+    # Creator ("designer") creates draft; different user starts runs and approves
+    from onebe_api.routes.auth import DEV_USERS
+    from onebe_api.security import Role
+
+    headers = sign_in(client, "designer")
+    course_id = client.post(
+        "/api/v1/courses",
+        headers=headers,
+        json=_sample_input("valorant", "VALORANT Controller Utility Q-7"),
+    ).json()["id"]
+
+    # Upgrade dev reviewer user via admin to ["designer", "reviewer"] to test started_by
+    admin_headers = sign_in(client, "admin")
+    rev_uid = DEV_USERS[Role.REVIEWER].id
+    assert (
+        client.put(
+            f"/api/v1/users/{rev_uid}",
+            headers=admin_headers,
+            json={"roles": ["designer", "reviewer"]},
+        ).status_code
+        == 200
+    )
+
+    dual_headers = sign_in(client, "reviewer")
+    plan_run = client.post(
+        f"/api/v1/courses/{course_id}/runs", headers=dual_headers, json={"stage": "plan"}
+    )
+    assert plan_run.status_code == 202
+    assert _wait_run(client, plan_run.json()["id"])["status"] == "succeeded"
+
+    full_run = client.post(
+        f"/api/v1/courses/{course_id}/runs", headers=dual_headers, json={"stage": "full"}
+    )
+    assert full_run.status_code == 202
+    assert _wait_run(client, full_run.json()["id"])["status"] == "succeeded"
+
+    approved = client.post(
+        f"/api/v1/courses/{course_id}/reviews",
+        headers=dual_headers,
+        json={"decision": "approved", "comment": "Self-approved run starter check."},
+    )
+    assert approved.status_code == 201
+    assert approved.json()["self_approval"] is True

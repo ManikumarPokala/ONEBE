@@ -110,12 +110,11 @@ def verify_claims(
     *,
     pack: GamePack,
     registry: GamePackRegistry,
-    allow_explicit_sources: bool = False,
     reject_unknown_sources: bool = False,
 ) -> list[dict[str, Any]]:
     """Server-owned verification of game claims against verified Game Pack KB entries (PRD §8)."""
     allowed_ids = pack.verified_source_ids()
-    all_kb_ids = {entry.id for entry in pack.knowledge_base}
+    kb_by_id = {entry.id: entry for entry in pack.knowledge_base}
     verified: list[dict[str, Any]] = []
     unknown: list[str] = []
     for idx, item in enumerate(raw_claims):
@@ -131,18 +130,15 @@ def verify_claims(
         ]
         if reject_unknown_sources:
             for sid in proposed:
-                if sid not in all_kb_ids:
+                if sid not in kb_by_id:
                     unknown.append(f"claims[{idx}]: {sid}")
-        if allow_explicit_sources:
-            accepted = list(dict.fromkeys(sid for sid in proposed if sid in allowed_ids))
-        else:
-            matched_ids = {
-                entry.id
-                for entry in registry.find_matching_kb_entries(pack.id, text, verified_only=True)
-            }
-            accepted = list(
-                dict.fromkeys(sid for sid in proposed if sid in allowed_ids and sid in matched_ids)
-            )
+        matched_ids = {
+            entry.id
+            for entry in registry.find_matching_kb_entries(pack.id, text, verified_only=True)
+        }
+        accepted = list(
+            dict.fromkeys(sid for sid in proposed if sid in allowed_ids and sid in matched_ids)
+        )
         if accepted:
             verified.append(
                 {
@@ -151,14 +147,27 @@ def verify_claims(
                 }
             )
         else:
-            note = (
-                "Cited Game Pack entry is itself unverified; keep flagged until verified."
-                if proposed and all(sid in all_kb_ids for sid in proposed)
-                else (
+            cited_entries = [kb_by_id[sid] for sid in proposed if sid in kb_by_id]
+            if cited_entries and all(
+                e.status == "verified" and e.category in {"scope", "ip_policy"}
+                for e in cited_entries
+            ):
+                note = (
+                    "Cited Game Pack reference or IP-policy entry cannot verify a factual "
+                    "game claim; cite a verified game-fact entry."
+                )
+            elif cited_entries and any(e.status == "unverified" for e in cited_entries):
+                note = "Cited Game Pack entry is itself unverified; keep flagged until verified."
+            elif cited_entries:
+                note = (
+                    "Cited Game Pack entry does not support this claim's text; "
+                    "verify before publishing."
+                )
+            else:
+                note = (
                     "No verified Game Pack knowledge-base entry supports this claim; "
                     "verify before publishing."
                 )
-            )
             verified.append(
                 {
                     "text": text,
