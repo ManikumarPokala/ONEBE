@@ -7,6 +7,7 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
+- Phase 3 delivery report (`docs/delivery/sprints/PHASE_3_REPORT.md`), traceability evidence updates (`docs/delivery/TRACEABILITY.md` across `E01-S03`, `E02`, `E03`, `E04`, `E05`, `E06`, `E07`, `E08`, `E10-S01`, `E18-S01`–`S02`), and `B-010` local Phase 3 benchmark reference in `docs/delivery/BLOCKERS.md`, confirming **$0** GCP spend and stopping for PO review prior to Phase 4.
 - Phase 3.4 Web UI wiring and 3-game Playwright + axe E2E journey (`apps/web/`, E05-S02, E06-S02, E07-S01–E07-S05, E08-S01–E08-S02, E10-S01):
   - Extended `apps/web/src/api.ts` and `screens/types.ts` for all OpenAPI `0.4.0` game-pack, course, plan, run/resume, lesson, assessment, and QA report endpoints.
   - Wired live pages (`ShellLayout`, `Home` / S02, `CourseWizardPage` / S03, `PlanReviewPage` / S04, `GenerationMonitorPage` / S05 with failed-run resume, `CourseOverviewPage` / S06, and connected `CourseSubPages` reusing S07/S08/S09/S12/S13/S15) in `apps/web/src/App.tsx` with Role-based access control (`S22AccessDenied`) and zero dead navigation links while leaving Storybook visual baselines untouched.
