@@ -71,6 +71,11 @@ EXCEPTIONS: dict[tuple[str, str], Exception_] = {
         None,
         "Binary build of psycopg, used unmodified in internal services (ADR 0003)",
     ),
+    ("python", "psycopg-pool"): Exception_(
+        "LGPL-3.0-only",
+        None,
+        "psycopg connection pool, required by Procrastinate; unmodified, internal (ADR 0004)",
+    ),
     # services/media (ADR 0007, ADR 0014). The metadata of each is free text the parser cannot
     # judge, so each is pinned to the version whose LICENSE files were reviewed.
     ("python", "pyglet"): Exception_(

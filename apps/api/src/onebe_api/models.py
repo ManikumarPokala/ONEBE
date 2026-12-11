@@ -184,6 +184,11 @@ class RunRow(Base):
     target_kind: Mapped[str | None] = mapped_column(String(32), nullable=True)
     target_id: Mapped[str | None] = mapped_column(String(72), nullable=True)
     instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Regeneration runs: the run whose step graph was copied, and the step keys regenerated.
+    parent_run_id: Mapped[str | None] = mapped_column(
+        String(72), ForeignKey("runs.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    target_step_keys: Mapped[list[str] | None] = mapped_column(JSONDoc, nullable=True)
     telemetry: Mapped[dict[str, Any]] = mapped_column(JSONDoc, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, index=True
@@ -201,7 +206,11 @@ class RunStepRow(Base):
         String(72), ForeignKey("runs.id", ondelete="CASCADE"), nullable=False, index=True
     )
     step_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    # Contract agent role (Run.steps[].agent) and the registered implementation that runs it.
     agent: Mapped[str] = mapped_column(String(48), nullable=False)
+    agent_name: Mapped[str] = mapped_column(String(80), nullable=False, default="")
+    params: Mapped[dict[str, Any]] = mapped_column(JSONDoc, nullable=False, default=dict)
+    output_schema: Mapped[str | None] = mapped_column(String(120), nullable=True)
     order_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     depends_on: Mapped[list[str]] = mapped_column(JSONDoc, nullable=False, default=list)
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
@@ -213,6 +222,13 @@ class RunStepRow(Base):
     telemetry: Mapped[dict[str, Any]] = mapped_column(JSONDoc, nullable=False, default=dict)
     lease_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+    lease_owner: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Earliest time the next attempt may run (retry backoff).
+    available_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Regeneration runs: the step whose output this row carries over or replaces.
+    source_step_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("run_steps.id", ondelete="SET NULL"), nullable=True
     )
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
