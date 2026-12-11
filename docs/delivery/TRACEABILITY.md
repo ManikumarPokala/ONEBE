@@ -163,19 +163,19 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 ### E15 Brand and design system [ws:experience] — Phase 2 — §11
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
-| E15-S01 | Brand identity | Logo and variations, app icon and favicon in `design/brand/`. Free-licensed fonts recorded | |
-| E15-S02 | Design tokens and design system doc | Colour, type, spacing, radius, shadow and motion tokens live in `design/` and are consumed by the frontend. `docs/DESIGN_SYSTEM.md` documents tokens, component specs, the Lucide usage guide and WCAG 2.2 AA rules. Colour pairs meet AA contrast (automated check) | |
-| E15-S03 | Component library | Components in code with a visual catalogue and visual regression tests | |
-| E15-S04 | Video and slide templates | A video template renders a sample title, bullet and schematic-map scene. A slide template renders a sample PPTX and PDF. Both use the brand tokens, every asset's licence is recorded in `docs/THIRD_PARTY_LICENSES.md`, and the samples are included in the Phase 2 approval pack | |
-| E15-S05 | Icon and illustration usage | Lucide usage guide, empty-state illustrations. No emoji or placeholder icons | |
-| E15-S06 | PO design approval | PO approves brand and designs at the end of Phase 2 (hard stop 1) | |
-| E15-S07 | User research and personas [ws:product] | Personas for Admin, Course Designer, Domain Reviewer and Viewer, each marked as based on the PRD and public research only until validated with GG Life users. No invented interviews | |
-| E15-S08 | Wireframes and high-fidelity designs | Every v1 screen in PRD §10 has a wireframe and a high-fidelity design, including loading, empty, error and success states. Part of the Phase 2 approval pack | |
+| E15-S01 | Brand identity | Logo and variations, app icon and favicon in `design/brand/`. Free-licensed fonts recorded | #33 (merged 9fb74cd): `design/brand/`, `build_logo.py`, `check_contrast.py`, `preview/brand-board.png`, Archivo OFL-1.1 |
+| E15-S02 | Design tokens and design system doc | Colour, type, spacing, radius, shadow and motion tokens live in `design/` and are consumed by the frontend. `docs/DESIGN_SYSTEM.md` documents tokens, component specs, the Lucide usage guide and WCAG 2.2 AA rules. Colour pairs meet AA contrast (automated check) | #34 (merged 63b881b): `design/tokens/tokens.json`, `build.py --check` (26 contrast rules), `docs/DESIGN_SYSTEM.md`, ADR 0012 |
+| E15-S03 | Component library | Components in code with a visual catalogue and visual regression tests | #35 (merged 2491a73) and #37 (merged 6e5bacd): `apps/web/src/components/`, Storybook 11 (313 stories), CI Visual regression (313 axe, 19 behaviour, 312 Linux baselines), ADR 0013 |
+| E15-S04 | Video and slide templates | A video template renders a sample title, bullet and schematic-map scene. A slide template renders a sample PPTX and PDF. Both use the brand tokens, every asset's licence is recorded in `docs/THIRD_PARTY_LICENSES.md`, and the samples are included in the Phase 2 approval pack | #36 (merged 03ce7d4): `services/media/` (Manim CE, FFmpeg, python-pptx, ReportLab; 119 tests), 14 stills in `design/templates/samples/`, ADR 0014, `THIRD_PARTY_LICENSES.md` |
+| E15-S05 | Icon and illustration usage | Lucide usage guide, empty-state illustrations. No emoji or placeholder icons | #35 (merged 2491a73) and #37 (merged 6e5bacd): `apps/web/src/components/icons.ts` (61 Lucide icons), `DESIGN_SYSTEM.md` §4, 5 schematic empty-state illustrations |
+| E15-S06 | PO design approval | PO approves brand and designs at the end of Phase 2 (hard stop 1) | Awaiting PO approval (hard stop 1; B-012; `docs/delivery/sprints/PHASE_2_REPORT.md`) |
+| E15-S07 | User research and personas [ws:product] | Personas for Admin, Course Designer, Domain Reviewer and Viewer, each marked as based on the PRD and public research only until validated with GG Life users. No invented interviews | #29 (merged 3dbbfbe): `docs/research/USER_RESEARCH.md` |
+| E15-S08 | Wireframes and high-fidelity designs | Every v1 screen in PRD §10 has a wireframe and a high-fidelity design, including loading, empty, error and success states. Part of the Phase 2 approval pack | #37 (merged 6e5bacd): `docs/design/WIREFRAMES.md`, `docs/design/SCREENS.md`, `apps/web/src/screens/` (S01–S23, 160 stories, 312 Linux baselines) |
 
 ### E16 Application shell and journey [ws:experience] — Phases 2–6 — §10, Rule 2
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
-| E16-S01 | Journey map and IA | `docs/UI_UX_GUIDELINES.md` maps sign-in to export. Every screen has an entry, a next step and an exit | |
+| E16-S01 | Journey map and IA | `docs/UI_UX_GUIDELINES.md` maps sign-in to export. Every screen has an entry, a next step and an exit | #31 (merged e790f1f): `docs/UI_UX_GUIDELINES.md` (S01–S23, journeys J1–J6, gaps G1–G12) |
 | E16-S02 | App shell and navigation | Every v1 screen is reachable from the main navigation or a logical step in the flow. No orphan pages | |
 | E16-S03 | Screen states | Every screen has loading, empty, error and success states | |
 | E16-S04 | Accessibility | Meets WCAG 2.2 AA: automated axe checks report no violations on every screen, keyboard-only journeys pass end to end, focus is visible and not obscured, targets are at least 24×24 px, and AA contrast holds. A manual screen-reader pass is recorded per release | |

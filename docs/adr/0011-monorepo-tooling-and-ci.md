@@ -35,7 +35,8 @@ Option A.
 | Contracts | schema, example and OpenAPI tests |
 | Web | ESLint, `tsc -b`, Vitest, production build |
 | End-to-end | Playwright journey (sign-in → home → sign-out, not-found → home) with axe checks |
-| Media templates | `services/media`: ruff, mypy strict, unit tests, then render tests (Manim scenes, FFmpeg assembly checked with ffprobe, frame-hash determinism, loudness). Not a required check until it has run green on `main` |
+| Visual regression | Storybook 11 static build, axe over every story (zero violations), Playwright keyboard/pointer behaviour suite, and screenshot comparison against committed Linux baselines (ADR 0013) |
+| Media templates | `services/media`: ruff, mypy strict, unit tests, then render tests (Manim scenes, FFmpeg assembly checked with ffprobe, frame-hash determinism, loudness) |
 | Docker Compose | `docker compose config`, then `up --wait`; `/health`, `/ready` with Postgres, and the web app through its proxy |
 | Security and policy | gitleaks over the full history; OSV-Scanner on all lockfiles; pip-audit on the locked requirements, with hashes (apps/api, contracts, services/media); `pnpm audit` at high and above; tests for the policy scripts; licence gate; no-paid-AI check; brand colour contrast; brand SVGs match their generator; design tokens up to date (with contrast rules); zizmor workflow lint |
 
@@ -57,7 +58,7 @@ Scanner choices:
 - The web image is for local development only, running the Vite dev server. How the production web build is served is decided in Phase 3 with the deployment work.
 - Compose binds every port to 127.0.0.1, and its database credential is a local-only throwaway.
 
-**Branch protection.** The six CI jobs are required status checks on `main` (strict, admins included, linear history, no force pushes), which resolves B-005.
+**Branch protection.** All eight CI jobs (API, Contracts, Web, End-to-end, Visual regression, Media templates, Docker Compose, Security and policy) are required status checks on `main` (strict, admins included, linear history, no force pushes), resolving B-005 and B-011.
 
 ## Consequences
 - Every gate can be run locally with the same commands, as listed in the README.
