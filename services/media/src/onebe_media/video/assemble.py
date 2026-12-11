@@ -233,9 +233,10 @@ def _timestamp(seconds: float) -> str:
 
 
 def _cue_text(text: str) -> str:
-    """Cue payload: one line, with ``&``, ``<`` and ``>`` escaped (WebVTT cue text rules),
-    which also keeps a literal ``-->`` from ending the cue."""
-    flat = " ".join(text.split())
+    """Cue payload: preserve explicit line breaks (up to 2 lines), with ``&``, ``<`` and
+    ``>`` escaped (WebVTT cue text rules), keeping literal ``-->`` from ending the cue."""
+    lines = [" ".join(line.split()) for line in text.splitlines() if line.strip()]
+    flat = "\n".join(lines) if lines else " ".join(text.split())
     return flat.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 

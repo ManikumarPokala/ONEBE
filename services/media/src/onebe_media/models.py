@@ -78,9 +78,86 @@ class TacticalMap(_Strict):
 
     kind: Literal["tactical_map"] = "tactical_map"
     title: Annotated[str, StringConstraints(max_length=100, pattern=r"\S")] | None = None
-    zones: Annotated[list[Zone], Field(max_length=30)]
-    markers: Annotated[list[Marker], Field(max_length=30)]
-    paths: Annotated[list[MapPath], Field(max_length=20)]
+    zones: Annotated[list[Zone], Field(max_length=30)] = []
+    markers: Annotated[list[Marker], Field(max_length=30)] = []
+    paths: Annotated[list[MapPath], Field(max_length=20)] = []
+
+
+DiagramLayout = Literal["flow_lr", "flow_tb", "cycle", "tree", "radial"]
+
+
+class DiagramNode(_Strict):
+    id: ElementId
+    label: Label
+    icon: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")] | None = None
+
+
+class DiagramEdge(_Strict):
+    id: ElementId
+    from_id: ElementId = Field(alias="from")
+    to: ElementId
+    label: Label | None = None
+
+    model_config = ConfigDict(extra="forbid", frozen=True, populate_by_name=True)
+
+
+class DiagramVisual(_Strict):
+    kind: Literal["diagram"] = "diagram"
+    title: Annotated[str, StringConstraints(max_length=100, pattern=r"\S")] | None = None
+    layout: DiagramLayout
+    nodes: Annotated[list[DiagramNode], Field(min_length=1, max_length=12)]
+    edges: Annotated[list[DiagramEdge], Field(max_length=24)] = []
+
+
+ChartType = Literal["bar", "line", "stacked_bar"]
+
+
+class ChartSeries(_Strict):
+    id: ElementId
+    name: Annotated[str, StringConstraints(min_length=1, max_length=40, pattern=r"\S")]
+    values: Annotated[list[float], Field(min_length=1, max_length=20)]
+
+
+class ChartVisual(_Strict):
+    kind: Literal["chart"] = "chart"
+    chart_type: ChartType
+    title: Annotated[str, StringConstraints(min_length=1, max_length=100, pattern=r"\S")]
+    x_label: Annotated[str, StringConstraints(max_length=60, pattern=r"\S")] | None = None
+    y_label: Annotated[str, StringConstraints(max_length=60, pattern=r"\S")] | None = None
+    categories: Annotated[
+        list[Annotated[str, StringConstraints(max_length=40, pattern=r"\S")]], Field(max_length=20)
+    ] = []
+    series: Annotated[list[ChartSeries], Field(min_length=1, max_length=6)]
+
+
+ComparisonTone = Literal["neutral", "do", "dont"]
+
+
+class ComparisonColumn(_Strict):
+    id: ElementId
+    heading: Annotated[str, StringConstraints(min_length=1, max_length=60, pattern=r"\S")]
+    tone: ComparisonTone = "neutral"
+    points: Annotated[
+        list[Annotated[str, StringConstraints(min_length=1, max_length=100, pattern=r"\S")]],
+        Field(min_length=1, max_length=5),
+    ]
+
+
+class ComparisonVisual(_Strict):
+    kind: Literal["comparison"] = "comparison"
+    title: Annotated[str, StringConstraints(max_length=100, pattern=r"\S")] | None = None
+    left: ComparisonColumn
+    right: ComparisonColumn
+
+
+CalloutTone = Literal["tip", "warning", "key_point"]
+
+
+class CalloutVisual(_Strict):
+    kind: Literal["callout"] = "callout"
+    text: Annotated[str, StringConstraints(min_length=1, max_length=200, pattern=r"\S")]
+    tone: CalloutTone
+    icon: Annotated[str, StringConstraints(pattern=r"^[a-z0-9-]{1,40}$")] | None = None
 
 
 # --- Template chrome ----------------------------------------------------------------------
@@ -95,14 +172,37 @@ class EndCard(_Strict):
     notice: Notice  # GAME_IP_POLICY guardrail 2: every lesson names a game
 
 
-Template = Literal["title_card", "objectives", "tactical_map", "key_points", "end_card"]
-Visual = TitleCard | BulletPoints | TacticalMap | EndCard
+Template = Literal[
+    "title_card",
+    "objectives",
+    "tactical_map",
+    "key_points",
+    "diagram",
+    "chart",
+    "comparison",
+    "callout",
+    "end_card",
+]
+Visual = (
+    TitleCard
+    | BulletPoints
+    | TacticalMap
+    | DiagramVisual
+    | ChartVisual
+    | ComparisonVisual
+    | CalloutVisual
+    | EndCard
+)
 
 _TEMPLATE_VISUAL: dict[str, type[BaseModel]] = {
     "title_card": TitleCard,
     "objectives": BulletPoints,
     "key_points": BulletPoints,
     "tactical_map": TacticalMap,
+    "diagram": DiagramVisual,
+    "chart": ChartVisual,
+    "comparison": ComparisonVisual,
+    "callout": CalloutVisual,
     "end_card": EndCard,
 }
 
@@ -133,24 +233,34 @@ _STORYBOARD_TEMPLATE = {
     "title_card": "title_card",
     "bullet_points": "key_points",
     "tactical_map": "tactical_map",
+    "diagram": "diagram",
+    "chart": "chart",
+    "comparison": "comparison",
+    "callout": "callout",
 }
 
 
-def scene_from_storyboard(scene: dict[str, Any], lesson_label: str | None = None) -> SceneSpec:
-    """Build a :class:`SceneSpec` from a storyboard-scene contract object.
-
-    Diagram, chart, comparison and callout visuals get their templates in Phase 5 (E11).
-    """
+def scene_from_storyboard(
+    scene: dict[str, Any],
+    lesson_label: str | None = None,
+    *,
+    duration_s: float | None = None,
+) -> SceneSpec:
+    """Build a :class:`SceneSpec` from a storyboard-scene contract object (all 7 visual kinds)."""
     visual = scene["visual"]
     kind = visual["kind"]
     if kind not in _STORYBOARD_TEMPLATE:
-        raise NotImplementedError(f"No brand template for storyboard visual {kind!r} yet")
+        raise NotImplementedError(f"Unsupported storyboard visual {kind!r}")
     template = _STORYBOARD_TEMPLATE[kind]
+    resolved_duration = (
+        float(duration_s) if duration_s is not None else float(scene.get("target_seconds", 8))
+    )
+    resolved_duration = max(3.0, min(90.0, resolved_duration))
     return SceneSpec(
         id=f"scene_{int(scene['order']):03d}",
         template=template,  # type: ignore[arg-type]
         visual=_TEMPLATE_VISUAL[template].model_validate(visual),  # type: ignore[arg-type]
-        duration_s=float(scene.get("target_seconds", 8)),
+        duration_s=resolved_duration,
         lesson_label=lesson_label,
     )
 

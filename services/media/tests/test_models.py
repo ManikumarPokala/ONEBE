@@ -69,7 +69,7 @@ def test_bullet_limits_follow_contract() -> None:
 
 
 def test_unsupported_storyboard_kind_is_explicit() -> None:
-    scene = {"order": 1, "visual": {"kind": "chart"}}
+    scene = {"order": 1, "visual": {"kind": "unknown_kind"}}
     with pytest.raises(NotImplementedError):
         scene_from_storyboard(scene)
 
