@@ -1,13 +1,14 @@
 openapi: 3.1.0
 info:
   title: ONEBE API
-  version: 0.3.0-draft
+  version: 0.4.0-draft
   summary: Internal API for the GG Life course generation tool.
   description: |
-    **Draft (Phase 3.2).** ONEBE HTTP API contract (`0.3.0-draft`). System, authentication
-    (dev sign-in and Google OIDC with PKCE), user allow-list management, audit logs, and game pack
-    discovery endpoints are implemented; remaining course, generation, review and export endpoints
-    are implemented incrementally across Phase 3–5. Request and response bodies reuse the JSON Schemas in `./schemas/`.
+    **Draft (Phase 3.3).** ONEBE HTTP API contract (`0.4.0-draft`). System, authentication,
+    user allow-list, audit logs, game packs, courses, plan review, durable generation runs
+    (start, poll, resume, history), lessons, assessments, and QA reports are implemented;
+    remaining editor edits, domain review decisions, media workspace, and export endpoints land in
+    Phases 4–6. Request and response bodies reuse the JSON Schemas in `./schemas/`.
 
     Conventions:
     - JSON bodies, snake_case fields, ISO 8601 UTC timestamps.
@@ -304,6 +305,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CoursePage" }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
     post:
       tags: [courses]
@@ -397,6 +399,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/v1/courses/{course_id}/runs:
     parameters:
       - $ref: "#/components/parameters/CourseId"
@@ -472,6 +475,25 @@ paths:
               schema: { $ref: "#/components/schemas/Run" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/runs/{run_id}/resume:
+    parameters:
+      - { name: run_id, in: path, required: true, schema: { $ref: "./schemas/common.schema.json#/$defs/id" } }
+    post:
+      tags: [generation]
+      operationId: resumeRun
+      summary: Resume a failed run from its failed or orphaned steps (without re-running succeeded steps)
+      x-onebe-roles: [designer]
+      responses:
+        "202":
+          description: Resumed run accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Run" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/v1/courses/{course_id}/lessons/{lesson_id}:
     parameters:
       - $ref: "#/components/parameters/CourseId"
@@ -1000,7 +1022,7 @@ components:
     CourseSummary:
       type: object
       additionalProperties: false
-      required: [id, title, topic, game, status, updated_at]
+      required: [id, title, topic, game, game_patch_version, status, updated_at]
       properties:
         id: { $ref: "./schemas/common.schema.json#/$defs/id" }
         title:
@@ -1009,6 +1031,7 @@ components:
           pattern: "\\S"
         topic: { type: string, pattern: "\\S" }
         game: { $ref: "./schemas/common.schema.json#/$defs/gamePackId" }
+        game_patch_version: { $ref: "./schemas/common.schema.json#/$defs/patchVersion" }
         status: { $ref: "./schemas/course.schema.json#/properties/status" }
         updated_at: { $ref: "./schemas/common.schema.json#/$defs/timestamp" }
     CoursePage:

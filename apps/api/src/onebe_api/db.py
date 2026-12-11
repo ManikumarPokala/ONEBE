@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import threading
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import ConnectionPoolEntry, StaticPool
 
 from onebe_api.models import Base
 
@@ -24,12 +26,36 @@ def _enable_sqlite_fks(dbapi_conn: object, _record: object) -> None:
         cur.close()
 
 
+class _SerializedStaticPool(StaticPool):
+    """Serialize shared :memory: SQLite connection checkouts across threads safely."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._checkout_lock = threading.RLock()
+
+    def _do_get(self) -> ConnectionPoolEntry:
+        self._checkout_lock.acquire()
+        try:
+            return super()._do_get()
+        except Exception:
+            self._checkout_lock.release()
+            raise
+
+    def _do_return_conn(self, record: ConnectionPoolEntry) -> None:
+        try:
+            super()._do_return_conn(record)
+        finally:
+            self._checkout_lock.release()
+
+
 def build_engine(url: str, *, pool_size: int = 5) -> Engine:
     """Create a SQLAlchemy engine for PostgreSQL or a SQLite test database."""
     if url.startswith("sqlite"):
         if ":memory:" in url:
             engine = create_engine(
-                url, connect_args={"check_same_thread": False}, poolclass=StaticPool
+                url,
+                connect_args={"check_same_thread": False},
+                poolclass=_SerializedStaticPool,
             )
         else:
             engine = create_engine(url, connect_args={"check_same_thread": False})

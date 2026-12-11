@@ -91,6 +91,10 @@ class Settings(BaseSettings):
     # staging and production, which use the GCP GPU server, and off locally, where no paid GPU
     # is used and 0 is recorded. Turning it off in a deployed environment is refused.
     model_count_gpu_seconds: bool | None = None
+    # Whether the API drains workflow runs in-process on a background worker thread instead of
+    # handing off solely to an external `onebe_api.worker` process. Defaults to True in local/test
+    # so API dev and E2E run out of the box, and False in staging/production (Cloud Run Jobs).
+    engine_inline_execution: bool | None = None
 
     _ephemeral_secret: str = PrivateAttr(default_factory=lambda: secrets.token_urlsafe(32))
 
@@ -184,6 +188,16 @@ class Settings(BaseSettings):
     @property
     def is_deployed(self) -> bool:
         return self.env in {Environment.STAGING, Environment.PRODUCTION}
+
+    @property
+    def inline_execution_enabled(self) -> bool:
+        if self.engine_inline_execution is not None:
+            return self.engine_inline_execution
+        return not self.is_deployed
+
+    @property
+    def model_endpoint_configured(self) -> bool:
+        return bool(self.model_base_url and self.model_id)
 
     @property
     def model_gpu_seconds_counted(self) -> bool:

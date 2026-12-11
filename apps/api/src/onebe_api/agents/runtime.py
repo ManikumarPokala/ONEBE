@@ -1,0 +1,938 @@
+"""Phase 3 runtime agents (Orchestrator through QA)."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from onebe_api.agents.schemas import (
+    ORCHESTRATOR_BRIEF_SCHEMA,
+    RESEARCH_BRIEF_SCHEMA,
+    llm_assignment_schema,
+    llm_curriculum_schema,
+    llm_lesson_schema,
+    llm_mcq_schema,
+    llm_plan_schema,
+    llm_short_answer_schema,
+)
+from onebe_api.engine import (
+    AgentContext,
+    AgentOutput,
+    AgentRegistry,
+    AgentRole,
+    PermanentAgentError,
+    StepSpec,
+    StepTelemetry,
+)
+from onebe_api.game_packs import GamePack, GamePackRegistry
+from onebe_api.llm import ModelClient, ModelConfigurationError, ModelError, ModelSchemaError
+from onebe_api.models import CourseRow, new_id, utcnow
+
+
+def _iso_utc() -> str:
+    return utcnow().isoformat().replace("+00:00", "Z")
+
+
+def _prompt_json(data: dict[str, Any]) -> str:
+    return "```json\n" + json.dumps(data, ensure_ascii=False, indent=2) + "\n```"
+
+
+def _step_telemetry(raw: dict[str, Any]) -> StepTelemetry:
+    return StepTelemetry(
+        tokens_in=int(raw.get("tokens_in", 0)),
+        tokens_out=int(raw.get("tokens_out", 0)),
+        gpu_seconds=float(raw.get("gpu_seconds", 0.0)),
+        render_seconds=0.0,
+        wall_seconds=float(raw.get("wall_seconds", 0.0)),
+    )
+
+
+def _call_model(
+    model: ModelClient,
+    *,
+    system: str,
+    user: str,
+    schema: dict[str, Any],
+    schema_name: str,
+    max_tokens: int = 2048,
+    temperature: float = 0.2,
+) -> tuple[dict[str, Any], StepTelemetry, str]:
+    try:
+        res = model.generate_json(
+            system=system,
+            user=user,
+            schema=schema,
+            schema_name=schema_name,
+            max_tokens=max_tokens,
+            temperature=temperature,
+        )
+    except (ModelConfigurationError, ModelSchemaError) as exc:
+        raise PermanentAgentError(str(exc)) from exc
+    except ModelError as exc:
+        if not exc.retryable:
+            raise PermanentAgentError(str(exc)) from exc
+        raise
+    return (
+        dict(res.document),
+        _step_telemetry(res.telemetry.as_step_telemetry()),
+        res.model_id,
+    )
+
+
+def _meta(context: AgentContext, model_id: str | None = None) -> dict[str, Any]:
+    doc: dict[str, Any] = {
+        "run_id": context.run_id,
+        "version": 1,
+        "generated_at": _iso_utc(),
+        "edited_by_human": False,
+    }
+    if model_id and model_id.strip():
+        doc["model_id"] = model_id
+    return doc
+
+
+def verify_claims(
+    raw_claims: Sequence[Mapping[str, Any]],
+    *,
+    pack: GamePack,
+    registry: GamePackRegistry,
+) -> list[dict[str, Any]]:
+    """Server-owned verification of game claims against verified Game Pack KB entries (PRD §8)."""
+    allowed_ids = pack.verified_source_ids()
+    verified: list[dict[str, Any]] = []
+    for item in raw_claims:
+        text = str(item.get("text", "")).strip()
+        if not text:
+            continue
+        if len(text) > 300:
+            text = text[:297].rstrip() + "..."
+        proposed = [
+            str(sid).strip()
+            for sid in (item.get("source_ids") or [])
+            if isinstance(sid, str) and sid.strip()
+        ]
+        matched_ids = {
+            entry.id
+            for entry in registry.find_matching_kb_entries(pack.id, text, verified_only=True)
+        }
+        accepted = list(
+            dict.fromkeys(sid for sid in proposed if sid in allowed_ids and sid in matched_ids)
+        )
+        if accepted:
+            verified.append(
+                {
+                    "text": text,
+                    "verification": {"status": "verified", "source_ids": accepted},
+                }
+            )
+        else:
+            verified.append(
+                {
+                    "text": text,
+                    "verification": {
+                        "status": "unverified",
+                        "note": (
+                            "No verified Game Pack knowledge-base entry supports this claim; "
+                            "verify before publishing."
+                        ),
+                    },
+                }
+            )
+    return verified
+
+
+def _dedupe_str_list(values: Sequence[str], *, min_items: int = 1) -> list[str]:
+    result = list(dict.fromkeys(str(v).strip() for v in values if str(v).strip()))
+    return result if len(result) >= min_items else list(values)
+
+
+class OrchestratorAgent:
+    """Loads the course inputs, approved plan (if any), and pre-allocated step IDs."""
+
+    name = "orchestrator"
+    role = AgentRole.ORCHESTRATOR
+    output_schema = ORCHESTRATOR_BRIEF_SCHEMA
+
+    def __init__(
+        self,
+        session_factory: sessionmaker[Session],
+        game_packs: GamePackRegistry,
+    ) -> None:
+        self._factory = session_factory
+        self._packs = game_packs
+
+    def run(self, context: AgentContext, inputs: Mapping[str, dict[str, Any]]) -> AgentOutput:
+        del inputs
+        with self._factory() as db:
+            course = db.get(CourseRow, context.course_id)
+            if course is None:
+                raise PermanentAgentError(f"Course {context.course_id} not found")
+            pack = self._packs.get(course.game, include_disabled=True)
+            if pack is None:
+                raise PermanentAgentError(f"Game pack {course.game!r} is not loaded")
+            brief: dict[str, Any] = {
+                "course_id": course.id,
+                "game": course.game,
+                "game_name": pack.name,
+                "game_patch_version": course.game_patch_version,
+                "run_kind": context.run_kind.value,
+                "input": dict(course.input_doc),
+                "pack_defaults": {
+                    "module_count": pack.default_module_count,
+                    "lessons_per_module": pack.default_lessons_per_module,
+                    "target_video_minutes": pack.default_target_video_minutes,
+                },
+                "plan": dict(course.plan_doc) if course.plan_doc else None,
+            }
+            module_specs = context.params.get("module_specs")
+            if isinstance(module_specs, list):
+                brief["module_specs"] = list(module_specs)
+        return AgentOutput(doc=brief)
+
+
+class ResearchAgent:
+    """Collects verified and unverified knowledge-base facts from the course's Game Pack."""
+
+    name = "research"
+    role = AgentRole.RESEARCH
+    output_schema = RESEARCH_BRIEF_SCHEMA
+
+    def __init__(self, game_packs: GamePackRegistry) -> None:
+        self._packs = game_packs
+
+    def run(self, context: AgentContext, inputs: Mapping[str, dict[str, Any]]) -> AgentOutput:
+        del context
+        brief = inputs["orchestrator"]
+        pack = self._packs.get(str(brief["game"]), include_disabled=True)
+        if pack is None:
+            raise PermanentAgentError(f"Game pack {brief['game']!r} not found")
+        verified_entries = []
+        unverified_entries = []
+        for entry in pack.knowledge_base:
+            item = {
+                "id": entry.id,
+                "category": entry.category,
+                "title": entry.title,
+                "fact": entry.fact,
+                "tags": list(entry.tags),
+                "can_verify_claims": entry.can_verify_claims,
+            }
+            if entry.status == "verified" and entry.can_verify_claims:
+                verified_entries.append(item)
+            elif entry.status == "unverified":
+                unverified_entries.append(item)
+        return AgentOutput(
+            doc={
+                "game": pack.id,
+                "patch_version": pack.patch_version,
+                "trademark_notice": pack.trademark_notice,
+                "verified_entries": verified_entries,
+                "unverified_entries": unverified_entries,
+                "verified_source_ids": sorted(pack.verified_source_ids()),
+                "real_maps": list(pack.real_maps),
+                "real_locations": list(pack.real_locations),
+            }
+        )
+
+
+class InstructionalDesignAgent:
+    """Infers the editable CoursePlan from the seven inputs and Game Pack defaults (E05-S02)."""
+
+    name = "instructional_design"
+    role = AgentRole.INSTRUCTIONAL_DESIGN
+    output_schema = "course-plan.schema.json"
+
+    def __init__(self, model: ModelClient) -> None:
+        self._model = model
+
+    def run(self, context: AgentContext, inputs: Mapping[str, dict[str, Any]]) -> AgentOutput:
+        brief = inputs["orchestrator"]
+        research = inputs["research"]
+        system = (
+            "You are ONEBE's Instructional Design agent. Infer a realistic esports course plan "
+            "from the 7 course inputs and game pack defaults. Required formats always include "
+            "text, video, slides, handout. Return JSON matching the schema only."
+        )
+        prompt_payload = {
+            "game": brief["game"],
+            "game_name": brief["game_name"],
+            "input": brief["input"],
+            "pack_defaults": brief["pack_defaults"],
+            "verified_facts_count": len(research["verified_entries"]),
+        }
+        user = "Infer the course plan:\n" + _prompt_json(prompt_payload)
+        if context.previous_error:
+            user += f"\nPrevious validation error to fix: {context.previous_error}"
+        doc, telemetry, _ = _call_model(
+            self._model,
+            system=system,
+            user=user,
+            schema=llm_plan_schema(),
+            schema_name="course_plan",
+        )
+        # Ensure PRD §5 mandatory formats and unique ordering.
+        mandatory = ["text", "video", "slides", "handout"]
+        extras = [f for f in doc.get("formats", []) if f not in mandatory]
+        doc["formats"] = _dedupe_str_list([*mandatory, *extras])
+        doc["assessment_types"] = _dedupe_str_list(doc.get("assessment_types", ["multiple_choice"]))
+        doc["edited_by_designer"] = False
+        return AgentOutput(doc=doc, telemetry=telemetry)
+
+
+class CurriculumAgent:
+    """Generates course frame and curriculum honoring saved CoursePlan (E05-S02, E07-S01/02)."""
+
+    name = "curriculum"
+    role = AgentRole.CURRICULUM
+    output_schema = "course.schema.json"
+
+    def __init__(self, model: ModelClient) -> None:
+        self._model = model
+
+    def run(self, context: AgentContext, inputs: Mapping[str, dict[str, Any]]) -> AgentOutput:
+        brief = inputs["orchestrator"]
+        research = inputs["research"]
+        plan = brief.get("plan")
+        if not isinstance(plan, dict):
+            raise PermanentAgentError("Course plan must exist before full course generation")
+        module_specs: list[dict[str, Any]] = list(brief.get("module_specs") or [])
+        module_count = len(module_specs)
+        lessons_per_module = (
+            len(module_specs[0]["lessons"]) if module_specs else int(plan["lessons_per_module"])
+        )
+        if module_count != int(plan["module_count"]):
+            raise PermanentAgentError(
+                f"Module spec count ({module_count}) does not match plan ({plan['module_count']})"
+            )
+
+        system = (
+            "You are ONEBE's Curriculum Design agent. Generate a structured esports course frame "
+            "(title, description, audience, prerequisites, objectives, outcomes, duration, "
+            "pathway) and modules/lessons matching exact module_specs ids, order, and counts. "
+            "Every objective id obj-1..obj-N must be covered by at least one lesson and every "
+            "module_id must appear in frame.pathway. Return JSON matching the schema only."
+        )
+        user = "Build the course frame and curriculum:\n" + _prompt_json(
+            {
+                "game": brief["game"],
+                "game_name": brief["game_name"],
+                "game_patch_version": brief["game_patch_version"],
+                "input": brief["input"],
+                "plan": plan,
+                "module_specs": module_specs,
+                "verified_kb": research["verified_entries"][:4],
+            }
+        )
+        if context.previous_error:
+            user += f"\nPrevious validation error to fix: {context.previous_error}"
+
+        raw, telemetry, model_id = _call_model(
+            self._model,
+            system=system,
+            user=user,
+            schema=llm_curriculum_schema(module_count, lessons_per_module),
+            schema_name="course_curriculum",
+            max_tokens=4096,
+        )
+
+        # Enforce pre-allocated module/lesson IDs, objective IDs, and pathway sync.
+        raw_objectives = list(brief["input"]["learning_objectives"])
+        objectives = [{"id": f"obj-{i + 1}", "text": text} for i, text in enumerate(raw_objectives)]
+        obj_ids = [o["id"] for o in objectives]
+        frame = dict(raw["frame"])
+        frame["objectives"] = objectives
+        frame["prerequisites"] = _dedupe_str_list(frame.get("prerequisites", []), min_items=0)[:20]
+        frame["outcomes"] = _dedupe_str_list(frame.get("outcomes", [raw_objectives[0]]))[:20]
+
+        modules_out: list[dict[str, Any]] = []
+        raw_modules = list(raw["modules"])
+        covered_objectives: set[str] = set()
+        for m_idx, spec in enumerate(module_specs):
+            src_mod = raw_modules[m_idx]
+            raw_lessons = list(src_mod["lessons"])
+            lessons_out: list[dict[str, Any]] = []
+            for l_idx, l_spec in enumerate(spec["lessons"]):
+                src_les = raw_lessons[l_idx]
+                les_objs = [
+                    oid
+                    for oid in _dedupe_str_list(src_les.get("objective_ids", []))
+                    if oid in obj_ids
+                ]
+                if not les_objs:
+                    les_objs = [obj_ids[(m_idx + l_idx) % len(obj_ids)]]
+                covered_objectives.update(les_objs)
+                lessons_out.append(
+                    {
+                        "id": l_spec["id"],
+                        "order": l_idx + 1,
+                        "title": src_les["title"],
+                        "topics": _dedupe_str_list(src_les.get("topics", ["Core fundamentals"]))[
+                            :12
+                        ],
+                        "objective_ids": les_objs,
+                        "estimated_minutes": int(src_les.get("estimated_minutes", 20)),
+                    }
+                )
+            modules_out.append(
+                {
+                    "id": spec["id"],
+                    "order": m_idx + 1,
+                    "title": src_mod["title"],
+                    "summary": src_mod["summary"],
+                    "lessons": lessons_out,
+                }
+            )
+
+        # Ensure every learning objective is covered by at least one lesson (E07-S02).
+        missing_objs = [oid for oid in obj_ids if oid not in covered_objectives]
+        if missing_objs and modules_out and modules_out[0]["lessons"]:
+            first_lesson = modules_out[0]["lessons"][0]
+            first_lesson["objective_ids"] = _dedupe_str_list(
+                [*first_lesson["objective_ids"], *missing_objs]
+            )
+
+        frame["pathway"] = [
+            {
+                "stage": f"Stage {idx + 1}: {mod['title']}",
+                "summary": mod["summary"],
+                "module_ids": [mod["id"]],
+            }
+            for idx, mod in enumerate(modules_out)
+        ]
+
+        course_doc: dict[str, Any] = {
+            "id": brief["course_id"],
+            "input": dict(brief["input"]),
+            "plan": dict(plan),
+            "game_patch_version": brief["game_patch_version"],
+            "status": "in_review",
+            "frame": frame,
+            "modules": modules_out,
+            "meta": _meta(context, model_id=model_id),
+        }
+        return AgentOutput(doc=course_doc, telemetry=telemetry)
+
+
+class ContentAgent:
+    """Generates full lesson content with verified vs unverified claims (E07-S03, E07-S04)."""
+
+    name = "content"
+    role = AgentRole.CONTENT
+    output_schema = "lesson.schema.json"
+
+    def __init__(self, model: ModelClient, game_packs: GamePackRegistry) -> None:
+        self._model = model
+        self._packs = game_packs
+
+    def run(self, context: AgentContext, inputs: Mapping[str, dict[str, Any]]) -> AgentOutput:
+        brief = inputs["orchestrator"]
+        research = inputs["research"]
+        course_doc = inputs["curriculum"]
+        lesson_id = str(context.params["lesson_id"])
+        module_id = str(context.params["module_id"])
+
+        lesson_meta: dict[str, Any] | None = None
+        for mod in course_doc["modules"]:
+            if mod["id"] == module_id:
+                for les in mod["lessons"]:
+                    if les["id"] == lesson_id:
+                        lesson_meta = les
+                        break
+        if lesson_meta is None:
+            raise PermanentAgentError(f"Lesson {lesson_id} missing from curriculum output")
+
+        pack = self._packs.get(str(brief["game"]), include_disabled=True)
+        if pack is None:
+            raise PermanentAgentError(f"Game pack {brief['game']!r} not found")
+
+        system = (
+            "You are ONEBE's Content Generation agent. Write clear, accurate esports coaching "
+            "content: explanation, game examples, tactical breakdowns (using generic/fictional map "
+            "layouts unless explaining named concepts in prose), drills, training routines, "
+            "scenarios, and a list of factual claims with optional proposed `source_ids` from the "
+            "verified KB. Never invent sources; claims without verified sources stay unsourced. "
+            "Return JSON matching the schema only."
+        )
+        user = "Generate full lesson content:\n" + _prompt_json(
+            {
+                "game": brief["game"],
+                "game_name": brief["game_name"],
+                "game_patch_version": brief["game_patch_version"],
+                "region": brief["input"]["region"],
+                "skill_level": brief["input"]["skill_level"],
+                "lesson_id": lesson_id,
+                "lesson_title": lesson_meta["title"],
+                "topics": lesson_meta["topics"],
+                "objective_ids": lesson_meta["objective_ids"],
+                "estimated_minutes": lesson_meta.get("estimated_minutes", 20),
+                "verified_kb": research["verified_entries"],
+                "instructions": context.instructions,
+            }
+        )
+        if context.previous_error:
+            user += f"\nPrevious validation error to fix: {context.previous_error}"
+
+        raw, telemetry, model_id = _call_model(
+            self._model,
+            system=system,
+            user=user,
+            schema=llm_lesson_schema(),
+            schema_name="lesson_content",
+            max_tokens=4096,
+        )
+
+        verified_claims = verify_claims(raw.get("claims", []), pack=pack, registry=self._packs)
+        doc: dict[str, Any] = {
+            "id": lesson_id,
+            "course_id": brief["course_id"],
+            "module_id": module_id,
+            "title": raw["title"],
+            "objective_ids": list(lesson_meta["objective_ids"]),
+            "game_patch_version": brief["game_patch_version"],
+            "estimated_minutes": int(
+                raw.get("estimated_minutes", lesson_meta.get("estimated_minutes", 20))
+            ),
+            "explanation": raw["explanation"],
+            "examples": raw["examples"],
+            "tactical_breakdowns": raw["tactical_breakdowns"],
+            "drills": raw["drills"],
+            "training_routines": raw["training_routines"],
+            "scenarios": raw["scenarios"],
+            "claims": verified_claims,
+            "meta": _meta(context, model_id=model_id),
+        }
+        return AgentOutput(doc=doc, telemetry=telemetry)
+
+
+class AssessmentAgent:
+    """Generates quizzes and rubric assignments mapped to objectives (E08-S01/02)."""
+
+    name = "assessment"
+    role = AgentRole.ASSESSMENT
+    output_schema = "assessment-item.schema.json"
+
+    def __init__(self, model: ModelClient) -> None:
+        self._model = model
+
+    def run(self, context: AgentContext, inputs: Mapping[str, dict[str, Any]]) -> AgentOutput:
+        brief = inputs["orchestrator"]
+        course_doc = inputs["curriculum"]
+        item_id = str(context.params["item_id"])
+        item_type = str(context.params["item_type"])
+        module_id = str(context.params["module_id"])
+        lesson_id = context.params.get("lesson_id")
+        objective_ids = list(context.params.get("objective_ids") or [])
+        if not objective_ids:
+            objective_ids = [course_doc["frame"]["objectives"][0]["id"]]
+        obj_lookup = {o["id"]: o["text"] for o in course_doc["frame"]["objectives"]}
+
+        lesson_step_key = f"lesson:{lesson_id}:content" if lesson_id else None
+        lesson_doc = inputs.get(lesson_step_key) if lesson_step_key else None
+
+        prompt_payload: dict[str, Any] = {
+            "game": brief["game"],
+            "game_name": brief["game_name"],
+            "topic": brief["input"]["topic"],
+            "skill_level": brief["input"]["skill_level"],
+            "item_type": item_type,
+            "objective_ids": objective_ids,
+            "objective_text": obj_lookup.get(objective_ids[0], objective_ids[0]),
+            "objectives": course_doc["frame"]["objectives"],
+            "lesson_title": lesson_doc["title"] if lesson_doc else course_doc["frame"]["title"],
+            "instructions": context.instructions,
+        }
+
+        if item_type == "multiple_choice":
+            schema = llm_mcq_schema()
+            schema_name = "quiz_mcq"
+        elif item_type == "short_answer":
+            schema = llm_short_answer_schema()
+            schema_name = "quiz_short_answer"
+        elif item_type == "assignment":
+            schema = llm_assignment_schema()
+            schema_name = "assessment_assignment"
+        else:
+            raise PermanentAgentError(f"Unsupported assessment item_type: {item_type!r}")
+
+        system = (
+            "You are ONEBE's Assessment Design agent. Write valid esports quizzes (with clear "
+            "rationales and explanations) or assignments (with concrete deliverables and "
+            "rubric levels + descriptors per level id). Return JSON matching the schema only."
+        )
+        user = f"Generate a {item_type} assessment item:\n" + _prompt_json(prompt_payload)
+        if context.previous_error:
+            user += f"\nPrevious validation error to fix: {context.previous_error}"
+
+        raw, telemetry, model_id = _call_model(
+            self._model,
+            system=system,
+            user=user,
+            schema=schema,
+            schema_name=schema_name,
+        )
+
+        # Normalize MCQ single correct answer and assignment rubric descriptor keys cleanly.
+        if item_type == "multiple_choice":
+            opts = list(raw["options"])
+            correct_indices = [idx for idx, opt in enumerate(opts) if opt.get("correct")]
+            if not correct_indices:
+                opts[0] = {**opts[0], "correct": True}
+            elif len(correct_indices) > 1:
+                first_ok = correct_indices[0]
+                opts = [{**opt, "correct": idx == first_ok} for idx, opt in enumerate(opts)]
+            raw["options"] = opts
+        elif item_type == "assignment":
+            levels = list(raw["rubric"]["levels"])
+            level_ids = [lvl["id"] for lvl in levels]
+            fixed_criteria = []
+            for crit in raw["rubric"]["criteria"]:
+                crit_objs = [
+                    oid
+                    for oid in _dedupe_str_list(crit.get("objective_ids", []))
+                    if oid in obj_lookup
+                ] or objective_ids
+                src_desc = dict(crit.get("descriptors", {}))
+                aligned = {
+                    lid: str(src_desc.get(lid) or f"{crit['name']} at {lid} level.")
+                    for lid in level_ids
+                }
+                fixed_criteria.append(
+                    {
+                        "name": crit["name"],
+                        "objective_ids": crit_objs,
+                        "descriptors": aligned,
+                    }
+                )
+            raw["rubric"] = {"levels": levels, "criteria": fixed_criteria}
+
+        doc: dict[str, Any] = {
+            "id": item_id,
+            "course_id": brief["course_id"],
+            "module_id": module_id,
+            **({"lesson_id": str(lesson_id)} if lesson_id else {}),
+            "type": item_type,
+            "objective_ids": objective_ids,
+            **raw,
+            "meta": _meta(context, model_id=model_id),
+        }
+        return AgentOutput(doc=doc, telemetry=telemetry)
+
+
+class QaAgent:
+    """Runs deterministic quality, objective coverage, unverified-claim, and IP checks (E10-S01)."""
+
+    name = "qa"
+    role = AgentRole.QA
+    output_schema = "qa-report.schema.json"
+
+    def __init__(self, game_packs: GamePackRegistry) -> None:
+        self._packs = game_packs
+
+    def run(self, context: AgentContext, inputs: Mapping[str, dict[str, Any]]) -> AgentOutput:
+        brief = inputs["orchestrator"]
+        course_doc = inputs["curriculum"]
+        pack = self._packs.get(str(brief["game"]), include_disabled=True)
+        if pack is None:
+            raise PermanentAgentError(f"Game pack {brief['game']!r} not found")
+
+        lesson_docs = {
+            key: doc
+            for key, doc in inputs.items()
+            if key.startswith("lesson:") and key.endswith(":content")
+        }
+        assessment_docs = {key: doc for key, doc in inputs.items() if key.startswith("assessment:")}
+
+        checks: list[dict[str, Any]] = []
+
+        # 1. Structure completeness check
+        plan = course_doc.get("plan") or {}
+        expected_mods = int(plan.get("module_count", len(course_doc["modules"])))
+        actual_mods = len(course_doc["modules"])
+        expected_lessons = sum(len(m["lessons"]) for m in course_doc["modules"])
+        has_all_lessons = len(lesson_docs) == expected_lessons and actual_mods == expected_mods
+        checks.append(
+            {
+                "check_id": "structure.curriculum_counts",
+                "category": "structure",
+                "status": "pass" if has_all_lessons else "fail",
+                "severity": "info" if has_all_lessons else "high",
+                "message": (
+                    f"Course matches approved plan ({actual_mods} modules, "
+                    f"{len(lesson_docs)} lessons)."
+                    if has_all_lessons
+                    else f"Expected {expected_mods} modules / {expected_lessons} lessons."
+                ),
+                "target": {"kind": "course", "id": course_doc["id"]},
+            }
+        )
+
+        # 2. Assessments completeness (both quizzes and rubric assignment present)
+        item_types = {doc.get("type") for doc in assessment_docs.values()}
+        has_quiz = bool(
+            item_types & {"multiple_choice", "multiple_select", "true_false", "short_answer"}
+        )
+        has_assignment = "assignment" in item_types
+        checks.append(
+            {
+                "check_id": "assessment.types_present",
+                "category": "assessment",
+                "status": "pass" if (has_quiz and has_assignment) else "warn",
+                "severity": "info" if (has_quiz and has_assignment) else "medium",
+                "message": (
+                    f"Generated {len(assessment_docs)} assessment items including quizzes and "
+                    "a rubric assignment."
+                    if (has_quiz and has_assignment)
+                    else "Course is missing either a quiz item or a rubric-backed assignment."
+                ),
+                "target": {"kind": "course", "id": course_doc["id"]},
+            }
+        )
+
+        # 3. Objective coverage across lessons and assessments
+        coverage_rows: list[dict[str, Any]] = []
+        all_covered = True
+        for obj in course_doc["frame"]["objectives"]:
+            oid = obj["id"]
+            l_ids = [
+                doc["id"] for doc in lesson_docs.values() if oid in doc.get("objective_ids", [])
+            ]
+            a_ids = [
+                doc["id"] for doc in assessment_docs.values() if oid in doc.get("objective_ids", [])
+            ]
+            covered = bool(l_ids and a_ids)
+            if not covered:
+                all_covered = False
+            coverage_rows.append(
+                {
+                    "objective_id": oid,
+                    "lesson_ids": l_ids,
+                    "assessment_item_ids": a_ids,
+                    "covered": covered,
+                }
+            )
+        checks.append(
+            {
+                "check_id": "objective_coverage.complete",
+                "category": "objective_coverage",
+                "status": "pass" if all_covered else "fail",
+                "severity": "info" if all_covered else "high",
+                "message": (
+                    "Every learning objective is covered by at least one lesson and one "
+                    "assessment item."
+                    if all_covered
+                    else "One or more learning objectives lack lesson or assessment coverage."
+                ),
+                "target": {"kind": "course", "id": course_doc["id"]},
+            }
+        )
+
+        # 4. Unverified claims count & flag (E07-S04, E10-S01)
+        unverified_count = 0
+        for doc in (*lesson_docs.values(), *assessment_docs.values()):
+            for claim in doc.get("claims", []):
+                if claim.get("verification", {}).get("status") != "verified":
+                    unverified_count += 1
+        checks.append(
+            {
+                "check_id": "unverified_claims.review_needed",
+                "category": "unverified_claims",
+                "status": "warn" if unverified_count > 0 else "pass",
+                "severity": "medium" if unverified_count > 0 else "info",
+                "message": (
+                    f"{unverified_count} game claim(s) lack verified Game Pack sources and require "
+                    "domain review."
+                    if unverified_count > 0
+                    else "All factual claims match verified Game Pack knowledge-base entries."
+                ),
+                "target": {"kind": "course", "id": course_doc["id"]},
+                "measured": unverified_count,
+            }
+        )
+
+        # 5. GAME_IP_POLICY guardrail 3 tactical schematic name check
+        map_hits: list[str] = []
+        for doc in lesson_docs.values():
+            for tb in doc.get("tactical_breakdowns", []):
+                if tb.get("diagram_ref"):
+                    map_hits.extend(pack.find_real_map_references([tb.get("title", "")]))
+        checks.append(
+            {
+                "check_id": "ip_safety.tactical_schematics",
+                "category": "ip_safety",
+                "status": "warn" if map_hits else "pass",
+                "severity": "medium" if map_hits else "info",
+                "message": (
+                    f"Real map terms found on schematic references: {sorted(set(map_hits))}"
+                    if map_hits
+                    else "Tactical breakdowns follow generic schematic naming "
+                    "(Phase 5 renders diagrams)."
+                ),
+                "target": {"kind": "course", "id": course_doc["id"]},
+            }
+        )
+
+        passed = sum(1 for c in checks if c["status"] == "pass")
+        warnings = sum(1 for c in checks if c["status"] == "warn")
+        failures = sum(1 for c in checks if c["status"] == "fail")
+        overall = "fail" if failures > 0 else ("warn" if warnings > 0 else "pass")
+
+        report = {
+            "id": new_id("qar"),
+            "course_id": course_doc["id"],
+            "course_version": int(course_doc.get("meta", {}).get("version", 1)),
+            "generated_at": _iso_utc(),
+            "summary": {
+                "status": overall,
+                "passed": passed,
+                "warnings": warnings,
+                "failures": failures,
+                "unverified_claims": unverified_count,
+            },
+            "objective_coverage": coverage_rows,
+            "checks": checks,
+            "review": {"status": "pending"},
+        }
+        return AgentOutput(doc=report)
+
+
+@dataclass(frozen=True)
+class ModuleAllocation:
+    id: str
+    lessons: tuple[dict[str, str], ...]
+
+    def to_param(self) -> dict[str, Any]:
+        return {"id": self.id, "lessons": list(self.lessons)}
+
+
+def build_phase3_registry(
+    *,
+    session_factory: sessionmaker[Session],
+    game_packs: GamePackRegistry,
+    model: ModelClient,
+) -> AgentRegistry:
+    """Register all 7 Phase 3 runtime agent roles sharing the single ModelClient (E06-S03)."""
+    return AgentRegistry(
+        [
+            OrchestratorAgent(session_factory, game_packs),
+            ResearchAgent(game_packs),
+            InstructionalDesignAgent(model),
+            CurriculumAgent(model),
+            ContentAgent(model, game_packs),
+            AssessmentAgent(model),
+            QaAgent(game_packs),
+        ]
+    )
+
+
+def build_plan_steps() -> list[StepSpec]:
+    """Step DAG for `stage='plan'` (inferring CoursePlan from the seven inputs)."""
+    return [
+        StepSpec(key="orchestrator", agent="orchestrator"),
+        StepSpec(key="research", agent="research", depends_on=("orchestrator",)),
+        StepSpec(
+            key="plan",
+            agent="instructional_design",
+            depends_on=("orchestrator", "research"),
+        ),
+    ]
+
+
+def build_full_steps(
+    *,
+    plan_doc: Mapping[str, Any],
+    input_doc: Mapping[str, Any],
+) -> list[StepSpec]:
+    """Step DAG for `stage='full'`: curriculum -> lessons -> assessments -> QA."""
+    module_count = int(plan_doc["module_count"])
+    lessons_per_module = int(plan_doc["lessons_per_module"])
+    raw_objectives = list(input_doc["learning_objectives"])
+    obj_ids = [f"obj-{i + 1}" for i in range(len(raw_objectives))]
+
+    allocations: list[ModuleAllocation] = []
+    lesson_step_keys: list[str] = []
+    assessment_specs: list[StepSpec] = []
+
+    for m_idx in range(module_count):
+        mod_id = new_id("mod")
+        lesson_entries: list[dict[str, str]] = []
+        for l_idx in range(lessons_per_module):
+            les_id = new_id("les")
+            lesson_key = f"lesson:{les_id}:content"
+            lesson_entries.append({"id": les_id})
+            lesson_step_keys.append(lesson_key)
+
+            item_id = new_id("itm")
+            obj_id = obj_ids[(m_idx * lessons_per_module + l_idx) % len(obj_ids)]
+            quiz_type = (
+                "short_answer"
+                if (l_idx % 2 == 1 and "short_answer" in plan_doc.get("assessment_types", []))
+                else "multiple_choice"
+            )
+            assessment_specs.append(
+                StepSpec(
+                    key=f"assessment:{item_id}",
+                    agent="assessment",
+                    depends_on=("orchestrator", "curriculum", lesson_key),
+                    params={
+                        "item_id": item_id,
+                        "item_type": quiz_type,
+                        "module_id": mod_id,
+                        "lesson_id": les_id,
+                        "objective_ids": [obj_id],
+                    },
+                )
+            )
+        allocations.append(ModuleAllocation(id=mod_id, lessons=tuple(lesson_entries)))
+
+    # Capstone assignment mapped across all course objectives (E08-S02).
+    assignment_id = new_id("itm")
+    capstone_spec = StepSpec(
+        key=f"assessment:{assignment_id}",
+        agent="assessment",
+        depends_on=("orchestrator", "curriculum", *lesson_step_keys),
+        params={
+            "item_id": assignment_id,
+            "item_type": "assignment",
+            "module_id": allocations[0].id,
+            "objective_ids": obj_ids,
+        },
+    )
+    assessment_specs.append(capstone_spec)
+
+    steps: list[StepSpec] = [
+        StepSpec(
+            key="orchestrator",
+            agent="orchestrator",
+            params={"module_specs": [alloc.to_param() for alloc in allocations]},
+        ),
+        StepSpec(key="research", agent="research", depends_on=("orchestrator",)),
+        StepSpec(key="curriculum", agent="curriculum", depends_on=("orchestrator", "research")),
+    ]
+    for alloc in allocations:
+        for les in alloc.lessons:
+            steps.append(
+                StepSpec(
+                    key=f"lesson:{les['id']}:content",
+                    agent="content",
+                    depends_on=("orchestrator", "research", "curriculum"),
+                    params={"module_id": alloc.id, "lesson_id": les["id"]},
+                )
+            )
+    steps.extend(assessment_specs)
+    steps.append(
+        StepSpec(
+            key="qa",
+            agent="qa",
+            depends_on=(
+                "orchestrator",
+                "curriculum",
+                *lesson_step_keys,
+                *(spec.key for spec in assessment_specs),
+            ),
+        )
+    )
+    return steps
