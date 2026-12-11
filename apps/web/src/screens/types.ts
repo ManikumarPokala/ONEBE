@@ -527,6 +527,69 @@ export interface StoryboardScene {
   meta: GenerationMeta;
 }
 
+export interface SceneEdit {
+  base_version: number;
+  purpose?: string;
+  target_seconds?: number;
+  narration: StoryboardScene["narration"];
+  visual: SceneVisual;
+  beats: StoryboardScene["beats"];
+}
+
+/* ---- media assets & production (openapi.yaml 0.6.0-draft) -------------------------------- */
+
+export type MediaAssetKind =
+  | "video_mp4"
+  | "subtitles_vtt"
+  | "audio_wav"
+  | "diagram_svg"
+  | "diagram_png"
+  | "thumbnail_course"
+  | "thumbnail_lesson"
+  | "slide_deck_pptx"
+  | "handout_pdf"
+  | "telemetry_json";
+
+export interface MediaAsset {
+  id: string;
+  course_id: string;
+  course_title?: string | null;
+  game_pack_id?: string | null;
+  lesson_id?: string | null;
+  scene_id?: string | null;
+  kind: MediaAssetKind;
+  title: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string;
+  content_url: string;
+  metadata?: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface MediaTelemetry {
+  tokens: number;
+  gpu_seconds: number;
+  render_seconds: number;
+  reused_scene_count: number;
+  rendered_scene_count: number;
+  lexicon_terms_applied?: string[];
+  tts_provider?: "fake" | "kokoro" | "piper";
+}
+
+export interface ProduceMediaRequest {
+  lesson_id?: string;
+  scene_ids?: string[];
+  reuse_clips?: boolean;
+}
+
+export interface MediaProductionResponse {
+  course_id: string;
+  scenes_count: number;
+  assets: MediaAsset[];
+  telemetry: MediaTelemetry;
+}
+
 /* ---- UI only ----------------------------------------------------------------------------- */
 
 /** Where a screen's data is: the four states (UI_UX_GUIDELINES §5). */

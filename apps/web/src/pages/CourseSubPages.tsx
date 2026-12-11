@@ -11,51 +11,14 @@ import { emptyCoursePlaceholder, placeholderLesson, useCourseBase } from "./cour
 import { ShellLayout } from "./ShellLayout";
 
 export { AssessmentsPage } from "./AssessmentsEditorPage";
+export { AssetLibraryPage } from "./AssetLibraryPage";
 export { CurriculumPage } from "./CurriculumEditorPage";
 export { ExportPage } from "./ExportPage";
 export { GlobalHistoryPage, HistoryPage, LessonPickerPage } from "./HistoryPages";
 export { LessonPage } from "./LessonEditorPage";
 export { ReviewListPage } from "./ReviewListPage";
 export { ReviewPage } from "./ReviewPage";
-
-export function LessonVideoPlaceholderPage({ user }: { user: User }) {
-  const { courseId = "", lessonId = "" } = useParams();
-  const { courseQuery, activeRun } = useCourseBase(courseId);
-  const course = courseQuery.data;
-  const title = course?.frame?.title ?? course?.input.topic ?? "Course";
-
-  return (
-    <ShellLayout user={user} course={course} activeRun={activeRun}>
-      <div className="screen">
-        <PageHeader
-          breadcrumb={[
-            { label: "Courses", to: "/" },
-            { label: title, to: `/courses/${courseId}` },
-            { label: "Lesson", to: `/courses/${courseId}/lessons/${lessonId}` },
-            { label: "Video" },
-          ]}
-          title="Lesson video workspace"
-          meta="Video storyboarding and rendering arrive in Phase 5."
-        />
-        <Alert
-          tone="info"
-          title="Phase 3 generates text courses first"
-          action={
-            <LinkButton
-              to={`/courses/${courseId}/lessons/${lessonId}`}
-              variant="secondary"
-              icon={icons.previous}
-            >
-              Back to lesson
-            </LinkButton>
-          }
-        >
-          Media storyboards, voiceover synthesis, slides, and Manim video renders are scheduled for Phase 5. The lesson script and claims are already ready to review.
-        </Alert>
-      </div>
-    </ShellLayout>
-  );
-}
+export { VideoWorkspacePage } from "./VideoWorkspacePage";
 
 export function PreviewPage({ user }: { user: User }) {
   const { courseId = "", lessonId: paramLessonId } = useParams();

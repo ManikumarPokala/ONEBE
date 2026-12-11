@@ -85,6 +85,12 @@ export function buildCourseNav(course: Course): CourseNavigation {
       ? [{ to: `${base}/lessons/${firstLessonId}`, label: "Lessons", icon: icons.lesson }]
       : [{ to: `${base}/lessons`, label: "Lessons", icon: icons.lesson, disabledReason: reason }]),
     { to: `${base}/assessments`, label: "Assessments", icon: icons.assessment, disabledReason: reason },
+    {
+      to: firstLessonId ? `${base}/lessons/${firstLessonId}/video` : `${base}/videos`,
+      label: "Videos",
+      icon: icons.video,
+      disabledReason: reason,
+    },
     { to: `${base}/review`, label: "QA & review", icon: icons.review, disabledReason: reason },
     { to: `${base}/preview`, label: "Preview", icon: icons.preview, disabledReason: reason },
     { to: `${base}/export`, label: "Export", icon: icons.download, disabledReason: reason },
