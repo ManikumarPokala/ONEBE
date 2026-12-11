@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
@@ -1171,6 +1172,8 @@ def evaluate_qa_report(
     lesson_docs: Mapping[str, Mapping[str, Any]],
     assessment_docs: Mapping[str, Mapping[str, Any]],
     review: Mapping[str, Any] | None = None,
+    scene_docs: Sequence[Mapping[str, Any]] = (),
+    media_assets: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """Compute a deterministic qa-report.schema.json document for a course snapshot."""
     checks: list[dict[str, Any]] = []
@@ -1289,25 +1292,130 @@ def evaluate_qa_report(
     )
 
     map_hits: list[str] = []
+    bad_scene_id: str | None = None
     for doc in lesson_docs.values():
         for tb in doc.get("tactical_breakdowns", []):
             if tb.get("diagram_ref"):
                 map_hits.extend(pack.find_real_map_references([tb.get("title", "")]))
+    for scene in scene_docs:
+        visual = scene.get("visual")
+        if not isinstance(visual, Mapping) or visual.get("kind") != "tactical_map":
+            continue
+        texts: list[str] = []
+        if isinstance(visual.get("title"), str):
+            texts.append(visual["title"])
+        for bucket in ("zones", "markers", "paths"):
+            for entry in visual.get(bucket, []):
+                if isinstance(entry, Mapping) and isinstance(entry.get("label"), str):
+                    texts.append(entry["label"])
+        hits = pack.find_real_map_references(texts)
+        if hits:
+            map_hits.extend(hits)
+            if bad_scene_id is None and isinstance(scene.get("id"), str):
+                bad_scene_id = scene["id"]
+
     checks.append(
         {
             "check_id": "ip_safety.tactical_schematics",
             "category": "ip_safety",
-            "status": "warn" if map_hits else "pass",
-            "severity": "medium" if map_hits else "info",
+            "status": "fail" if (map_hits and bad_scene_id) else ("warn" if map_hits else "pass"),
+            "severity": "high"
+            if (map_hits and bad_scene_id)
+            else ("medium" if map_hits else "info"),
             "message": (
-                f"Real map terms found on schematic references: {sorted(set(map_hits))}"
+                f"Real map terms found on schematic visuals: {sorted(set(map_hits))}"
                 if map_hits
-                else "Tactical breakdowns follow generic schematic naming "
-                "(Phase 5 renders diagrams)."
+                else "Tactical breakdowns and map schematics use generic naming only."
             ),
-            "target": {"kind": "course", "id": course_doc["id"]},
+            "target": (
+                {"kind": "scene", "id": bad_scene_id}
+                if bad_scene_id is not None
+                else {"kind": "course", "id": course_doc["id"]}
+            ),
         }
     )
+
+    if scene_docs:
+        allowed_kinds = {
+            "title_card",
+            "bullet_points",
+            "tactical_map",
+            "diagram",
+            "chart",
+            "comparison",
+            "callout",
+        }
+        avatar_re = re.compile(
+            r"\b(?:avatar|talking[\s_-]?head|lip[\s_-]?sync|presenter[\s_-]?video|heygen|d-id)\b",
+            re.IGNORECASE,
+        )
+        avatar_bad_scene: str | None = None
+        for scene in scene_docs:
+            visual = scene.get("visual")
+            kind = str(visual.get("kind", "")) if isinstance(visual, Mapping) else ""
+            if kind not in allowed_kinds or avatar_re.search(json.dumps(visual)):
+                avatar_bad_scene = (
+                    str(scene.get("id")) if isinstance(scene.get("id"), str) else None
+                )
+                break
+        checks.append(
+            {
+                "check_id": "ip_safety.no_avatars",
+                "category": "ip_safety",
+                "status": "fail" if avatar_bad_scene else "pass",
+                "severity": "critical" if avatar_bad_scene else "info",
+                "message": (
+                    "All storyboard scenes use abstract/schematic visuals with zero presenters."
+                    if not avatar_bad_scene
+                    else "Disallowed presenter/avatar reference found in storyboard visual."
+                ),
+                "target": (
+                    {"kind": "scene", "id": avatar_bad_scene}
+                    if avatar_bad_scene is not None
+                    else {"kind": "course", "id": course_doc["id"]}
+                ),
+            }
+        )
+
+    if media_assets:
+        vtt_ok = True
+        for asset in media_assets:
+            meta = asset.get("metadata") or asset.get("metadata_doc") or {}
+            if (
+                asset.get("kind") == "subtitles_vtt"
+                and isinstance(meta, Mapping)
+                and (int(meta.get("max_lines", 2)) > 2 or int(meta.get("max_chars", 42)) > 42)
+            ):
+                vtt_ok = False
+        has_video = any(a.get("kind") == "video_mp4" for a in media_assets)
+        checks.append(
+            {
+                "check_id": "accessibility.subtitles_2x42",
+                "category": "accessibility",
+                "status": "pass" if vtt_ok else "fail",
+                "severity": "info" if vtt_ok else "high",
+                "message": (
+                    "WebVTT subtitle cues obey 2-line x 42-char ceiling."
+                    if vtt_ok
+                    else "WebVTT subtitle cue exceeds 2-line x 42-char accessibility limit."
+                ),
+                "target": {"kind": "course", "id": course_doc["id"]},
+            }
+        )
+        checks.append(
+            {
+                "check_id": "media.assets_present",
+                "category": "media",
+                "status": "pass" if has_video else "warn",
+                "severity": "info" if has_video else "medium",
+                "message": (
+                    f"Produced {len(media_assets)} media asset(s) including lesson MP4/VTT."
+                    if has_video
+                    else "Storyboard exists without rendered lesson MP4 assets yet."
+                ),
+                "target": {"kind": "course", "id": course_doc["id"]},
+            }
+        )
 
     passed = sum(1 for c in checks if c["status"] == "pass")
     warnings = sum(1 for c in checks if c["status"] == "warn")
@@ -1380,7 +1488,9 @@ def build_phase3_registry(
     game_packs: GamePackRegistry,
     model: ModelClient,
 ) -> AgentRegistry:
-    """Register runtime agent roles sharing the single ModelClient (E06-S03, E09-S03)."""
+    """Register all nine runtime agent roles sharing the single ModelClient (E06-S03, E09-S03)."""
+    from onebe_api.agents.media_agent import MediaProductionAgent
+
     return AgentRegistry(
         [
             OrchestratorAgent(session_factory, game_packs),
@@ -1389,6 +1499,7 @@ def build_phase3_registry(
             CurriculumAgent(model),
             ContentAgent(model, game_packs),
             AssessmentAgent(model),
+            MediaProductionAgent(model, game_packs),
             QaAgent(game_packs),
             RefinementAgent(
                 session_factory=session_factory,

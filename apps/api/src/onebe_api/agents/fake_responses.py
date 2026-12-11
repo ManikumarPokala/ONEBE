@@ -591,10 +591,47 @@ def _build_assignment_refine_response(call: FakeCall) -> dict[str, Any]:
     }
 
 
+def _build_media_scene_response(call: FakeCall) -> dict[str, Any]:
+    payload = _extract_payload(call.user)
+    lesson_title = str(payload.get("lesson_title", "Lesson")).strip() or "Lesson"
+    instructions = str(payload.get("instructions") or "").strip()
+    existing = payload.get("existing_scene")
+    lex = str(payload.get("lexicon_sample") or payload.get("game_name") or "squad").strip()
+    segs = (
+        existing.get("narration", {}).get("segments", [])
+        if isinstance(existing, dict) and isinstance(existing.get("narration"), dict)
+        else []
+    )
+    base_text = (
+        str(segs[0].get("text", "")).strip()
+        if segs and isinstance(segs[0], dict)
+        else f"Apply {lex} spacing discipline in {lesson_title}."
+    )
+    updated_text = f"{base_text} {instructions}".strip()[:380] if instructions else base_text[:380]
+    purpose = (
+        f"Updated scene guidance: {instructions}"[:190]
+        if instructions
+        else f"Clarify core execution steps for {lesson_title}."[:190]
+    )
+    return {
+        "purpose": purpose,
+        "narration": {
+            "segments": [
+                {
+                    "id": "n1",
+                    "text": updated_text or f"Execute {lesson_title} calmly.",
+                    "pause_after_ms": 250,
+                }
+            ]
+        },
+        "visual": existing.get("visual", {}) if isinstance(existing, dict) else {},
+    }
+
+
 def install_fake_responders(
     client: FakeModelClient, game_packs: GamePackRegistry
 ) -> FakeModelClient:
-    """Register contract-valid, game-aware responders for Phase 3 & 4 agent schema names."""
+    """Register contract-valid, game-aware responders for Phase 3, 4 & 5 agent schema names."""
     client.respond("course_plan", _build_plan_response)
     client.respond("course_curriculum", _build_curriculum_response)
     client.respond("lesson_content", lambda call: _build_lesson_response(call, game_packs))
@@ -606,4 +643,5 @@ def install_fake_responders(
     client.respond("quiz_mcq_refine", _build_mcq_refine_response)
     client.respond("quiz_short_answer_refine", _build_short_answer_refine_response)
     client.respond("assessment_assignment_refine", _build_assignment_refine_response)
+    client.respond("media_scene", _build_media_scene_response)
     return client

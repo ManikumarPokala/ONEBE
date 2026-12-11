@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from onebe_api.courses import (
     AssessmentItemNotFoundError,
+    AssetNotFoundError,
     CourseNotFoundError,
     CourseStateError,
     CourseValidationError,
@@ -23,8 +24,10 @@ from onebe_api.courses import (
     ModuleNotFoundError,
     PlanNotFoundError,
     QaReportNotFoundError,
+    SceneNotFoundError,
 )
 from onebe_api.engine import RunNotFoundError
+from onebe_api.storage import StoragePathError
 from onebe_api.versioning import VersionNotFoundError
 
 PROBLEM_JSON = "application/problem+json"
@@ -48,12 +51,15 @@ def problem(status: int, title: str, detail: str | None = None, **extra: object)
 
 _DOMAIN_STATUS_MAP: tuple[tuple[type[Exception], int], ...] = (
     (InvalidCursorError, 400),
+    (StoragePathError, 400),
     (CourseNotFoundError, 404),
     (PlanNotFoundError, 404),
     (LessonNotFoundError, 404),
     (ModuleNotFoundError, 404),
     (AssessmentItemNotFoundError, 404),
     (ExportNotFoundError, 404),
+    (SceneNotFoundError, 404),
+    (AssetNotFoundError, 404),
     (VersionNotFoundError, 404),
     (QaReportNotFoundError, 404),
     (RunNotFoundError, 404),

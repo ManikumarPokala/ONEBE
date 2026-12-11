@@ -315,14 +315,14 @@ def test_regeneration_guards_and_cross_ref_fixes(client: TestClient) -> None:
         == 409
     )
 
-    # Scene regeneration belongs to Phase 5 (409)
+    # Missing scene ID returns 404 once Phase 5 scene regeneration is active
     assert (
         client.post(
             f"/api/v1/courses/{course_id}/regenerations",
             headers=headers,
             json={"target_kind": "scene", "target_id": new_id("scn")},
         ).status_code
-        == 409
+        == 404
     )
 
     # Validation errors (400) and missing targets (404)
