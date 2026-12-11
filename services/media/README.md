@@ -67,6 +67,13 @@ FFmpeg's bit-exact flags and strips metadata.
   geometry, colours and text are the file's own, but line breaks may differ slightly from
   PowerPoint's text engine. Handout stills are real PDF rasterisations, made with PDFium through
   `pypdfium2`, a dev dependency.
+- **Title slide limits:** title 100 characters, subtitle 160, eyebrow 60, enforced by the
+  `TitleSlide` model. Titles step down display (up to 3 lines) to heading 1 (4) to heading 2
+  (4), and subtitles step down body (3) to small (4). The block is laid out from the real line
+  counts, and a test checks that no text box overlaps another at the maximum lengths. Text that
+  still cannot be set (for example a run of very long words) raises `ValueError` instead of
+  overlapping. Balanced line breaks are written as real `<a:br/>` elements, and the preview
+  renderer raises if a paragraph needs more lines than its box reserved.
 - **Narration:** the samples have no narration yet. Text-to-speech arrives in Phase 5, so the
   sample MP4 carries AAC silence, and its VTT uses placeholder segment durations. When a
   narration file is passed, it is normalised to EBU R128 (−16 LUFS, −1.5 dBTP) in two passes.

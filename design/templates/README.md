@@ -53,6 +53,10 @@ so no default template look leaks in. Quiz answers and explanations go only in t
 notes. The summary slide carries the lockup and the trademark notice. The diagram slide embeds a
 PNG of the same `tactical_map` data, drawn by the video renderer.
 
+The title slide takes a title of up to 100 characters, a subtitle of up to 160 and an eyebrow of up to
+60. Long titles step down from display to heading 1 or heading 2 so that the block still fits
+beside the route panel without overlapping (see `services/media/README.md`).
+
 | | |
 | --- | --- |
 | ![Title](samples/slide-01.png) | ![Section](samples/slide-02.png) |

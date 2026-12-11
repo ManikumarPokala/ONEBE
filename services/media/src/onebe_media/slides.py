@@ -54,6 +54,29 @@ def _no_line(shape: object) -> None:
     shape.line.fill.background()  # type: ignore[attr-defined]
 
 
+BALANCE_MEASURE = 0.94  # balanced lines leave 6 % slack, so viewers never re-wrap them
+WRAP_MEASURE = 0.98  # 2 % allowance: our measurement has no kerning
+
+
+def slide_lines(text: str, style: TypeStyle, width: float, *, balance: bool = False) -> list[str]:
+    """The lines ``text`` occupies in a box ``width`` pt wide (PPTX: Regular or Bold only)."""
+    weight = 700 if style.weight >= 600 else 400
+    if balance:
+        return fonts.wrap_balanced(text, style.size, weight, 100, width * BALANCE_MEASURE)
+    return fonts.wrap(text, style.size, weight, 100, width * WRAP_MEASURE)
+
+
+def _fit(
+    text: str, ladder: Sequence[tuple[TypeStyle, int]], width: float
+) -> tuple[TypeStyle, list[str]]:
+    """The first ``(style, max lines)`` step of ``ladder`` that sets ``text`` balanced."""
+    for style, max_lines in ladder:
+        lines = slide_lines(text, style, width, balance=True)
+        if len(lines) <= max_lines:
+            return style, lines
+    raise ValueError(f"{text[:40]!r}... does not fit the slide at any step of the type ladder")
+
+
 class _Painter:
     """Draws on one slide in points, top-left origin."""
 
@@ -158,41 +181,36 @@ class _Painter:
     ) -> float:
         """A text box whose first line box starts at ``y``. Returns the box height.
 
-        ``balance`` sets explicit line breaks at balanced points (fonts.wrap_balanced), for
-        headings; the lines are narrower than the box, so viewers do not re-wrap them.
+        ``balance`` sets explicit line breaks at balanced points (see :func:`slide_lines`), for
+        headings. Breaks are written as real ``<a:br/>`` elements, never as control
+        characters in run text.
         """
         paragraphs = [text] if isinstance(text, str) else list(text)
-        bold = style.weight >= 600
-        weight = 700 if bold else 400
-        if balance:
-            paragraphs = [
-                "\v".join(fonts.wrap_balanced(p, style.size, weight, 100, w * 0.94))
-                for p in paragraphs
-            ]
-        lines = sum(
-            len(fonts.wrap(seg, style.size, weight, 100, w * 0.98))
-            for p in paragraphs
-            for seg in p.split("\v")
-        )
-        height = h if h is not None else lines * style.line_height
+        laid = [slide_lines(para, style, w, balance=balance) for para in paragraphs]
+        height = h if h is not None else sum(len(lines) for lines in laid) * style.line_height
         box = self.slide.shapes.add_textbox(Pt(x), Pt(y), Pt(w), Pt(height))
         frame = box.text_frame
         frame.word_wrap = True
         frame.auto_size = MSO_AUTO_SIZE.NONE
         frame.vertical_anchor = anchor
         frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = Emu(0)
-        for index, content in enumerate(paragraphs):
+        for index, lines in enumerate(laid):
             para = frame.paragraphs[0] if index == 0 else frame.add_paragraph()
             para.alignment = align
             para.line_spacing = Pt(style.line_height)
             para.space_before = para.space_after = Pt(0)
-            run = para.add_run()
-            run.text = content
-            font = run.font
-            font.name = fonts.FAMILY
-            font.size = Pt(style.size)
-            font.bold = bold
-            font.color.rgb = _rgb(hex_value)
+            # Balanced text gets one run per line with <a:br/> between; otherwise one run
+            # and the viewer wraps it inside the box.
+            for line_index, line in enumerate(lines if balance else [paragraphs[index]]):
+                if line_index:
+                    para.add_line_break()
+                run = para.add_run()
+                run.text = line
+                font = run.font
+                font.name = fonts.FAMILY
+                font.size = Pt(style.size)
+                font.bold = style.weight >= 600
+                font.color.rgb = _rgb(hex_value)
         return height
 
     def picture(self, image: Path | io.BytesIO, x: float, y: float, w: float) -> None:
@@ -239,23 +257,39 @@ def _title(p: _Painter, s: TitleSlide, deck: Deck, assets: dict[str, Path]) -> N
     p.picture(assets["mark_white"], panel + 72, 156, 196)
     p.picture(assets["lockup"], MARGIN, 48, 112)
     width = panel - MARGIN - 56
-    display = t.slide_type("display")
-    lines = fonts.wrap(s.title, display.size, 700, 100, width)
-    if len(lines) > 3:
-        display = t.slide_type("heading-1")
-        lines = fonts.wrap(s.title, display.size, 700, 100, width)
+    # Titles step down display (3 lines) -> heading 1 (4) -> heading 2 (4), subtitles body (3)
+    # -> small (4), and the block is laid out from the real line counts, so nothing can overlap.
+    # TITLE_MAX_CHARS and SUBTITLE_MAX_CHARS are enforced by the model and tested at their maximum.
+    display, lines = _fit(
+        s.title,
+        [
+            (t.slide_type("display"), 3),
+            (t.slide_type("heading-1"), 4),
+            (t.slide_type("heading-2"), 4),
+        ],
+        width,
+    )
     eyebrow = t.slide_type("heading-3")
-    body = t.slide_type("body").weighted(400)
-    sub_lines = fonts.wrap(s.subtitle, body.size, 400, 100, width) if s.subtitle else []
+    body, sub_lines = (
+        _fit(
+            s.subtitle,
+            [(t.slide_type("body").weighted(400), 3), (t.slide_type("small").weighted(400), 4)],
+            width,
+        )
+        if s.subtitle
+        else (t.slide_type("body"), [])
+    )
+    eyebrow_h = (
+        len(slide_lines(s.eyebrow, eyebrow, width)) * eyebrow.line_height if s.eyebrow else 0
+    )
     block = (
-        (eyebrow.line_height + 12 if s.eyebrow else 0)
+        (eyebrow_h + 12 if s.eyebrow else 0)
         + len(lines) * display.line_height
         + (16 + len(sub_lines) * body.line_height if sub_lines else 0)
     )
     y = 290 - block / 2
     if s.eyebrow:
-        p.text(MARGIN, y, width, s.eyebrow, eyebrow, t.color("route"))
-        y += eyebrow.line_height + 12
+        y += p.text(MARGIN, y, width, s.eyebrow, eyebrow, t.color("route")) + 12
     y += p.text(MARGIN, y, width, s.title, display, t.color("ink"), balance=True) + 16
     if s.subtitle:
         p.text(MARGIN, y, width, s.subtitle, body, t.color("muted"), balance=True)
@@ -443,7 +477,7 @@ def _summary(
         y += p.text(MARGIN + 52, y, 700, point, body, t.color("ink")) + 20
     caption = t.slide_type("caption").weighted(400)
     if s.notice:
-        lines = len(fonts.wrap(s.notice, caption.size, 400, 100, 600))
+        lines = len(slide_lines(s.notice, caption, 600))
         p.text(
             MARGIN + 160,
             FOOTER_BASELINE - lines * caption.line_height + 4,

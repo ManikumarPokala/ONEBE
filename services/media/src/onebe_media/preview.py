@@ -78,6 +78,10 @@ def _draw_text(c: Canvas, shape: Any, height: float) -> None:
             for line in fonts.wrap(piece, size, 700 if font.bold else 400, 100, w + 0.5):
                 laid.append((line, name, size, spacing, colour, para.alignment))
     total = sum(item[3] for item in laid)
+    # The template reserved fewer lines than the text needs (a single centred line, such as
+    # a quiz letter in its badge, may sit in a box tighter than its line pitch).
+    if len(laid) > 1 and total > h + 0.5:
+        raise ValueError(f"text overflows its box ({total:.1f} > {h:.1f} pt): {frame.text[:40]!r}")
     top = y
     if frame.vertical_anchor == MSO_ANCHOR.MIDDLE:
         top = y + (h - total) / 2

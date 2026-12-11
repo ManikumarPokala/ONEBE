@@ -191,11 +191,16 @@ class LessonDocument(_Strict):
 
 
 # --- Slide deck ---------------------------------------------------------------------------
+TITLE_MAX_CHARS = 100  # the storyboard title_card limit
+SUBTITLE_MAX_CHARS = 160
+EYEBROW_MAX_CHARS = 60
+
+
 class TitleSlide(_Strict):
     kind: Literal["title"] = "title"
-    title: str
-    subtitle: str | None = None
-    eyebrow: str | None = None
+    title: Annotated[str, StringConstraints(min_length=1, max_length=TITLE_MAX_CHARS)]
+    subtitle: Annotated[str, StringConstraints(max_length=SUBTITLE_MAX_CHARS)] | None = None
+    eyebrow: Annotated[str, StringConstraints(max_length=EYEBROW_MAX_CHARS)] | None = None
 
 
 class SectionSlide(_Strict):
