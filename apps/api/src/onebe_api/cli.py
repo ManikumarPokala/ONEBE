@@ -1,4 +1,4 @@
-"""Operational CLI commands: database migrations and first-admin seeding (ADR 0003, ADR 0008)."""
+"""Operational CLI: migrations, first-admin seeding and the engine worker (ADR 0003, 0004, 0008)."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from onebe_api.audit import AuditService
 from onebe_api.config import Settings
 from onebe_api.db import downgrade_one, get_engine, make_session_factory, upgrade_head
 from onebe_api.users import UserService
+from onebe_api.worker import add_arguments as add_worker_arguments
+from onebe_api.worker import run as run_worker
 
 
 def _require_db_url(settings: Settings) -> str:
@@ -43,6 +45,9 @@ def main(argv: list[str] | None = None) -> int:
     down = sub.add_parser("downgrade", help="Roll back Alembic database migrations")
     down.add_argument("--target", default="-1", help="Alembic revision target (default: -1)")
 
+    worker = sub.add_parser("worker", help="Run workflow engine jobs (ADR 0004)")
+    add_worker_arguments(worker)
+
     args = parser.parse_args(argv)
     settings = Settings()
 
@@ -52,6 +57,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     db_url = _require_db_url(settings)
+    if args.command == "worker":
+        return run_worker(drain=args.drain, concurrency=args.concurrency, settings=settings)
     if args.command == "migrate":
         upgrade_head(db_url)
         print("Database migrated to head.")

@@ -1,0 +1,531 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Assessment item",
+  "description": "One assessment item (PRD §5): a quiz question with an answer explanation, or an assignment with a rubric. Every item maps to at least one learning objective. `type` selects which fields are required and which are not allowed, so validation errors name the exact field. The content rules live in `$defs/itemBody`; the stored item adds the server-owned `id`, `course_id` and `meta`, which clients never send. Body fields are listed as `true` here so `additionalProperties` can close the object; their rules come from `itemBody`.",
+  "type": "object",
+  "required": [
+    "id",
+    "course_id",
+    "meta"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/id",
+      "readOnly": true
+    },
+    "course_id": {
+      "$ref": "common.schema.json#/$defs/id",
+      "readOnly": true
+    },
+    "meta": {
+      "$ref": "common.schema.json#/$defs/generationMeta",
+      "readOnly": true
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "$ref": "common.schema.json#/$defs/claim"
+      }
+    },
+    "module_id": true,
+    "lesson_id": true,
+    "type": true,
+    "objective_ids": true,
+    "difficulty": true,
+    "stem": true,
+    "options": true,
+    "explanation": true,
+    "correct_answer": true,
+    "model_answer": true,
+    "marking_points": true,
+    "title": true,
+    "brief": true,
+    "deliverables": true,
+    "rubric": true
+  },
+  "allOf": [
+    {
+      "$ref": "#/$defs/itemBody"
+    }
+  ],
+  "$defs": {
+    "itemBody": {
+      "description": "Client-editable content of an assessment item, shared by the stored item and the create and edit requests (contracts/openapi.yaml AssessmentItemCreate, AssessmentItemEdit). `type` selects which fields are required and which are not allowed.",
+      "type": "object",
+      "required": [
+        "type",
+        "objective_ids"
+      ],
+      "properties": {
+        "module_id": {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "lesson_id": {
+          "$ref": "common.schema.json#/$defs/id"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "multiple_choice",
+            "multiple_select",
+            "true_false",
+            "short_answer",
+            "assignment"
+          ]
+        },
+        "objective_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "common.schema.json#/$defs/objectiveId"
+          }
+        },
+        "difficulty": {
+          "$ref": "common.schema.json#/$defs/skillLevel"
+        },
+        "stem": {
+          "$ref": "common.schema.json#/$defs/longText"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/option"
+          }
+        },
+        "explanation": {
+          "$ref": "common.schema.json#/$defs/longText"
+        },
+        "correct_answer": {
+          "type": "boolean"
+        },
+        "model_answer": {
+          "$ref": "common.schema.json#/$defs/longText"
+        },
+        "marking_points": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "$ref": "common.schema.json#/$defs/shortText"
+          }
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "pattern": "\\S"
+        },
+        "brief": {
+          "$ref": "common.schema.json#/$defs/longText"
+        },
+        "deliverables": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "$ref": "common.schema.json#/$defs/shortText"
+          }
+        },
+        "rubric": {
+          "$ref": "#/$defs/rubric"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "multiple_choice"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "stem",
+              "options",
+              "explanation"
+            ],
+            "properties": {
+              "correct_answer": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "model_answer": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "marking_points": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "title": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "brief": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "deliverables": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "rubric": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "options": {
+                "contains": {
+                  "$ref": "#/$defs/correctOption"
+                },
+                "minContains": 1,
+                "maxContains": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "multiple_select"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "stem",
+              "options",
+              "explanation"
+            ],
+            "properties": {
+              "correct_answer": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "model_answer": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "marking_points": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "title": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "brief": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "deliverables": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "rubric": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "options": {
+                "allOf": [
+                  {
+                    "contains": {
+                      "$ref": "#/$defs/correctOption"
+                    }
+                  },
+                  {
+                    "contains": {
+                      "$ref": "#/$defs/incorrectOption"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "true_false"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "stem",
+              "correct_answer",
+              "explanation"
+            ],
+            "properties": {
+              "options": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "model_answer": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "marking_points": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "title": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "brief": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "deliverables": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "rubric": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "short_answer"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "stem",
+              "model_answer",
+              "marking_points",
+              "explanation"
+            ],
+            "properties": {
+              "options": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "correct_answer": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "title": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "brief": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "deliverables": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "rubric": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "assignment"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "title",
+              "brief",
+              "deliverables",
+              "rubric"
+            ],
+            "properties": {
+              "stem": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "options": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "explanation": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "correct_answer": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "model_answer": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              },
+              "marking_points": {
+                "not": {},
+                "description": "Not allowed for this item type."
+              }
+            }
+          }
+        }
+      ]
+    },
+    "option": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text",
+        "correct",
+        "rationale"
+      ],
+      "properties": {
+        "id": {
+          "description": "Option letter. Unique within the item (enforced by the producing service).",
+          "type": "string",
+          "pattern": "^[a-h]$"
+        },
+        "text": {
+          "$ref": "common.schema.json#/$defs/shortText"
+        },
+        "correct": {
+          "type": "boolean"
+        },
+        "rationale": {
+          "description": "Why this option is right or wrong.",
+          "$ref": "common.schema.json#/$defs/shortText"
+        }
+      }
+    },
+    "correctOption": {
+      "properties": {
+        "correct": {
+          "const": true
+        }
+      },
+      "required": [
+        "correct"
+      ]
+    },
+    "rubric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "levels",
+        "criteria"
+      ],
+      "properties": {
+        "levels": {
+          "description": "Performance levels, lowest first.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "points"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,20}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "pattern": "\\S"
+              },
+              "points": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              }
+            }
+          }
+        },
+        "criteria": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "objective_ids",
+              "descriptors"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "pattern": "\\S"
+              },
+              "objective_ids": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "common.schema.json#/$defs/objectiveId"
+                }
+              },
+              "descriptors": {
+                "description": "What performance at each level looks like, keyed by level id (keys must match the level ids: enforced by the producing service).",
+                "type": "object",
+                "minProperties": 2,
+                "propertyNames": {
+                  "pattern": "^[a-z0-9_]{1,20}$"
+                },
+                "additionalProperties": {
+                  "$ref": "common.schema.json#/$defs/shortText"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "incorrectOption": {
+      "properties": {
+        "correct": {
+          "const": false
+        }
+      },
+      "required": [
+        "correct"
+      ]
+    }
+  },
+  "additionalProperties": false
+}
