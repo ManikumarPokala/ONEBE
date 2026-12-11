@@ -262,3 +262,8 @@ a.onebe-nav__item[aria-current="page"] svg {
     border-left: 0;
   }
 }
+
+/* The sticky top bar never covers the focused element (DESIGN_SYSTEM.md section 5, rule 4). */
+:root:has(.onebe-shell) {
+  scroll-padding-top: var(--onebe-layout-topbar-height, 64px);
+}
