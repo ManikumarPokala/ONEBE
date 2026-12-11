@@ -25,3 +25,4 @@ Big technical choices and disagreements are recorded here (CLAUDE.md). Each ADR 
 | [0014](0014-document-and-slide-toolchain.md) | Document and slide toolchain (PPTX, PDF, stills, font instancing) | Accepted |
 | [0015](0015-local-development-model-server.md) | Local development model server and the shared model client | Accepted |
 | [0016](0016-game-pack-registry.md) | Game pack registry: loading, failure handling and packaging | Accepted |
+| [0017](0017-storyboard-and-tts-pipeline.md) | Storyboard schema boundaries, pluggable TTS provider, and incremental rendering | Accepted (interface; TTS model Proposed via ADR 0006 / B-007) |

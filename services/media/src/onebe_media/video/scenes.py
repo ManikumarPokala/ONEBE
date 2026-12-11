@@ -13,6 +13,7 @@ area and raises :class:`~onebe_media.video.canvas.LayoutError` instead of clippi
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -22,7 +23,17 @@ import numpy as np
 from manim import Create, MarkupText, Scene, VGroup, VMobject
 
 from onebe_media import fonts, logo
-from onebe_media.models import BulletPoints, EndCard, SceneSpec, TacticalMap, TitleCard
+from onebe_media.models import (
+    BulletPoints,
+    CalloutVisual,
+    ChartVisual,
+    ComparisonVisual,
+    DiagramVisual,
+    EndCard,
+    SceneSpec,
+    TacticalMap,
+    TitleCard,
+)
 from onebe_media.theme import Theme, TypeStyle, cubic_bezier, theme
 from onebe_media.video import canvas as cv
 from onebe_media.video.canvas import TextBlock
@@ -603,6 +614,473 @@ def check_safe_area(spec: SceneSpec, comp: Composition) -> None:
                 )
 
 
+def _scene_heading(spec: SceneSpec, title_text: str, t: Theme) -> tuple[VGroup, float]:
+    """Render standard top chrome + 1-2 line scene heading, returning ``(group, body_top)``."""
+    group = VGroup(_chrome(spec, t))
+    style, lines = cv.fit_style(
+        title_text,
+        [(t.video_type("heading-2"), 1), (t.video_type("heading-3"), 2)],
+        cv.WIDTH - 2 * MARGIN,
+        "scene title",
+    )
+    first = 166.0 if len(lines) == 1 else 154.0
+    block = cv.text_block(lines, style, t.color("ink"), MARGIN, first, cv.WIDTH - 2 * MARGIN)
+    group.add(block.group)
+    body_top = max(238.0, block.last_baseline + style.size * 0.45 + 24.0)
+    return group, body_top
+
+
+def diagram(spec: SceneSpec, t: Theme) -> Composition:
+    data = _visual(spec, DiagramVisual)
+    static, body_top = _scene_heading(spec, data.title or "Concept diagram", t)
+    board_x, board_y = MARGIN, body_top
+    board_w, board_h = cv.WIDTH - 2 * MARGIN, SAFE_BOTTOM - 28.0 - body_top
+    static.add(
+        cv.rect(
+            board_x,
+            board_y,
+            board_w,
+            board_h,
+            t.color("surface"),
+            radius=16,
+            stroke_hex=t.color("grid"),
+            stroke_px=2,
+        )
+    )
+
+    nodes = data.nodes
+    n = len(nodes)
+    centers: dict[str, tuple[float, float]] = {}
+    pad_x, pad_y = 88.0, 64.0
+    inner_w = board_w - 2 * pad_x
+    inner_h = board_h - 2 * pad_y
+
+    if n == 1:
+        centers[nodes[0].id] = (board_x + board_w / 2, board_y + board_h / 2)
+    elif data.layout == "cycle":
+        cx, cy = board_x + board_w / 2, board_y + board_h / 2
+        rx, ry = inner_w * 0.36, inner_h * 0.34
+        for idx, node in enumerate(nodes):
+            angle = -math.pi / 2 + 2 * math.pi * idx / n
+            centers[node.id] = (cx + rx * math.cos(angle), cy + ry * math.sin(angle))
+    elif data.layout == "radial":
+        cx, cy = board_x + board_w / 2, board_y + board_h / 2
+        centers[nodes[0].id] = (cx, cy)
+        ring_n = max(1, n - 1)
+        rx, ry = inner_w * 0.38, inner_h * 0.36
+        for idx, node in enumerate(nodes[1:]):
+            angle = -math.pi / 2 + 2 * math.pi * idx / ring_n
+            centers[node.id] = (cx + rx * math.cos(angle), cy + ry * math.sin(angle))
+    elif data.layout == "tree":
+        incoming = {edge.to for edge in data.edges}
+        roots = [node.id for node in nodes if node.id not in incoming] or [nodes[0].id]
+        levels: dict[str, int] = {r: 0 for r in roots}
+        queue = list(roots)
+        while queue:
+            cur = queue.pop(0)
+            for edge in data.edges:
+                if edge.from_id == cur and edge.to not in levels:
+                    levels[edge.to] = levels[cur] + 1
+                    queue.append(edge.to)
+        for node in nodes:
+            levels.setdefault(node.id, 0)
+        max_lvl = max(levels.values(), default=0)
+        tiers: dict[int, list[str]] = {}
+        for node in nodes:
+            tiers.setdefault(levels[node.id], []).append(node.id)
+        for lvl, ids in tiers.items():
+            yy = (
+                board_y + board_h / 2
+                if max_lvl == 0
+                else board_y + pad_y + inner_h * (0.12 + 0.76 * lvl / max_lvl)
+            )
+            for idx, nid in enumerate(ids):
+                xx = board_x + board_w * (idx + 1) / (len(ids) + 1)
+                centers[nid] = (xx, yy)
+    elif data.layout == "flow_tb":
+        cols = 1 if n <= 4 else 2
+        rows = math.ceil(n / cols)
+        for idx, node in enumerate(nodes):
+            col = idx // rows
+            row = idx % rows
+            xx = board_x + board_w * (col + 1) / (cols + 1)
+            yy = board_y + board_h * (row + 1) / (rows + 1)
+            centers[node.id] = (xx, yy)
+    else:  # flow_lr
+        cols = n if n <= 4 else math.ceil(n / 2)
+        rows = math.ceil(n / cols)
+        for idx, node in enumerate(nodes):
+            row = idx // cols
+            col = idx % cols
+            xx = board_x + board_w * (col + 1) / (cols + 1)
+            yy = board_y + board_h * (row + 1) / (rows + 1)
+            centers[node.id] = (xx, yy)
+
+    node_w = min(280.0, max(168.0, inner_w / max(3, min(n, 4)) - 56.0))
+    node_h = min(116.0, max(72.0, inner_h / max(2, math.ceil(n / 3)) - 44.0))
+
+    # Draw edges beneath nodes; primary edge (index 0) is the scene's route animation.
+    route: VMobject | None = None
+    foreground = VGroup()
+    for idx, edge in enumerate(data.edges):
+        if edge.from_id not in centers or edge.to not in centers:
+            continue
+        p0, p1 = centers[edge.from_id], centers[edge.to]
+        if idx == 0:
+            route = cv.style_stroke(cv.rounded_polyline([p0, p1], 0), t.color("route"), 6)
+        else:
+            static.add(cv.line(p0, p1, t.color("muted"), 3.5))
+        if edge.label:
+            mx, my = (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2 - 18.0
+            lbl_style = t.video_type("caption").weighted(600)
+            lines = cv.wrap(edge.label, lbl_style, 160.0)
+            if lines:
+                too_close = any(
+                    abs(mx - cx) < node_w * 0.62 and abs(my - cy) < node_h * 0.65
+                    for cx, cy in centers.values()
+                )
+                if not too_close:
+                    static.add(
+                        cv.text_line(lines[0], lbl_style, t.color("route"), mx, my, align="center")
+                    )
+
+    tone_palette = [
+        (t.color("route_tint"), t.color("route")),
+        (t.color("board"), t.color("teal")),
+        (t.color("warning_tint"), t.color("marker")),
+        (t.color("board"), t.color("grid")),
+    ]
+    label_ladders = [
+        (t.video_type("small").weighted(600), 2),
+        (t.video_type("caption").weighted(600), 2),
+        (t.video_type("caption").scaled(0.82).weighted(600), 3),
+    ]
+    for idx, node in enumerate(nodes):
+        cx, cy = centers[node.id]
+        fill, stroke = tone_palette[0] if idx == 0 else tone_palette[1 + (idx - 1) % 3]
+        static.add(
+            cv.rect(
+                cx - node_w / 2,
+                cy - node_h / 2,
+                node_w,
+                node_h,
+                fill,
+                radius=12,
+                stroke_hex=stroke,
+                stroke_px=3,
+            )
+        )
+        style, lines = cv.fit_style(node.label, label_ladders, node_w - 28.0, "node label")
+        block_h = len(lines) * style.line_height
+        top = cy - block_h / 2
+        static.add(
+            cv.text_block(
+                lines,
+                style,
+                t.color("ink"),
+                cx,
+                cv.first_baseline(top, style),
+                node_w - 28.0,
+                align="center",
+            ).group
+        )
+
+    if route is None:
+        origin, end = (MARGIN + 24.0, body_top - 14.0), (MARGIN + 210.0, body_top - 14.0)
+        route = cv.style_stroke(cv.rounded_polyline([origin, end], 0), t.color("route"), 6)
+        foreground.add(cv.disc(origin, 10, t.color("route")), *target(end, 0.75, t))
+    return Composition(static, route, foreground)
+
+
+def chart(spec: SceneSpec, t: Theme) -> Composition:
+    data = _visual(spec, ChartVisual)
+    static, body_top = _scene_heading(spec, data.title or "Performance breakdown", t)
+    card_x, card_y = MARGIN, body_top
+    card_w, card_h = cv.WIDTH - 2 * MARGIN, SAFE_BOTTOM - 28.0 - body_top
+    static.add(
+        cv.rect(
+            card_x,
+            card_y,
+            card_w,
+            card_h,
+            t.color("surface"),
+            radius=16,
+            stroke_hex=t.color("grid"),
+            stroke_px=2,
+        )
+    )
+
+    series_colors = [t.color("route"), t.color("teal"), t.color("ember"), t.color("marker")]
+    # Legend row at top of card
+    legend_style = t.video_type("caption").weighted(600)
+    if data.y_label:
+        static.add(
+            cv.text_line(data.y_label, legend_style, t.color("muted"), card_x + 40.0, card_y + 42.0)
+        )
+    lx = card_x + card_w - 40.0
+    for idx, ser in reversed(list(enumerate(data.series))):
+        col = series_colors[idx % len(series_colors)]
+        lbl = ser.name[:24]
+        w_est = len(lbl) * legend_style.size * 0.62 + 36.0
+        lx -= w_est
+        static.add(cv.rect(lx, card_y + 24.0, 18.0, 18.0, col, radius=4))
+        static.add(cv.text_line(lbl, legend_style, t.color("ink"), lx + 26.0, card_y + 42.0))
+        lx -= 28.0
+
+    cats = (
+        list(data.categories)
+        if data.categories
+        else [str(i + 1) for i in range(max(len(s.values) for s in data.series))]
+    )
+    plot_x = card_x + 120.0
+    plot_y = card_y + 72.0
+    plot_w = card_w - 176.0
+    plot_h = card_h - (176.0 if data.x_label else 152.0)
+    plot_bottom = plot_y + plot_h
+
+    if data.chart_type == "stacked_bar":
+        raw_max = max(
+            (sum(max(0.0, s.values[i]) for s in data.series) for i in range(len(cats))),
+            default=1.0,
+        )
+    else:
+        raw_max = max((v for s in data.series for v in s.values), default=1.0)
+    max_val = max(raw_max * 1.1, 1.0)
+
+    # Horizontal gridlines & Y ticks
+    tick_style = t.video_type("caption")
+    for step in range(5):
+        frac = step / 4
+        gy = plot_bottom - frac * plot_h
+        static.add(cv.line((plot_x, gy), (plot_x + plot_w, gy), t.color("grid"), 1.5))
+        val_lbl = f"{max_val * frac:.0f}" if max_val >= 10 else f"{max_val * frac:.1f}"
+        static.add(
+            cv.text_line(
+                val_lbl, tick_style, t.color("muted"), plot_x - 16.0, gy + 7.0, align="right"
+            )
+        )
+
+    n_cats = len(cats)
+    n_ser = len(data.series)
+    group_w = plot_w / max(1, n_cats)
+    route: VMobject | None = None
+    foreground = VGroup()
+
+    if data.chart_type == "line":
+        for s_idx, ser in enumerate(data.series):
+            col = series_colors[s_idx % len(series_colors)]
+            pts = [
+                (
+                    plot_x + group_w * (i + 0.5),
+                    plot_bottom - max(0.0, val) / max_val * plot_h,
+                )
+                for i, val in enumerate(ser.values[:n_cats])
+            ]
+            if len(pts) >= 2:
+                if s_idx == 0:
+                    route = cv.style_stroke(cv.rounded_polyline(pts, 10), col, 6)
+                else:
+                    static.add(cv.style_stroke(cv.rounded_polyline(pts, 10), col, 5))
+            for pt in pts:
+                foreground.add(cv.disc(pt, 8.0, col))
+    elif data.chart_type == "stacked_bar":
+        bar_w = min(84.0, group_w * 0.52)
+        for i in range(n_cats):
+            acc_y = plot_bottom
+            bx = plot_x + group_w * (i + 0.5) - bar_w / 2
+            for s_idx, ser in enumerate(data.series):
+                if i >= len(ser.values):
+                    continue
+                col = series_colors[s_idx % len(series_colors)]
+                h = max(2.0, max(0.0, ser.values[i]) / max_val * plot_h)
+                acc_y -= h
+                static.add(
+                    cv.rect(
+                        bx,
+                        acc_y,
+                        bar_w,
+                        h,
+                        col,
+                        radius=4,
+                        stroke_hex=t.color("surface"),
+                        stroke_px=2,
+                    )
+                )
+    else:  # bar
+        bar_w = min(64.0, (group_w * 0.72) / max(1, n_ser))
+        cluster_w = bar_w * n_ser + 8.0 * max(0, n_ser - 1)
+        for i in range(n_cats):
+            start_x = plot_x + group_w * (i + 0.5) - cluster_w / 2
+            for s_idx, ser in enumerate(data.series):
+                if i >= len(ser.values):
+                    continue
+                col = series_colors[s_idx % len(series_colors)]
+                h = max(2.0, max(0.0, ser.values[i]) / max_val * plot_h)
+                bx = start_x + s_idx * (bar_w + 8.0)
+                static.add(cv.rect(bx, plot_bottom - h, bar_w, h, col, radius=6))
+
+    # X axis category labels
+    x_lbl_style = t.video_type("caption").weighted(600)
+    for i, label in enumerate(cats):
+        cx = plot_x + group_w * (i + 0.5)
+        lines = cv.wrap(label, x_lbl_style, max(80.0, group_w - 16.0))
+        if lines:
+            static.add(
+                cv.text_line(
+                    lines[0], x_lbl_style, t.color("ink"), cx, plot_bottom + 38.0, align="center"
+                )
+            )
+    if data.x_label:
+        static.add(
+            cv.text_line(
+                data.x_label,
+                tick_style,
+                t.color("muted"),
+                plot_x + plot_w / 2,
+                plot_bottom + 72.0,
+                align="center",
+            )
+        )
+
+    if route is None:
+        route = cv.style_stroke(
+            cv.rounded_polyline([(plot_x, plot_bottom), (plot_x + plot_w, plot_bottom)], 0),
+            t.color("route"),
+            5,
+        )
+    return Composition(static, route, foreground)
+
+
+def comparison(spec: SceneSpec, t: Theme) -> Composition:
+    data = _visual(spec, ComparisonVisual)
+    static, body_top = _scene_heading(spec, data.title or "Comparison", t)
+
+    origin, end = (MARGIN + 13, body_top), (cv.WIDTH - MARGIN - 18, body_top)
+    route = cv.style_stroke(cv.rounded_polyline([origin, end], 0), t.color("route"), 5)
+    foreground = VGroup(cv.disc(origin, 10, t.color("route")), *target(end, 0.8, t))
+
+    card_top = body_top + 28.0
+    card_h = SAFE_BOTTOM - 28.0 - card_top
+    gap = 40.0
+    card_w = (cv.WIDTH - 2 * MARGIN - gap) / 2
+    tone_map = {
+        "do": (t.color("success_tint"), t.color("success"), t.color("success")),
+        "dont": (t.color("danger_tint"), t.color("danger"), t.color("danger")),
+        "neutral": (t.color("surface"), t.color("grid"), t.color("ink")),
+    }
+    item_ladders = [
+        (t.video_type("body"), 22.0),
+        (t.video_type("small").weighted(500), 16.0),
+        (t.video_type("caption").weighted(500), 12.0),
+    ]
+    pad_x = 40.0
+    text_w = card_w - 2 * pad_x
+
+    for idx, col in enumerate((data.left, data.right)):
+        cx = MARGIN + idx * (card_w + gap)
+        fill, stroke, hdr_color = tone_map[col.tone]
+        static.add(
+            cv.rect(cx, card_top, card_w, card_h, fill, radius=18, stroke_hex=stroke, stroke_px=3)
+        )
+
+        hdr_style, hdr_lines = cv.fit_style(
+            col.heading,
+            [(t.video_type("heading-3").weighted(700), 2), (t.video_type("body").weighted(700), 2)],
+            text_w,
+            "column heading",
+        )
+        hdr_block = cv.text_block(
+            hdr_lines,
+            hdr_style,
+            hdr_color,
+            cx + pad_x,
+            cv.first_baseline(card_top + 32.0, hdr_style),
+            text_w,
+        )
+        static.add(hdr_block.group)
+        rule_y = card_top + 32.0 + len(hdr_lines) * hdr_style.line_height + 16.0
+        static.add(
+            cv.line((cx + pad_x, rule_y), (cx + card_w - pad_x, rule_y), stroke, 2, opacity=0.45)
+        )
+
+        items_top = rule_y + 24.0
+        avail = card_top + card_h - 32.0 - items_top
+        fit = _fit_list(
+            col.points,
+            item_ladders,
+            text_w - 28.0,
+            avail,
+            lambda st, n_lines: n_lines * st.line_height,
+        )
+        if fit is None:
+            raise cv.LayoutError(
+                f"comparison {spec.id!r}: column {col.heading!r} items overflow card"
+            )
+        yy = items_top
+        for lines, h in zip(fit.lines, fit.heights, strict=True):
+            base = cv.first_baseline(yy, fit.style)
+            static.add(cv.disc((cx + pad_x + 8.0, base - fit.style.size * 0.3), 5.0, hdr_color))
+            static.add(
+                cv.text_block(
+                    lines, fit.style, t.color("ink"), cx + pad_x + 28.0, base, text_w - 28.0
+                ).group
+            )
+            yy += h + fit.gap
+
+    return Composition(static, route, foreground)
+
+
+def callout(spec: SceneSpec, t: Theme) -> Composition:
+    data = _visual(spec, CalloutVisual)
+    static = VGroup(_chrome(spec, t))
+    tone_cfg = {
+        "tip": (t.color("route_tint"), t.color("route"), t.color("route_dark"), "TIP"),
+        "warning": (t.color("warning_tint"), t.color("marker"), t.color("warning_text"), "WARNING"),
+        "key_point": (t.color("info_tint"), t.color("info"), t.color("info"), "KEY POINT"),
+    }
+    fill, accent, badge_fg, badge_text = tone_cfg[data.tone]
+
+    card_x, card_y = MARGIN, 210.0
+    card_w, card_h = cv.WIDTH - 2 * MARGIN, SAFE_BOTTOM - 64.0 - card_y
+    static.add(
+        cv.rect(card_x, card_y, card_w, card_h, fill, radius=24, stroke_hex=accent, stroke_px=3)
+    )
+    static.add(cv.rect(card_x, card_y, 20.0, card_h, accent, radius=8))
+
+    inner_x = card_x + 68.0
+    inner_w = card_w - 116.0
+    badge_style = t.video_type("caption").weighted(700)
+    static.add(cv.text_line(badge_text, badge_style, badge_fg, inner_x, card_y + 68.0))
+
+    route_y = card_y + 104.0
+    origin, end = (inner_x + 12.0, route_y), (inner_x + 300.0, route_y)
+    route = cv.style_stroke(cv.rounded_polyline([origin, end], 0), accent, 6)
+    foreground = VGroup(cv.disc(origin, 11, accent), *target(end, 0.85, t))
+
+    body_top = route_y + 40.0
+    body_style, body_lines = cv.fit_style(
+        data.text,
+        [
+            (t.video_type("heading-2"), 4),
+            (t.video_type("heading-3"), 5),
+            (t.video_type("body"), 6),
+        ],
+        inner_w,
+        "callout text",
+    )
+    static.add(
+        cv.text_block(
+            body_lines,
+            body_style,
+            t.color("ink"),
+            inner_x,
+            cv.first_baseline(body_top, body_style),
+            inner_w,
+        ).group
+    )
+    return Composition(static, route, foreground)
+
+
 def compose(spec: SceneSpec, t: Theme | None = None) -> Composition:
     """Lay out ``spec`` with its template and check the safe area (raises LayoutError)."""
     comp = TEMPLATES[spec.template](spec, t or theme())
@@ -616,6 +1094,10 @@ TEMPLATES = {
     "key_points": key_points,
     "tactical_map": tactical_map,
     "end_card": end_card,
+    "diagram": diagram,
+    "chart": chart,
+    "comparison": comparison,
+    "callout": callout,
 }
 
 
