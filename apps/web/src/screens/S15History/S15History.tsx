@@ -11,7 +11,7 @@ import {
   type TableColumn,
 } from "../../components";
 import type { CourseListItem } from "../fixtures";
-import { formatAgo, formatDayTime, formatDuration, formatUsd, gameLine, RUN_KIND_LABELS } from "../format";
+import { formatAgo, formatCount, formatDayTime, formatDuration, formatUsd, gameLine, RUN_KIND_LABELS } from "../format";
 import { LoadError } from "../shared/parts";
 import type { Course, LoadState, Run } from "../types";
 import "../../components/internal/utilities.css";
@@ -111,7 +111,7 @@ function CourseRuns({ course, runs, state, onRetry }: CourseHistory & { state: L
       header: "GPU-seconds",
       numeric: true,
       sortValue: (row) => row.run.telemetry?.gpu_seconds ?? 0,
-      cell: (row) => String(row.run.telemetry?.gpu_seconds ?? 0),
+      cell: (row) => formatCount(row.run.telemetry?.gpu_seconds ?? 0),
     },
     {
       key: "cost",
@@ -128,7 +128,7 @@ function CourseRuns({ course, runs, state, onRetry }: CourseHistory & { state: L
       title="History"
       meta={
         state === "ready" && runs.length > 0
-          ? `${String(runs.length)} runs · ${String(gpu)} GPU-seconds · ${formatUsd(total)} estimated in total`
+          ? `${String(runs.length)} runs · ${formatCount(gpu)} GPU-seconds · ${formatUsd(total)} estimated in total`
           : "Every generation run for this course, with its cost."
       }
     />

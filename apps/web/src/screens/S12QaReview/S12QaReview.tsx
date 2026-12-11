@@ -134,10 +134,10 @@ export function S12QaReview({
     if (!target) return null;
     switch (target.kind) {
       case "lesson":
-        return { label: `Open ${lessonLabels.get(target.id) ?? "lesson"}`, to: `${base}/lessons/${target.id}` };
+        return { label: `Open ${(lessonLabels.get(target.id) ?? "the lesson").toLowerCase()}`, to: `${base}/lessons/${target.id}` };
       case "scene": {
         const lessonId = sceneLessons[target.id];
-        return lessonId ? { label: `Open the scene in ${lessonLabels.get(lessonId) ?? "the lesson"}`, to: `${base}/lessons/${lessonId}/video` } : null;
+        return lessonId ? { label: `Open the scene in ${(lessonLabels.get(lessonId) ?? "the lesson").toLowerCase()}`, to: `${base}/lessons/${lessonId}/video` } : null;
       }
       case "assessment_item":
         return { label: "Open assessments", to: `${base}/assessments` };
@@ -235,8 +235,38 @@ export function S12QaReview({
         </Alert>
       )}
 
-      <div className="screen-columns">
-        <div className="screen-stack screen-stack--loose">
+      <div className="review-layout">
+        <div className="review-context">
+          <Panel title="Review context">
+            {patchChanged && (
+              <Alert tone="warning" title={`${gameName} is now on patch ${context.currentPatch}`}>
+                This course was generated on patch {course.game_patch_version}. Check claims that depend on the patch before approving.
+              </Alert>
+            )}
+            <KeyValueList
+              layout="stacked"
+              items={[
+                {
+                  id: "patch",
+                  term: "Generated on",
+                  value: `${gameName} patch ${course.game_patch_version}${patchChanged ? "" : " (current)"}`,
+                },
+                { id: "designer", term: "Course designer", value: context.designer },
+                {
+                  id: "changed",
+                  term: context.round > 1 ? `Changed since round ${String(context.round - 1)}` : "Round",
+                  value:
+                    context.round > 1
+                      ? context.changedSinceLastRound && context.changedSinceLastRound.length > 0
+                        ? context.changedSinceLastRound.join(", ")
+                        : "No lessons changed"
+                      : "First review",
+                },
+              ]}
+            />
+          </Panel>
+        </div>
+        <div className="screen-stack screen-stack--loose review-main">
           <Panel
             tone="flush"
             title={checks.length > 0 ? `Open QA checks (${String(checks.length)})` : "QA checks"}
@@ -272,7 +302,7 @@ export function S12QaReview({
                       </div>
                       {where && (
                         <div className="screen-rows__end">
-                          <LinkButton to={where.to} variant="quiet" icon={icons.externalLink}>
+                          <LinkButton to={where.to} variant="quiet">
                             {where.label}
                           </LinkButton>
                         </div>
@@ -312,35 +342,7 @@ export function S12QaReview({
           )}
         </div>
 
-        <div className="screen-stack">
-          <Panel title="Review context">
-            {patchChanged && (
-              <Alert tone="warning" title={`${gameName} is now on patch ${context.currentPatch}`}>
-                This course was generated on patch {course.game_patch_version}. Check claims that depend on the patch before approving.
-              </Alert>
-            )}
-            <KeyValueList
-              items={[
-                {
-                  id: "patch",
-                  term: "Generated on",
-                  value: `${gameName} patch ${course.game_patch_version}${patchChanged ? "" : " (current)"}`,
-                },
-                { id: "designer", term: "Course designer", value: context.designer },
-                {
-                  id: "changed",
-                  term: context.round > 1 ? `Changed since round ${String(context.round - 1)}` : "Round",
-                  value:
-                    context.round > 1
-                      ? context.changedSinceLastRound && context.changedSinceLastRound.length > 0
-                        ? context.changedSinceLastRound.join(", ")
-                        : "No lessons changed"
-                      : "First review",
-                },
-              ]}
-            />
-          </Panel>
-
+        <div className="screen-stack review-aside">
           <Panel title="Summary">
             <KeyValueList
               items={[

@@ -51,3 +51,9 @@
   gap: var(--onebe-space-12);
   max-width: var(--onebe-layout-measure);
 }
+
+.settings-section-head {
+  display: grid;
+  gap: var(--onebe-space-4);
+  max-width: var(--onebe-layout-measure);
+}

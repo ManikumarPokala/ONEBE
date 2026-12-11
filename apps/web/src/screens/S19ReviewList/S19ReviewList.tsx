@@ -49,9 +49,8 @@ export function S19ReviewList({ state, queue, gameName, now, onRetry }: S19Revie
       header: "Waiting",
       sortValue: (row) => row.waitingSince,
       cell: (row) => (
-        <span className="screen-small">
+        <span className="screen-small" title={`Since ${formatDay(row.waitingSince)}`}>
           {formatAge(row.waitingSince, now)}
-          <span className="screen-muted"> · since {formatDay(row.waitingSince)}</span>
         </span>
       ),
     },

@@ -73,3 +73,38 @@
   border-left: var(--onebe-space-4) solid var(--onebe-color-border-default);
   background: var(--onebe-color-bg-app);
 }
+
+/* Review context first in reading order; on wide screens it sits above the summary on the right. */
+.review-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "main context"
+    "main aside";
+  align-items: start;
+  gap: var(--onebe-space-24);
+}
+
+.review-context {
+  grid-area: context;
+}
+
+.review-main {
+  grid-area: main;
+}
+
+.review-aside {
+  grid-area: aside;
+}
+
+@media (max-width: 1023px) {
+  .review-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      "context"
+      "main"
+      "aside";
+  }
+}

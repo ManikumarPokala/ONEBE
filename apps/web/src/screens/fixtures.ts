@@ -350,7 +350,7 @@ export const qaReport: QaReport = {
       category: "unverified_claims",
       status: "fail",
       severity: "high",
-      message: "Unverified claim: \"Most squads rotate at 2:30 into the second phase\"",
+      message: "No source for \"Most squads rotate at 2:30 into the second phase\"",
       target: { kind: "lesson", id: LESSON_ID },
     },
     {
@@ -366,7 +366,7 @@ export const qaReport: QaReport = {
       category: "unverified_claims",
       status: "warn",
       severity: "medium",
-      message: "Unverified claim: \"Parking behind a rock hides the vehicle from every angle\"",
+      message: "No source for \"Parking behind a rock hides the vehicle from every angle\"",
       target: { kind: "lesson", id: lesson(4) },
     },
     {
@@ -374,7 +374,7 @@ export const qaReport: QaReport = {
       category: "unverified_claims",
       status: "warn",
       severity: "medium",
-      message: "Unverified claim: \"Third parties arrive within 40 seconds of the first shot\"",
+      message: "No source for \"Third parties arrive within 40 seconds of the first shot\"",
       target: { kind: "lesson", id: lesson(6) },
     },
     {
@@ -580,18 +580,18 @@ export const scenes: StoryboardScene[] = [
       title: "Ridge path against the direct line",
       zones: [
         { id: "circle", label: "Next circle", style: "safe", polygon: [[0.05, 0.12], [0.36, 0.08], [0.42, 0.5], [0.3, 0.86], [0.06, 0.8]] },
-        { id: "compound", label: "Compound", style: "building", polygon: [[0.5, 0.3], [0.62, 0.3], [0.62, 0.48], [0.5, 0.48]] },
+        { id: "compound", style: "building", polygon: [[0.5, 0.3], [0.62, 0.3], [0.62, 0.48], [0.5, 0.48]] },
         { id: "fight", style: "danger", polygon: [[0.46, 0.22], [0.66, 0.22], [0.7, 0.56], [0.46, 0.58]] },
         { id: "ridge", label: "Ridge", style: "cover", polygon: [[0.38, 0.78], [0.86, 0.7], [0.88, 0.78], [0.4, 0.88]] },
       ],
       markers: [
         { id: "squad", at: [0.9, 0.42], role: "ally", label: "Your squad" },
-        { id: "enemy_a", at: [0.53, 0.34], role: "enemy" },
-        { id: "enemy_b", at: [0.6, 0.44], role: "enemy", label: "Fight" },
+        { id: "enemy_a", at: [0.53, 0.36], role: "enemy" },
+        { id: "enemy_b", at: [0.58, 0.32], role: "enemy", label: "Fight in the compound" },
         { id: "target", at: [0.24, 0.5], role: "objective" },
       ],
       paths: [
-        { id: "direct", style: "line_of_sight", points: [[0.9, 0.42], [0.25, 0.5]], label: "Direct line" },
+        { id: "direct", style: "line_of_sight", points: [[0.9, 0.42], [0.44, 0.477], [0.36, 0.487], [0.25, 0.5]], label: "Direct line" },
         { id: "ridge_path", style: "rotation", points: [[0.9, 0.42], [0.86, 0.64], [0.62, 0.7], [0.4, 0.72], [0.27, 0.54]], label: "Ridge path" },
       ],
     },

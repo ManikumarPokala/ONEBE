@@ -1,3 +1,5 @@
+import { useId, type ReactNode } from "react";
+
 import {
   Button,
   Checkbox,
@@ -165,8 +167,7 @@ function UsersTab({ state, now, team = [], audit = [], invite, onInvite, onInvit
 
   return (
     <div className="screen-stack screen-stack--loose settings-tab">
-      <Panel
-        tone="flush"
+      <TableSection
         title="Users"
         description="Only people invited here can sign in. Each person can hold more than one role."
         actions={
@@ -195,10 +196,9 @@ function UsersTab({ state, now, team = [], audit = [], invite, onInvite, onInvit
             />
           }
         />
-      </Panel>
+      </TableSection>
 
-      <Panel
-        tone="flush"
+      <TableSection
         title="Audit log"
         description="Invitations, role changes, review decisions, game pack changes and exports."
         actions={
@@ -222,7 +222,7 @@ function UsersTab({ state, now, team = [], audit = [], invite, onInvite, onInvit
             <EmptyState illustration="history" headingLevel={3} title="Nothing recorded yet" description="Actions by your team appear here as they happen." />
           }
         />
-      </Panel>
+      </TableSection>
 
       <Dialog
         open={Boolean(invite)}
@@ -314,8 +314,7 @@ function PacksTab({ state, packs = [], coursesPerPack = {}, onTogglePack, onRetr
   ];
   return (
     <div className="screen-stack settings-tab">
-      <Panel
-        tone="flush"
+      <TableSection
         title="Game packs"
         description="A pack is a game's knowledge base for one patch. Designers can only start courses for enabled packs; disabling a pack keeps its courses."
       >
@@ -338,7 +337,7 @@ function PacksTab({ state, packs = [], coursesPerPack = {}, onTogglePack, onRetr
             />
           }
         />
-      </Panel>
+      </TableSection>
     </div>
   );
 }
@@ -385,7 +384,7 @@ function CostTab({ state, cost, models = [], onRetry }: S16SettingsProps) {
         )}
       </Panel>
 
-      <Panel tone="flush" title="Cost by course">
+      <TableSection title="Cost by course">
         <Table
           caption="Cost by course this month"
           captionHidden
@@ -406,11 +405,30 @@ function CostTab({ state, cost, models = [], onRetry }: S16SettingsProps) {
             />
           }
         />
-      </Panel>
+      </TableSection>
 
-      <Panel tone="flush" title="Models in use" description="Open-weight models only, each with a licence that allows commercial use.">
+      <TableSection title="Models in use" description="Open-weight models only, each with a licence that allows commercial use.">
         <Table caption="Models in use" captionHidden columns={modelColumns} rows={models} rowKey={(m) => m.model_id} state={state} empty={null} />
-      </Panel>
+      </TableSection>
     </div>
+  );
+}
+
+/** A titled table section: the table draws its own frame, so the heading sits above it, not in a panel. */
+function TableSection({ title, description, actions, children }: { title: string; description?: string; actions?: ReactNode; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section className="screen-stack screen-stack--tight" aria-labelledby={id}>
+      <div className="screen-toolbar">
+        <div className="settings-section-head">
+          <h2 id={id} className="screen-section-title">
+            {title}
+          </h2>
+          {description && <p className="screen-small screen-muted">{description}</p>}
+        </div>
+        {actions}
+      </div>
+      {children}
+    </section>
   );
 }

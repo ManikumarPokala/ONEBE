@@ -5,7 +5,6 @@ import {
   EmptyState,
   Icon,
   icons,
-  KeyValueList,
   LinkButton,
   PageHeader,
   Panel,
@@ -228,15 +227,6 @@ export function S10VideoWorkspace({
               </ol>
             )}
           </div>
-          {scene.visual.kind === "tactical_map" && (
-            <KeyValueList
-              items={[
-                { id: "z", term: "Zones", value: scene.visual.zones?.length ?? 0, numeric: true },
-                { id: "m", term: "Markers", value: scene.visual.markers?.length ?? 0, numeric: true },
-                { id: "p", term: "Paths", value: scene.visual.paths?.length ?? 0, numeric: true },
-              ]}
-            />
-          )}
         </Panel>
       </div>
     </div>
