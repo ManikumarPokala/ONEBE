@@ -7,6 +7,7 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
+- Phase 4 completion delivery report (`docs/delivery/sprints/PHASE_4_REPORT.md`), traceability updates across `E01-S03`, `E02-S03`, `E03-S03`, `E06-S03`, `E08-S03`, `E09-S01`–`E09-S05`, `E10-S01`–`E10-S04`, `E16-S02`–`E16-S08` (`docs/delivery/TRACEABILITY.md`), and `B-010` Phase 4 local measurements reference (`docs/delivery/BLOCKERS.md`), confirming **$0.00** GCP spend and Hard Stops 2 & 3 intact ahead of PO Phase 4 review.
 - Phase 4.4 Domain Reviewer Queue, QA Review/Approve/Resubmit Workflow, Export Approval Gate, Version Compare & 3-Game E2E Suite (`apps/web/`, `E03-S03`, `E09-S04`, `E10-S01`–`E10-S03`):
   - Wired global navigation (`/review` for Domain Reviewers, `/history` for all roles) in `ShellLayout.tsx`, course `Export` link in `courseHelpers.ts`, and live routes `/review`, `/history`, `/courses/:courseId/lessons`, and `/courses/:courseId/export` in `App.tsx`.
   - Replaced remaining Phase 3 placeholders with live `ReviewListPage` (`S19`), `ReviewPage` (`S12` with Guardrail 3 spatial/map confirmation, per-lesson comments, `self_approval` disclosure, `confirmError` dialog handling, and Designer `Submit for review`), `ExportPage` (clean of out-of-scope SCORM copy, enforcing `409` approval gate vs `202` queued jobs), `HistoryPage` (runs + Version History & Compare diff), `GlobalHistoryPage`, and `LessonPickerPage`.
