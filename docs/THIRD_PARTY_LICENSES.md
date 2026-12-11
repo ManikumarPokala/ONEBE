@@ -65,7 +65,7 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | ruff, mypy | 0.17.6, 2.4.1 | MIT | Lint, format, type-check (dev) |
 | certifi | 2026.11.20 | **MPL-2.0** | CA bundle for TLS verification, used unmodified (runtime via httpx, dev via httpx2) |
 | pathspec | 1.1.1 | **MPL-2.0** | Path matching for mypy, used unmodified (dev, transitive) |
-| jsonschema[format-nongpl], referencing | see contracts/ | MIT (format checkers include transitive `fqdn` **MPL-2.0**, used unmodified; see contracts/ above) | Runtime JSON Schema 2020-12 validation of game packs and contract documents (ADR 0010, E04-S01) |
+| jsonschema[format-nongpl] (with referencing, jsonschema-specifications, rpds-py, attrs) | see contracts/ | MIT (format checkers include transitive `fqdn` **MPL-2.0**, used unmodified; see contracts/ above) | **Runtime**: validates every model output against its JSON Schema (`onebe_api.llm`, ADR 0015) and game packs and contract documents (ADR 0010, E04-S01). Also contract tests (dev). |
 | PyYAML, types-jsonschema, types-PyYAML | see contracts/ | MIT / Apache-2.0 | Contract tests, type stubs (dev) |
 | pip-audit, pip-licenses | 2.10.1, 6.0.1 | Apache-2.0, MIT | Vulnerability and licence checks (dev; pip-licenses also in contracts/) |
 
@@ -138,6 +138,7 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | OSV-Scanner (binary, checksum-verified in CI) | 2.7.1 | Apache-2.0 | Lockfile vulnerability scan |
 | zizmor | 1.33.1 | MIT | GitHub Actions security lint |
 | GitHub Actions: actions/checkout, actions/setup-node, actions/upload-artifact, astral-sh/setup-uv, pnpm/action-setup | pinned by commit SHA | MIT | CI |
+| Ollama (developer machines only) | 0.13.5 | MIT (LICENSE "Copyright (c) Ollama", https://github.com/ollama/ollama/blob/main/LICENSE, checked 2026-12-11) | Optional local model runner for development (ADR 0015). Installed and run by the developer, outside the repository. **Not shipped**: not in any lockfile, container image or deployment. Model weights it downloads are never committed. |
 
 ## 2. Committed by the ADRs (checked before adoption, not yet installed)
 
@@ -148,7 +149,7 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | Radix UI primitives | MIT | Accessible components (Phase 2) | 0002 |
 | Storybook | MIT (tslib dependency 0BSD) | Component catalogue (Phase 2). Vitest is installed: section 1. | 0002 |
 | vLLM | Apache-2.0 | Model server | 0005 |
-| llama.cpp / Ollama | MIT | Optional local model runner | 0005 |
+| llama.cpp server | MIT | Optional local model runner (not chosen for now; Ollama is used, section 1) | 0005, 0015 |
 | Kokoro (`kokoro`, `misaki`) | Apache-2.0 | TTS. Model licence in MODEL_EVALUATION. | 0006 |
 | `phonemizer-fork`, `espeakng-loader` (via `misaki[en]`) | **GPL-3.0-or-later** / bundles libespeak-ng (GPL-3.0) | In-process G2P fallback in the internal media worker. Never distributed. | 0006 |
 | WeasyPrint | BSD-3-Clause | Planned in Phase 1 for PDF handouts. The Phase 2 handout and slide-deck PDFs use ReportLab instead (section 1); ADR 0014 records why. WeasyPrint stays a candidate for HTML lesson exports to PDF if one is ever needed. | 0014 |

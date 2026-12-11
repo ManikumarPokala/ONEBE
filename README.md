@@ -80,6 +80,37 @@ Screenshot baselines are per platform, and only the Linux set in `apps/web/catal
 
 The integration test for `/ready` with a real database runs when `ONEBE_TEST_DATABASE_URL` is set, for example with the Compose database: `ONEBE_TEST_DATABASE_URL=postgresql+psycopg://onebe:onebe-local-only@localhost:5432/onebe`.
 
+### Running a local model
+
+Unit tests and CI never call a model: they use the deterministic `FakeModelClient`. To try the runtime agents against a real model on your own machine, use [Ollama](https://ollama.com) (MIT) with Qwen3-8B (Apache-2.0), as [ADR 0015](docs/adr/0015-local-development-model-server.md) describes. Production uses vLLM on a GCP GPU instead (ADR 0005), through the same client.
+
+```sh
+ollama pull qwen3:8b      # about 5.2 GB on disk; needs about 6 GB of free memory when loaded
+ollama serve              # if the Ollama app is not already running; listens on http://127.0.0.1:11434
+```
+
+Then set these in `.env` (see [.env.example](.env.example)):
+
+```sh
+ONEBE_MODEL_API_STYLE=ollama
+ONEBE_MODEL_BASE_URL=http://127.0.0.1:11434
+ONEBE_MODEL_ID=qwen3:8b
+ONEBE_MODEL_CONTEXT_TOKENS=8192   # Ollama's default context (4096) silently truncates longer prompts
+```
+
+Check it with the `local_model` test, which is skipped when no model server is reachable:
+
+```sh
+(cd apps/api && uv run pytest -m local_model -s)
+```
+
+Known limitations:
+- **Partial JSON Schema support.** vLLM's structured outputs and Ollama's `format` enforce only part of JSON Schema. A keyword such as `pattern` or `uniqueItems` may be ignored by the server, or the schema may be rejected. The client validates every reply itself and retries with the errors, so loosely enforced output is caught. Which keywords vLLM enforces for the agent schemas is to be checked in the L4 smoke test (ADR 0015, B-003).
+- **Self-contained schemas only.** Schemas passed to the client may use only local `#/` references, because the server receives them too. Contract schemas that reference `common.schema.json` must be bundled first.
+- **Timeouts.** One call is limited to `ONEBE_MODEL_CALL_DEADLINE_SECONDS` (600 by default) across all attempts, and each attempt to `ONEBE_MODEL_TIMEOUT_SECONDS` (180).
+
+Timings from a laptop are local measurements, labelled as such. They are not the model bake-off and do not count towards the performance targets (ADR 0015, BLOCKERS B-010). Without `ONEBE_MODEL_BASE_URL` and `ONEBE_MODEL_ID` no model is ever called.
+
 ## Ways of working
 
 - Branches are named `feat/`, `fix/`, `docs/` or `chore/`. Commits follow [Conventional Commits](https://www.conventionalcommits.org/). Nobody pushes directly to `main`.

@@ -51,10 +51,10 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | ID | Story | Acceptance criteria | Evidence |
 | --- | --- | --- | --- |
 | E02-S01 | Architecture ADRs | ADRs for backend/frontend, database/storage, workflow engine, model serving, model candidates, video renderer and subtitles, auth, and cost model. Each compares at least 2 options on quality, licence, cost and maintainability | #25 (merged b89ecbb): ADRs 0001–0009; ADR 0010 in #24; ADR 0011 in #28 |
-| E02-S02 | Model evaluation | `docs/MODEL_EVALUATION.md` records each candidate model's licence from its official source, with commercial use verified, before adoption | #25: `docs/MODEL_EVALUATION.md`. ADR 0006 stays Proposed until the Phase 3 L4 bake-off (B-003) and the PO's answer on B-007 |
+| E02-S02 | Model evaluation | `docs/MODEL_EVALUATION.md` records each candidate model's licence from its official source, with commercial use verified, before adoption | #25: `docs/MODEL_EVALUATION.md`. ADR 0006 stays Proposed until the Phase 3 L4 bake-off (B-003) and the PO's answer on B-007. Local-development model Qwen3-8B (Apache-2.0, checked 2026-12-11) added with ADR 0015 (branch `feat/model-client`) |
 | E02-S03 | Contracts | JSON Schemas for the 7 inputs, course plan (inferences), course, lesson, assessment item, storyboard scene and QA report, plus an OpenAPI draft, in `contracts/`. CI validates the schemas and their examples | #24 (merged e768286), contracts 0.1.0; 0.1.1 in #28. 88 contract tests in CI |
 | E02-S04 | Skeleton and CI | Monorepo runs locally. `GET /health` returns 200. One authenticated blank page. Docker Compose for local services. CI runs lint, type-check, tests, secret scan and dependency scan, and is green | #28: CI run 48623496098 (six jobs green), Compose job, e2e with axe |
-| E02-S05 | Local development without GCP | The full stack runs locally with no GCP credentials, using local stand-ins for the model server and object storage (as decided in the Phase 1 ADRs). CI runs with no cloud credentials | |
+| E02-S05 | Local development without GCP | The full stack runs locally with no GCP credentials, using local stand-ins for the model server and object storage (as decided in the Phase 1 ADRs). CI runs with no cloud credentials | Partial (model server only), branch `feat/model-client`: `FakeModelClient` for tests and CI, optional local Ollama + Qwen3-8B behind the same client (ADR 0015); `apps/api/tests/test_llm_local_model.py` passed locally on 2026-12-11. Object storage stand-in still open |
 
 ### E03 Authentication, roles and audit [ws:platform] — Phases 3, 6 — §3, §12
 | ID | Story | Acceptance criteria | Evidence |
@@ -87,8 +87,8 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | E06-S01 | Durable step engine | Each run is a graph of steps with state persisted in Postgres. Killing a worker mid-run and restarting resumes without redoing completed steps (integration test) | |
 | E06-S02 | Retries | A failed step retries with backoff up to a configured limit. Completed steps are never lost. A final failure is shown with a recovery action | |
 | E06-S03 | Agent roles | Phase 3: Orchestrator, Research, Instructional Design, Curriculum, Content, Assessment and QA are implemented as roles sharing one model server and one workflow engine. Refinement follows in Phase 4 (E09-S05) and Media Production in Phase 5 (E11-S01). All 9 roles share one model server (a configuration test asserts a single endpoint) | |
-| E06-S04 | Schema-validated outputs | Every agent output is validated against its contract. Invalid output is repaired or retried, never stored unvalidated | |
-| E06-S05 | Run telemetry | Each step logs tokens in/out, GPU-seconds, wall time and render time. Totals per run and per course are stored | |
+| E06-S04 | Schema-validated outputs | Every agent output is validated against its contract. Invalid output is repaired or retried, never stored unvalidated | Partial, branch `feat/model-client`: the shared client validates every model reply with jsonschema 2020-12, retries with the validation errors and raises `ModelOutputInvalidError` when it stays invalid (`apps/api/tests/test_llm_client.py`). Wiring into each agent and storage lands with the workflow engine |
+| E06-S05 | Run telemetry | Each step logs tokens in/out, GPU-seconds, wall time and render time. Totals per run and per course are stored | Partial, branch `feat/model-client`: per-call tokens in/out, wall seconds and GPU-seconds (with basis) from `ModelTelemetry.as_step_telemetry()` (`test_telemetry_shapes_for_run_steps`). Storing on `run_steps` and run/course totals land with the workflow engine |
 | E06-S06 | Generation monitor | The monitor screen shows live step progress, failures and retry controls | |
 
 ### E07 Text course generation [ws:ai] — Phase 3 — §5
@@ -199,7 +199,7 @@ Workstream owner in brackets. Phase = planned phase from `docs/prompts/`.
 | E18-S02 | Cost per course in UI | The UI shows measured cost per course from run telemetry | |
 | E18-S03 | Performance tests | Measured against the PRD targets: under 20 min per text course, under 15 min per video | |
 | E18-S04 | Licence register | Every dependency, asset, font and model is recorded in `docs/THIRD_PARTY_LICENSES.md` or `docs/MODEL_EVALUATION.md`. A CI licence check fails on licences not on the allow-list | Register: #25, kept current in every PR. CI gate: `scripts/check_licences.py` (#28) |
-| E18-S05 | No paid AI APIs | The only model endpoints are the self-hosted server and local fakes. A CI check fails if a hosted commercial model SDK or API host appears in dependencies or config | `scripts/check_no_paid_ai.py` in CI (#28) |
+| E18-S05 | No paid AI APIs | The only model endpoints are the self-hosted server and local fakes. A CI check fails if a hosted commercial model SDK or API host appears in dependencies or config | `scripts/check_no_paid_ai.py` in CI (#28). The shared model client (`onebe_api.llm`, ADR 0015) has no API-key setting and talks only to the configured self-hosted server or the in-process fake |
 
 ### E19 Deployment, backup and release [ws:platform] — Phase 7 — §12, §13
 | ID | Story | Acceptance criteria | Evidence |
