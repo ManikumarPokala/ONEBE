@@ -106,9 +106,15 @@ EXPECTED_FAILURES: dict[str, tuple[str, str]] = {
     "course.bad-objective-id.json": ("pattern", "$.frame.objectives[0].id"),
     "course.in-review-without-content.json": ("required", "$"),
     "game-pack.empty-maps.json": ("minItems", "$.real_map_and_location_names.maps"),
+    "game-pack.named-expert-role-as-name.json": ("not", "$.knowledge_base[0].source.name"),
+    "game-pack.named-expert-without-name.json": ("required", "$.knowledge_base[0].source"),
     "game-pack.non-http-source-url.json": ("pattern", "$.knowledge_base[0].source.url"),
     "game-pack.official-url-missing-url.json": ("required", "$.knowledge_base[0].source"),
+    "game-pack.reference-url-game-fact.json": ("const", "$.knowledge_base[0].category"),
+    "game-pack.unverified-patch-with-version.json": ("const", "$.patch_version"),
     "game-pack.unverified-with-date.json": ("not", "$.knowledge_base[0].verified_at"),
+    "game-pack.verified-maps-without-source.json": ("required", "$.real_map_and_location_names.maps_provenance"),
+    "game-pack.verified-patch-without-source.json": ("required", "$"),
     "game-pack.verified-without-source.json": ("required", "$.knowledge_base[0]"),
     "lesson.verified-without-source.json": ("required", "$.claims[0].verification"),
     "qa-report.approved-without-reviewer.json": ("required", "$.review"),
@@ -355,5 +361,27 @@ def test_repo_game_packs_validate() -> None:
         errors = sorted(validator.iter_errors(doc), key=str)
         assert not errors, f"{path.name}: " + "\n".join(f"{list(e.absolute_path)}: {e.message}" for e in errors)
         assert doc["id"] == path.stem, f"{path.name}: id {doc['id']!r} != filename stem {path.stem!r}"
+        names = doc["real_map_and_location_names"]
+        listed = {n.lower() for n in (*names["maps"], *names["locations"])}
+        stray = {t for t in names.get("generic_terms", []) if t.lower() not in listed}
+        assert not stray, f"{path.name}: generic_terms not in maps or locations: {sorted(stray)}"
         ids.add(doc["id"])
     assert {"bgmi", "free-fire", "valorant"} <= ids
+
+
+def test_repo_game_packs_keep_publisher_facts_and_onebe_policy_apart() -> None:
+    """Verified facts cite a publisher or a named expert; GG Life pages back only scope entries;
+    ONEBE guardrails live in onebe_policy_notes, never in a verified fact (PR #41 review)."""
+    for path in sorted((ROOT.parent / "game_packs").glob("*.json")):
+        doc = _load(path)
+        for entry in doc["knowledge_base"]:
+            if entry["status"] != "verified":
+                continue
+            kinds = {s["kind"] for s in [entry["source"], *entry.get("additional_sources", [])]}
+            if entry["category"] == "scope":
+                assert kinds == {"reference_url"}, f"{path.name} {entry['id']}: scope entries cite the page they describe"
+            else:
+                assert "reference_url" not in kinds, f"{path.name} {entry['id']}: game facts need a publisher source"
+            assert "ONEBE" not in entry["fact"], f"{path.name} {entry['id']}: ONEBE policy belongs in onebe_policy_notes"
+        if doc["patch_status"] == "verified":
+            assert doc["patch_source"]["kind"] == "official_url"

@@ -28,7 +28,9 @@ def _minimal_pack(pack_id: str, *, enabled: bool = True) -> dict[str, Any]:
             f"{pack_id.title()} is a trademark of Example Games, Inc. "
             "This course is independent and is not affiliated with Example Games."
         ),
-        "patch_version": "2026-Q4-test",
+        "patch_version": "unverified",
+        "patch_status": "unverified",
+        "patch_checked_at": "2026-12-11",
         "enabled": enabled,
         "regions": ["India"],
         "modes": ["3v3 Competitive"],
@@ -49,7 +51,9 @@ def _minimal_pack(pack_id: str, *, enabled: bool = True) -> dict[str, Any]:
                 "status": "verified",
                 "source": {
                     "kind": "named_expert",
-                    "label": "GG Life Head Coach",
+                    "label": "Coach sign-off",
+                    "name": "Example Coach",
+                    "role": "GG Life Head Coach",
                 },
                 "verified_at": "2026-12-11",
             }
@@ -59,7 +63,17 @@ def _minimal_pack(pack_id: str, *, enabled: bool = True) -> dict[str, Any]:
         ],
         "real_map_and_location_names": {
             "maps": ["DFH Stadium"],
+            "maps_provenance": {
+                "status": "unverified",
+                "checked_at": "2026-12-11",
+                "note": "Test list.",
+            },
             "locations": ["Mid Boost"],
+            "locations_provenance": {
+                "status": "unverified",
+                "checked_at": "2026-12-11",
+                "note": "Test list.",
+            },
         },
     }
 
@@ -178,24 +192,125 @@ def test_registry_rejects_invalid_pack_files(tmp_path: Path) -> None:
         GamePackRegistry.from_dir(tmp_path / "does-not-exist")
 
 
-def test_registry_lookup_helpers_and_response_isolation(client: TestClient) -> None:
+def test_registry_documents_are_isolated_copies() -> None:
+    """Callers get a fresh copy: mutating one document never changes the cached pack."""
     registry = GamePackRegistry.from_dir()
     bgmi = registry.get("bgmi")
     assert bgmi is not None
-    assert "erangel" in bgmi.forbidden_map_terms()
-    assert "pochinki" in bgmi.forbidden_map_terms()
-    assert "bgmi.pathway.scope" in bgmi.verified_source_ids()
+    first = bgmi.to_document()
+    first["modes"].append("mutated")
+    first["knowledge_base"][0]["fact"] = "mutated"
+    second = bgmi.to_document()
+    assert "mutated" not in second["modes"]
+    assert second["knowledge_base"][0]["fact"] != "mutated"
+    assert first is not second
+
+
+def test_packs_record_a_sourced_patch_version() -> None:
+    """E04-S02 / PRD §8: each pack records a real patch with its official source and check date."""
+    registry = GamePackRegistry.from_dir()
+    expected = {"bgmi": "4.7.0", "free-fire": "1.134.1", "valorant": "13.11"}
+    for pack_id, version in expected.items():
+        pack = registry.get(pack_id)
+        assert pack is not None
+        assert pack.patch_version == version
+        assert pack.patch_status == "verified"
+        assert pack.patch_source_url is not None
+        assert pack.patch_source_url.startswith("https://")
+        assert pack.patch_checked_at == "2026-12-11"
+
+
+def test_free_fire_pack_targets_free_fire_india() -> None:
+    registry = GamePackRegistry.from_dir()
+    ff = registry.get("free-fire")
+    assert ff is not None
+    assert ff.edition == "Free Fire India"
+    assert ff.regions == ("India",)
+    assert "Free Fire India" in ff.trademark_notice
+
+
+def test_kb_matcher_ignores_scope_and_policy_and_needs_two_words() -> None:
+    registry = GamePackRegistry.from_dir()
+    bgmi = registry.get("bgmi")
+    assert bgmi is not None
+    # Claims may cite only verified game-fact entries.
+    assert "bgmi.meta.v470_consumables" in bgmi.verified_source_ids()
+    assert "bgmi.scope.gglife_pathway" not in bgmi.verified_source_ids()
+    assert "bgmi.ip_policy.content_guideline" not in bgmi.verified_source_ids()
     assert "bgmi.meta.live_weapon_stats" not in bgmi.verified_source_ids()
 
-    matches = registry.find_matching_kb_entries(
-        "bgmi", "rotations engagements end-game", verified_only=True
+    # GG Life page descriptions never back a claim, even on an exact wording match.
+    scope_words = "fundamentals rotations engagements end-game basics"
+    assert all(
+        e.category not in {"scope", "ip_policy"}
+        for e in registry.find_matching_kb_entries("bgmi", scope_words)
     )
-    assert matches
-    assert matches[0].id == "bgmi.pathway.scope"
+    assert registry.find_matching_kb_entries("bgmi", scope_words, verified_only=True) == []
+    # Publisher legal terms are not game facts either.
+    assert registry.find_matching_kb_entries("bgmi", "paid access license KRAFTON IP") == []
 
-    # Mutating a fetched payload must not corrupt cached registry state.
-    sign_in(client, "viewer")
-    first = client.get("/api/v1/game-packs/bgmi").json()
-    first["modes"].append("mutated")
-    second = client.get("/api/v1/game-packs/bgmi").json()
-    assert "mutated" not in second["modes"]
+    # One shared word is not enough; stopwords do not count.
+    assert registry.find_matching_kb_entries("bgmi", "bandage", verified_only=True) == []
+    assert registry.find_matching_kb_entries("bgmi", "the and for with", verified_only=True) == []
+
+    matches = registry.find_matching_kb_entries(
+        "bgmi", "Bandage heal amount and Med Kit use time", verified_only=True
+    )
+    assert [m.id for m in matches][:1] == ["bgmi.meta.v470_consumables"]
+    assert matches[0].source_urls == ("https://www.battlegroundsmobileindia.com/en/news/11408",)
+
+    with pytest.raises(ValueError, match="min_overlap"):
+        registry.find_matching_kb_entries("bgmi", "bandage", min_overlap=0)
+
+
+def test_map_reference_matching_is_phrase_aware() -> None:
+    """Guardrail 3 helper: whole-word phrases; generic words count only beside a real name."""
+    registry = GamePackRegistry.from_dir()
+    bgmi = registry.get("bgmi")
+    val = registry.get("valorant")
+    assert bgmi is not None
+    assert val is not None
+    assert "erangel" in bgmi.forbidden_map_terms()
+    assert "pochinki" in bgmi.forbidden_map_terms()
+
+    # Generic words alone (a fictional layout) are not flagged.
+    assert bgmi.find_real_map_references(["School", "Ruins", "Power Plant"]) == []
+    assert val.find_real_map_references(["A Main", "B Main", "C Long", "Split push"]) == []
+    # Substrings are not words.
+    assert val.find_real_map_references(["Binding angles", "a maintenance route"]) == []
+    # Distinctive names are flagged anywhere, case-insensitively, across whitespace.
+    assert val.find_real_map_references(["Rotate to b   hookah"]) == ["B Hookah"]
+    assert bgmi.find_real_map_references(["Drop at POCHINKI"]) == ["Pochinki"]
+    # With a distinctive name present, generic names in the same diagram count too.
+    assert bgmi.find_real_map_references(["Erangel", "School", "Mylta Power"]) == [
+        "Erangel",
+        "Mylta Power",
+        "School",
+    ]
+
+
+def test_registry_rejects_generic_terms_not_in_lists(tmp_path: Path) -> None:
+    bad = _minimal_pack("generic-game")
+    bad["real_map_and_location_names"]["generic_terms"] = ["Not Listed"]
+    (tmp_path / "generic-game.json").write_text(json.dumps(bad), encoding="utf-8")
+    with pytest.raises(GamePackError, match="generic_terms not listed"):
+        GamePackRegistry.from_dir(tmp_path)
+
+
+def test_named_expert_needs_a_name_and_gg_life_role(tmp_path: Path) -> None:
+    """E04-S03: a named expert source carries a person's name and their GG Life role."""
+    for source in (
+        {"kind": "named_expert", "label": "Coach sign-off", "role": "GG Life Head Coach"},
+        {
+            "kind": "named_expert",
+            "label": "Coach sign-off",
+            "name": "GG Life Head Coach",
+            "role": "GG Life Head Coach",
+        },
+        {"kind": "named_expert", "label": "Coach sign-off", "name": "Asha Rao", "role": "Coach"},
+    ):
+        bad = _minimal_pack("expert-game")
+        bad["knowledge_base"][0]["source"] = source
+        (tmp_path / "expert-game.json").write_text(json.dumps(bad), encoding="utf-8")
+        with pytest.raises(GamePackError, match=r"expert-game\.json"):
+            GamePackRegistry.from_dir(tmp_path)

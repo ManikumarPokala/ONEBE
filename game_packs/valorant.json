@@ -4,8 +4,21 @@
   "edition": "VALORANT (PC)",
   "publisher": "Riot Games, Inc.",
   "trademark_notice": "VALORANT is a trademark of Riot Games, Inc. This course is independent and is not affiliated with, endorsed by, or sponsored by Riot Games.",
-  "patch_version": "2026-Q4-baseline",
-  "patch_notes": "Baseline pack. Riot Legal Jibber Jabber IP constraints are verified; gameplay rules, agent classes, economy, gunplay, tactical setups, and active Act map pool entries remain unverified until signed off by a GG Life VALORANT Domain Reviewer.",
+  "onebe_policy_notes": [
+    "ONEBE policy, not a Riot statement: use the game name descriptively, with no logos, wordmarks or official-looking presentation (GAME_IP_POLICY guardrail 1).",
+    "ONEBE policy: carry the independent non-affiliation notice above, never Riot's Legal Jibber Jabber fan-asset notice (GAME_IP_POLICY guardrail 2, E17-S04).",
+    "ONEBE policy: diagrams use generic or fictional layouts and original schematics; real map and callout names may appear in lesson text only (GAME_IP_POLICY guardrail 3).",
+    "ONEBE policy: no paid release of a VALORANT course without a Riot licence enquiry and a B-006 decision (GAME_IP_POLICY implication 4, guardrail 5; BLOCKERS Q-5)."
+  ],
+  "patch_version": "13.11",
+  "patch_status": "verified",
+  "patch_source": {
+    "kind": "official_url",
+    "label": "VALORANT Patch Notes 13.11, playvalorant.com (published 2026-12-01)",
+    "url": "https://playvalorant.com/en-us/news/game-updates/valorant-patch-notes-13-11/"
+  },
+  "patch_checked_at": "2026-12-11",
+  "patch_notes": "13.11 is the newest entry on the official VALORANT patch notes page on 2026-12-11. Match format details, economy, gunplay, tactics and the competitive map pool stay unverified until an official source is cited or a named GG Life VALORANT Domain Reviewer signs them off.",
   "enabled": true,
   "regions": ["India", "South Asia", "APAC", "EMEA", "Americas"],
   "modes": ["Competitive (5v5)", "Unrated (5v5)", "Swiftplay", "Deathmatch", "The Range"],
@@ -16,36 +29,81 @@
   },
   "knowledge_base": [
     {
-      "id": "val.rules.ip_and_branding",
-      "category": "rules",
-      "title": "Riot Games IP and non-affiliation constraints",
-      "fact": "Riot Games' Legal Jibber Jabber policy restricts commercial or business-run projects and forbids using Riot logos or trademarks without a written licence agreement; ONEBE courses use descriptive naming, original schematics, and an independent non-affiliation notice rather than Riot's fan-asset notice.",
-      "tags": ["rules", "riot", "trademark", "non-affiliation", "ip-policy"],
+      "id": "val.ip_policy.legal_jibber_jabber",
+      "category": "ip_policy",
+      "title": "Riot Legal Jibber Jabber: commercial projects and trademarks",
+      "fact": "Riot Games' \"Legal Jibber Jabber\" (last updated August 2018) says: \"You may not create commercial Projects, including any Project that crowdsources any portion of its funding, any Project that involves a business or legal entity, or any Project where you gate the content with a paywall (e.g., Patreon, YouTube Premium, etc.) without a written license agreement from us.\" It also says: \"Unless you have a written license agreement with us, you may not use any of our logos or trademarks anywhere in your Project or on any website, advertising material, video, or other publication.\"",
+      "tags": ["riot", "legal-jibber-jabber", "commercial-use", "trademark", "ip-policy"],
       "status": "verified",
       "source": {
         "kind": "official_url",
         "label": "Riot Games Legal Jibber Jabber",
         "url": "https://www.riotgames.com/en/legal"
       },
-      "verified_at": "2026-12-10"
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "val.rules.round_basics",
+      "category": "rules",
+      "title": "5v5, 13 rounds, one life per round (publisher description)",
+      "fact": "Riot's official VALORANT site describes the game as \"A 5v5 tactical shooter featuring agents with unique abilities\" and says: \"You have 13 rounds to attack and defend your side using sharp gunplay and tactical abilities. And, with one life per-round, you'll need to think faster than your opponent if you want to survive.\" It names Competitive, Unranked, Deathmatch and Spike Rush modes.",
+      "tags": ["5v5", "rounds", "one-life", "attack", "defend", "modes"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "VALORANT official site home page (playvalorant.com)",
+        "url": "https://playvalorant.com/en-us/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "val.roles.agent_role_labels",
+      "category": "roles",
+      "title": "Agent pages show a role: Duelist, Controller, Initiator, Sentinel",
+      "fact": "Each Agent page on Riot's official VALORANT site shows a ROLE. The four pages checked show Jett as Duelist, Omen as Controller, Sova as Initiator and Sage as Sentinel.",
+      "tags": ["agents", "roles", "duelist", "controller", "initiator", "sentinel"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "VALORANT official Agent page: Jett",
+        "url": "https://playvalorant.com/en-us/agents/jett/"
+      },
+      "additional_sources": [
+        {
+          "kind": "official_url",
+          "label": "VALORANT official Agent page: Omen",
+          "url": "https://playvalorant.com/en-us/agents/omen/"
+        },
+        {
+          "kind": "official_url",
+          "label": "VALORANT official Agent page: Sova",
+          "url": "https://playvalorant.com/en-us/agents/sova/"
+        },
+        {
+          "kind": "official_url",
+          "label": "VALORANT official Agent page: Sage",
+          "url": "https://playvalorant.com/en-us/agents/sage/"
+        }
+      ],
+      "verified_at": "2026-12-11"
     },
     {
       "id": "val.rules.match_format",
       "category": "rules",
-      "title": "5v5 Spike plant/defuse tactical round structure",
+      "title": "Halves, side switch, Spike win conditions and overtime",
       "fact": "Standard VALORANT matches pit two five-player teams (Attackers and Defenders) across 12-round halves, switching sides at halftime; the first team to win 13 rounds (or win by two in overtime) takes the match by planting and detonating the Spike, defusing it, or eliminating the opposing team.",
-      "tags": ["5v5", "spike", "attackers", "defenders", "rounds", "overtime"],
+      "tags": ["5v5", "spike", "attackers", "defenders", "halves", "overtime"],
       "status": "unverified",
-      "review_note": "Awaiting GG Life VALORANT Domain Reviewer confirmation against current official competitive rulebook."
+      "review_note": "Only 5v5, 13 rounds and one life per round are publisher-stated (val.rules.round_basics). Halves, overtime and Spike rules await an official rules source or a named GG Life VALORANT Domain Reviewer."
     },
     {
       "id": "val.roles.agent_classes",
       "category": "roles",
-      "title": "Four core Agent role classes",
-      "fact": "VALORANT organizes its playable Agents into four tactical classes: Duelists (space takers), Initiators (information and setup utility), Controllers (vision-blocking smokes and area denial), and Sentinels (flank watch and site anchor utility).",
+      "title": "What each Agent role does",
+      "fact": "Duelists are space takers, Initiators provide information and setup utility, Controllers provide vision-blocking smokes and area denial, and Sentinels watch flanks and anchor sites.",
       "tags": ["duelist", "initiator", "controller", "sentinel", "agents", "roles"],
       "status": "unverified",
-      "review_note": "Awaiting GG Life VALORANT coach sign-off and current official Agents reference."
+      "review_note": "The role names are publisher-stated (val.roles.agent_role_labels); these role descriptions are not. Awaiting a named GG Life VALORANT coach."
     },
     {
       "id": "val.economy.credits",
@@ -54,7 +112,7 @@
       "fact": "Players earn credits from round outcomes, escalating loss bonuses, Spike plants, and eliminations to buy weapons, shields, and abilities; synchronized team buys (full buy, eco, bonus, and force rounds) prevent staggered economy collapse.",
       "tags": ["economy", "credits", "eco", "full-buy", "bonus-round", "shields"],
       "status": "unverified",
-      "review_note": "Awaiting GG Life VALORANT coach confirmation of active patch credit and shield values."
+      "review_note": "Credit values not checked against an official source. Awaiting a named GG Life VALORANT coach."
     },
     {
       "id": "val.mechanics.gunplay",
@@ -63,7 +121,7 @@
       "fact": "Rifles in VALORANT suffer heavy movement inaccuracy while running, so accurate engagements rely on pre-aiming head height at common angles, coming to a full stop before firing, and using disciplined short bursts or taps.",
       "tags": ["gunplay", "crosshair-placement", "movement", "peeking", "bursts"],
       "status": "unverified",
-      "review_note": "Awaiting GG Life VALORANT coach sign-off (named expert source)."
+      "review_note": "Coaching guidance, not a publisher fact. Awaiting a named GG Life VALORANT coach."
     },
     {
       "id": "val.strategy.trading_and_default",
@@ -72,16 +130,16 @@
       "fact": "High-percentage VALORANT rounds combine default setups to gather defender information, paired spacing so teammates immediately trade eliminations, and crossfire post-plant positions that play off Spike tap timing rather than isolated 1v1 peeks.",
       "tags": ["default", "trading", "refrag", "post-plant", "crossfire", "macro"],
       "status": "unverified",
-      "review_note": "Awaiting GG Life VALORANT coach sign-off (named expert source)."
+      "review_note": "Coaching guidance, not a publisher fact. Awaiting a named GG Life VALORANT coach."
     },
     {
       "id": "val.meta.active_map_pool",
       "category": "maps",
-      "title": "Current Act competitive map pool and agent balance",
-      "fact": "The seven-map active Competitive rotation, Agent ability credit prices, and patch-specific rifle/shield adjustments rotate every Episode and Act and must be verified against the active VALORANT patch notes.",
+      "title": "Current competitive map pool and agent balance",
+      "fact": "The active Competitive map rotation, Agent ability credit prices, and patch-specific rifle and shield adjustments change between Acts and must be verified against the active VALORANT patch notes.",
       "tags": ["map-pool", "patch-meta", "agents", "vandal", "phantom"],
       "status": "unverified",
-      "review_note": "Awaiting GG Life VALORANT coach verification of current Act map pool and Agent tuning."
+      "review_note": "The competitive pool for 13.11 was not checked. Awaiting a named GG Life VALORANT coach."
     }
   ],
   "pronunciation_lexicon": [
@@ -97,6 +155,8 @@
     { "term": "Lotus", "ipa": "ˈloʊtəs" },
     { "term": "Sunset", "ipa": "ˈsʌnsɛt" },
     { "term": "Abyss", "ipa": "əˈbɪs" },
+    { "term": "Corrode", "ipa": "kəˈroʊd" },
+    { "term": "Summit", "ipa": "ˈsʌmɪt" },
     { "term": "IGL", "ipa": "aɪ dʒiː ɛl", "notes": "In-Game Leader." },
     { "term": "Eco", "ipa": "ˈiːkoʊ", "notes": "Economy save round." },
     { "term": "Thrifty", "ipa": "ˈθrɪfti" },
@@ -104,18 +164,30 @@
   ],
   "real_map_and_location_names": {
     "maps": [
+      "Abyss",
       "Ascent",
       "Bind",
-      "Haven",
-      "Split",
-      "Icebox",
       "Breeze",
+      "Corrode",
       "Fracture",
-      "Pearl",
+      "Haven",
+      "Icebox",
       "Lotus",
-      "Sunset",
-      "Abyss"
+      "Pearl",
+      "Split",
+      "Summit",
+      "Sunset"
     ],
+    "maps_provenance": {
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "VALORANT official maps page (13 maps listed)",
+        "url": "https://playvalorant.com/en-us/maps/"
+      },
+      "checked_at": "2026-12-11",
+      "note": "Lists every map on the page, not only the current competitive pool. Refresh with each patch before Phase 5 uses the list."
+    },
     "locations": [
       "A Main",
       "B Main",
@@ -131,6 +203,31 @@
       "B Garage",
       "A Ramps",
       "Mid Mail",
+      "A Heaven",
+      "B Elbow",
+      "Mid Courtyard"
+    ],
+    "locations_provenance": {
+      "status": "unverified",
+      "checked_at": "2026-12-11",
+      "note": "Compiled from common player callouts; no official Riot page checked lists them. Needs GG Life Domain Reviewer confirmation."
+    },
+    "generic_terms": [
+      "Bind",
+      "Split",
+      "Haven",
+      "Sunset",
+      "Summit",
+      "A Main",
+      "B Main",
+      "Mid Market",
+      "Mid Tiles",
+      "A Tree",
+      "A Lamps",
+      "C Long",
+      "A Sewers",
+      "B Garage",
+      "A Ramps",
       "A Heaven",
       "B Elbow",
       "Mid Courtyard"

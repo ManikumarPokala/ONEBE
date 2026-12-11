@@ -4,8 +4,18 @@
   "edition": "Battlegrounds Mobile India (BGMI)",
   "publisher": "KRAFTON, Inc.",
   "trademark_notice": "BGMI and BATTLEGROUNDS MOBILE INDIA are trademarks of KRAFTON, Inc. This course is independent and is not affiliated with, endorsed by, or sponsored by KRAFTON.",
-  "patch_version": "2026-Q4-baseline",
-  "patch_notes": "Baseline example pack awaiting GG Life Domain Reviewer confirmation of active patch notes.",
+  "onebe_policy_notes": [
+    "ONEBE policy, not a KRAFTON statement: diagrams use generic or fictional layouts (GAME_IP_POLICY guardrail 3)."
+  ],
+  "patch_version": "4.7.0",
+  "patch_status": "verified",
+  "patch_source": {
+    "kind": "official_url",
+    "label": "BGMI V4.7.0 Patch Notes",
+    "url": "https://www.battlegroundsmobileindia.com/en/news/11408"
+  },
+  "patch_checked_at": "2026-12-11",
+  "patch_notes": "Example pack. Entries without an official source or a named GG Life expert stay unverified.",
   "enabled": true,
   "regions": ["India", "South Asia"],
   "modes": ["Classic Squad (TPP)", "Classic Squad (FPP)", "Arena Training"],
@@ -16,18 +26,33 @@
   },
   "knowledge_base": [
     {
-      "id": "bgmi.pathway.scope",
-      "category": "strategy",
-      "title": "GG Life BGMI Rank-Up pathway focus areas",
-      "fact": "GG Life's BGMI Rank-Up Path focuses on rotations, engagements, and end-game basics, grounded in publicly documented game mechanics with a trademark and non-affiliation notice.",
-      "tags": ["rotations", "engagements", "end-game", "pathway"],
+      "id": "bgmi.scope.gglife_pathway",
+      "category": "scope",
+      "title": "What GG Life's public BGMI page says its pathway covers",
+      "fact": "GG Life's public BGMI page lists \"Understand the fundamentals: rotations, engagements and end-game basics.\" as its first stage.",
+      "tags": ["gglife", "pathway", "scope"],
       "status": "verified",
       "source": {
-        "kind": "official_url",
-        "label": "GG Life BGMI Rank-Up Path",
+        "kind": "reference_url",
+        "label": "GG Life BGMI page (not a KRAFTON source)",
         "url": "https://gglife.app/bgmi"
       },
-      "verified_at": "2026-12-10"
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "bgmi.example.expert_signoff",
+      "category": "strategy",
+      "title": "Example entry signed off by a named GG Life expert",
+      "fact": "An example strategy fact that a named GG Life Domain Reviewer has signed off.",
+      "tags": ["example", "named-expert"],
+      "status": "verified",
+      "source": {
+        "kind": "named_expert",
+        "label": "Domain Reviewer sign-off",
+        "name": "Example Reviewer",
+        "role": "GG Life BGMI Domain Reviewer"
+      },
+      "verified_at": "2026-12-11"
     },
     {
       "id": "bgmi.meta.weapon_tuning",
@@ -36,7 +61,7 @@
       "fact": "Patch-specific assault rifle and SMG recoil or damage adjustments must be confirmed against the active BGMI patch notes before commercial publication.",
       "tags": ["weapons", "recoil", "patch-meta"],
       "status": "unverified",
-      "review_note": "Awaiting GG Life BGMI coach verification for active live patch."
+      "review_note": "Awaiting a named GG Life BGMI coach."
     }
   ],
   "pronunciation_lexicon": [
@@ -53,6 +78,21 @@
   ],
   "real_map_and_location_names": {
     "maps": ["Example Map Alpha"],
-    "locations": ["North Relay", "South Depot"]
+    "maps_provenance": {
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Example publisher maps page",
+        "url": "https://example.com/maps"
+      },
+      "checked_at": "2026-12-11"
+    },
+    "locations": ["North Relay", "South Depot", "Depot"],
+    "locations_provenance": {
+      "status": "unverified",
+      "checked_at": "2026-12-11",
+      "note": "Example list awaiting Domain Reviewer confirmation."
+    },
+    "generic_terms": ["Depot"]
   }
 }

@@ -4,10 +4,16 @@
   "edition": "Battlegrounds Mobile India (BGMI)",
   "publisher": "KRAFTON, Inc.",
   "trademark_notice": "BGMI and BATTLEGROUNDS MOBILE INDIA are trademarks of KRAFTON, Inc. This course is independent and is not affiliated with, endorsed by, or sponsored by KRAFTON.",
-  "patch_version": "2026-Q4-baseline",
+  "patch_version": "unverified",
+  "patch_status": "unverified",
+  "patch_checked_at": "2026-12-11",
   "enabled": true,
-  "regions": ["India"],
-  "modes": ["Classic Squad (TPP)"],
+  "regions": [
+    "India"
+  ],
+  "modes": [
+    "Classic Squad (TPP)"
+  ],
   "defaults": {
     "module_count": 4,
     "lessons_per_module": 3,
@@ -19,21 +25,40 @@
       "category": "rules",
       "title": "Official URL using non-HTTP scheme",
       "fact": "Source URLs must use http:// or https:// only.",
-      "tags": ["invalid"],
+      "tags": [
+        "invalid"
+      ],
       "status": "verified",
       "source": {
         "kind": "official_url",
         "label": "Disallowed scheme",
         "url": "javascript:alert(1)"
       },
-      "verified_at": "2026-12-10"
+      "verified_at": "2026-12-11"
     }
   ],
   "pronunciation_lexicon": [
-    { "term": "BGMI", "ipa": "biː dʒiː ɛm aɪ" }
+    {
+      "term": "BGMI",
+      "ipa": "biː dʒiː ɛm aɪ"
+    }
   ],
   "real_map_and_location_names": {
-    "maps": ["Example Map Alpha"],
-    "locations": ["North Relay"]
+    "maps": [
+      "Example Map Alpha"
+    ],
+    "maps_provenance": {
+      "status": "unverified",
+      "checked_at": "2026-12-11",
+      "note": "Example list; no source."
+    },
+    "locations": [
+      "North Relay"
+    ],
+    "locations_provenance": {
+      "status": "unverified",
+      "checked_at": "2026-12-11",
+      "note": "Example list; no source."
+    }
   }
 }

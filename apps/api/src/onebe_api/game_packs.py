@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +19,17 @@ class GamePackError(ValueError):
     """Raised when a game pack file cannot be loaded or violates contract/integrity rules."""
 
 
+# Categories that hold game facts and may verify a lesson claim (PRD §8). `scope` entries describe
+# what a GG Life page says it teaches and `ip_policy` entries summarise publisher legal terms: both
+# are reference material and never verify a claim (game-pack.schema.json, knowledgeEntry).
+CLAIM_CATEGORIES = frozenset(
+    {"mechanics", "weapons", "maps", "economy", "roles", "strategy", "meta", "rules", "edition"}
+)
+
+# Minimum number of distinct shared content words before a KB entry counts as a candidate match.
+MIN_KB_TOKEN_OVERLAP = 2
+
+
 @dataclass(frozen=True)
 class KnowledgeEntry:
     id: str
@@ -26,8 +39,12 @@ class KnowledgeEntry:
     tags: tuple[str, ...]
     status: str
     source_label: str | None
-    source_url: str | None
+    source_urls: tuple[str, ...]
     verified_at: str | None
+
+    @property
+    def can_verify_claims(self) -> bool:
+        return self.category in CLAIM_CATEGORIES
 
 
 @dataclass(frozen=True)
@@ -38,6 +55,9 @@ class GamePack:
     publisher: str
     trademark_notice: str
     patch_version: str
+    patch_status: str
+    patch_source_url: str | None
+    patch_checked_at: str
     enabled: bool
     regions: tuple[str, ...]
     modes: tuple[str, ...]
@@ -48,7 +68,8 @@ class GamePack:
     pronunciation_lexicon: dict[str, str]
     real_maps: tuple[str, ...]
     real_locations: tuple[str, ...]
-    raw: dict[str, Any]
+    generic_map_terms: frozenset[str]
+    _document: dict[str, Any] = field(repr=False, compare=False)
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -58,12 +79,43 @@ class GamePack:
             "enabled": self.enabled,
         }
 
+    def to_document(self) -> dict[str, Any]:
+        """Return a fresh copy of the validated pack document (callers may mutate it freely)."""
+        return copy.deepcopy(self._document)
+
     def verified_source_ids(self) -> frozenset[str]:
-        return frozenset(entry.id for entry in self.knowledge_base if entry.status == "verified")
+        """Ids of verified game-fact entries a lesson claim may cite (never scope or ip_policy)."""
+        return frozenset(
+            entry.id
+            for entry in self.knowledge_base
+            if entry.status == "verified" and entry.can_verify_claims
+        )
 
     def forbidden_map_terms(self) -> frozenset[str]:
-        """Lowercased map and location names for GAME_IP_POLICY guardrail 3 QA checks."""
+        """Every lowercased real map and location name (the full guardrail 3 denylist)."""
         return frozenset(name.lower() for name in (*self.real_maps, *self.real_locations))
+
+    def find_real_map_references(self, texts: Iterable[str]) -> list[str]:
+        """Real map/location names found in one diagram's title and labels (guardrail 3, E10-S01).
+
+        Matching is case-insensitive and phrase-aware: a name matches only as whole words, so
+        "Bind" does not match "binding" and "A Main" does not match "a maintenance". Names listed in
+        the pack's `generic_terms` are ordinary words too ("School", "C Long"), so they count only
+        when a distinctive name from the same pack also appears in the same diagram.
+        """
+        lowered = [text.lower() for text in texts]
+        names = (*self.real_maps, *self.real_locations)
+        hits = [name for name in names if any(_phrase_in(name, text) for text in lowered)]
+        distinctive = [name for name in hits if name.lower() not in self.generic_map_terms]
+        if not distinctive:
+            return []
+        return sorted(set(hits), key=str.lower)
+
+
+def _phrase_in(name: str, lowered_text: str) -> bool:
+    words = name.lower().split()
+    pattern = r"(?<![a-z0-9])" + r"\s+".join(re.escape(w) for w in words) + r"(?![a-z0-9])"
+    return re.search(pattern, lowered_text) is not None
 
 
 def resolve_game_packs_dir(override: str | None = None) -> Path:
@@ -113,6 +165,7 @@ def _parse_pack(path: Path, schemas_dir: Path) -> GamePack:
             raise GamePackError(f"{path.name}: duplicate knowledge_base id {entry_id!r}")
         seen_kb_ids.add(entry_id)
         source = item.get("source")
+        sources = [source, *item.get("additional_sources", [])] if isinstance(source, dict) else []
         kb_entries.append(
             KnowledgeEntry(
                 id=entry_id,
@@ -122,7 +175,7 @@ def _parse_pack(path: Path, schemas_dir: Path) -> GamePack:
                 tags=tuple(item["tags"]),
                 status=item["status"],
                 source_label=source["label"] if isinstance(source, dict) else None,
-                source_url=source.get("url") if isinstance(source, dict) else None,
+                source_urls=tuple(s["url"] for s in sources if "url" in s),
                 verified_at=item.get("verified_at"),
             )
         )
@@ -139,6 +192,12 @@ def _parse_pack(path: Path, schemas_dir: Path) -> GamePack:
 
     defaults = raw["defaults"]
     map_data = raw["real_map_and_location_names"]
+    listed_names = {name.lower() for name in (*map_data["maps"], *map_data["locations"])}
+    generic = frozenset(term.lower() for term in map_data.get("generic_terms", []))
+    stray = sorted(generic - listed_names)
+    if stray:
+        raise GamePackError(f"{path.name}: generic_terms not listed in maps or locations: {stray}")
+    patch_source = raw.get("patch_source")
     return GamePack(
         id=pack_id,
         name=raw["name"],
@@ -146,6 +205,9 @@ def _parse_pack(path: Path, schemas_dir: Path) -> GamePack:
         publisher=raw["publisher"],
         trademark_notice=raw["trademark_notice"],
         patch_version=raw["patch_version"],
+        patch_status=raw["patch_status"],
+        patch_source_url=patch_source["url"] if isinstance(patch_source, dict) else None,
+        patch_checked_at=raw["patch_checked_at"],
         enabled=bool(raw["enabled"]),
         regions=tuple(raw["regions"]),
         modes=tuple(raw["modes"]),
@@ -156,15 +218,27 @@ def _parse_pack(path: Path, schemas_dir: Path) -> GamePack:
         pronunciation_lexicon=lexicon,
         real_maps=tuple(map_data["maps"]),
         real_locations=tuple(map_data["locations"]),
-        raw=raw,
+        generic_map_terms=generic,
+        _document=raw,
     )
 
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
+_STOPWORDS = frozenset(
+    {
+        "the", "and", "for", "with", "are", "from", "that", "this", "into", "its", "their",
+        "your", "you", "can", "per", "each", "use", "uses", "not", "but", "all", "any", "one",
+        "two", "was", "has", "have", "will", "been", "when", "where", "which", "what", "who",
+        "how", "than", "then", "them", "they", "our", "out", "off", "over", "under", "also",
+        "more", "most", "such", "only", "very",
+    }
+)  # fmt: skip
 
 
 def _tokens(text: str) -> set[str]:
-    return {tok for tok in _WORD_RE.findall(text.lower()) if len(tok) >= 3}
+    return {
+        tok for tok in _WORD_RE.findall(text.lower()) if len(tok) >= 3 and tok not in _STOPWORDS
+    }
 
 
 class GamePackRegistry:
@@ -204,22 +278,37 @@ class GamePackRegistry:
         return pack
 
     def find_matching_kb_entries(
-        self, pack_id: str, query_text: str, *, verified_only: bool = False
+        self,
+        pack_id: str,
+        query_text: str,
+        *,
+        verified_only: bool = False,
+        min_overlap: int = MIN_KB_TOKEN_OVERLAP,
     ) -> list[KnowledgeEntry]:
-        """Return knowledge-base entries whose tags, title, or fact match `query_text`."""
+        """Candidate game-fact entries for a claim, ranked by shared content words.
+
+        Only CLAIM_CATEGORIES entries are considered (never `scope` or `ip_policy`), and an entry
+        needs at least `min_overlap` distinct shared words (stopwords and words under three letters
+        ignored). This is a shortlist for claim checking, not a verification decision on its own.
+        """
+        if min_overlap < 1:
+            msg = "min_overlap must be at least 1"
+            raise ValueError(msg)
         pack = self._packs.get(pack_id)
         if pack is None:
             return []
         q_tokens = _tokens(query_text)
-        if not q_tokens:
+        if len(q_tokens) < min_overlap:
             return []
         scored: list[tuple[int, KnowledgeEntry]] = []
         for entry in pack.knowledge_base:
+            if not entry.can_verify_claims:
+                continue
             if verified_only and entry.status != "verified":
                 continue
             entry_tokens = _tokens(f"{entry.title} {entry.fact} {' '.join(entry.tags)}")
             overlap = len(q_tokens & entry_tokens)
-            if overlap > 0:
+            if overlap >= min_overlap:
                 scored.append((overlap, entry))
         scored.sort(key=lambda pair: (-pair[0], pair[1].id))
         return [entry for _, entry in scored]

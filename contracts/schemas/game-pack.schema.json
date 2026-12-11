@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Game pack",
-  "description": "Self-contained game configuration, source-tagged knowledge base, patch version, pronunciation lexicon, and real map/location names (PRD §2, §8; E04-S01; GAME_IP_POLICY guardrail 3).",
+  "description": "Self-contained game configuration, source-tagged knowledge base, sourced patch version, pronunciation lexicon, and sourced real map/location names (PRD §2, §8; E04-S01 to E04-S03; GAME_IP_POLICY guardrail 3).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -11,6 +11,8 @@
     "publisher",
     "trademark_notice",
     "patch_version",
+    "patch_status",
+    "patch_checked_at",
     "enabled",
     "regions",
     "modes",
@@ -49,13 +51,41 @@
       "maxLength": 500,
       "pattern": "\\S"
     },
+    "onebe_policy_notes": {
+      "description": "ONEBE's own guardrails for this game (docs/research/GAME_IP_POLICY.md). These are ONEBE policy, not publisher statements, and are never used to verify a claim.",
+      "type": "array",
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "common.schema.json#/$defs/shortText"
+      }
+    },
     "patch_version": {
+      "description": "Current game patch or client version the pack was checked against, exactly as the publisher states it (E04-S02, PRD §8). Must be the literal \"unverified\" when patch_status is unverified; never a placeholder or invented version.",
       "$ref": "common.schema.json#/$defs/patchVersion"
+    },
+    "patch_status": {
+      "description": "Whether patch_version was confirmed from an official publisher source (patch notes or the publisher's own store listing).",
+      "type": "string",
+      "enum": [
+        "verified",
+        "unverified"
+      ]
+    },
+    "patch_source": {
+      "description": "Official source that states patch_version. Required when patch_status is verified, not allowed otherwise.",
+      "$ref": "#/$defs/officialSource"
+    },
+    "patch_checked_at": {
+      "description": "Date the patch source was last checked (also recorded when the check could not confirm a version).",
+      "type": "string",
+      "format": "date"
     },
     "patch_notes": {
       "type": "string",
       "maxLength": 500,
-      "pattern": "\\S"
+      "pattern": "\\S",
+      "description": "Free-text note about the patch baseline and what remains unverified."
     },
     "enabled": {
       "type": "boolean"
@@ -129,12 +159,14 @@
       }
     },
     "real_map_and_location_names": {
-      "description": "Real map and callout/location names used by the automated map-layout QA check to flag diagrams that mirror real game maps (GAME_IP_POLICY guardrail 3).",
+      "description": "Real map and callout/location names used by the automated map-layout QA check to flag diagrams that mirror real game maps (GAME_IP_POLICY guardrail 3). Each list records where it came from and when it was checked. generic_terms lists entries that are also ordinary words; the QA check only flags them alongside a distinctive name from the same pack.",
       "type": "object",
       "additionalProperties": false,
       "required": [
         "maps",
-        "locations"
+        "maps_provenance",
+        "locations",
+        "locations_provenance"
       ],
       "properties": {
         "maps": {
@@ -149,10 +181,28 @@
             "pattern": "\\S"
           }
         },
+        "maps_provenance": {
+          "$ref": "#/$defs/listProvenance"
+        },
         "locations": {
           "type": "array",
           "minItems": 1,
           "maxItems": 500,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80,
+            "pattern": "\\S"
+          }
+        },
+        "locations_provenance": {
+          "$ref": "#/$defs/listProvenance"
+        },
+        "generic_terms": {
+          "description": "Entries of maps or locations that are also ordinary words (for example a callout named after a building type). Every entry must appear in maps or locations (checked by the loader).",
+          "type": "array",
+          "maxItems": 200,
           "uniqueItems": true,
           "items": {
             "type": "string",
@@ -166,6 +216,7 @@
   },
   "$defs": {
     "knowledgeSource": {
+      "description": "Where a fact comes from. official_url: a publisher page (patch notes, legal terms, official site, help centre, or the publisher's own store listing). reference_url: a public page that is not a game publisher source (for example gglife.app), allowed only for scope entries. named_expert: a named person in a GG Life role (E04-S03).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -177,6 +228,7 @@
           "type": "string",
           "enum": [
             "official_url",
+            "reference_url",
             "named_expert"
           ]
         },
@@ -187,21 +239,134 @@
           "type": "string",
           "format": "uri",
           "pattern": "^https?://"
+        },
+        "name": {
+          "description": "The expert's own name. A role or team name is not a name.",
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "pattern": "\\S",
+          "not": {
+            "pattern": "^\\s*[Gg][Gg] ?[Ll][Ii][Ff][Ee]\\b"
+          }
+        },
+        "role": {
+          "description": "The expert's GG Life role, for example \"GG Life BGMI Domain Reviewer\".",
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 120,
+          "pattern": "^GG Life \\S"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "enum": [
+                  "official_url",
+                  "reference_url"
+                ]
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "url"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "named_expert"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "required": [
+              "name",
+              "role"
+            ]
+          }
+        }
+      ]
+    },
+    "officialSource": {
+      "description": "A publisher source with a URL (used for patch versions).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "label",
+        "url"
+      ],
+      "properties": {
+        "kind": {
+          "const": "official_url"
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/shortText"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https?://"
+        }
+      }
+    },
+    "listProvenance": {
+      "description": "Source and check date for a map or location list. A verified list must name its source; an unverified list explains its origin in note.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "checked_at"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "verified",
+            "unverified"
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/knowledgeSource"
+        },
+        "checked_at": {
+          "type": "string",
+          "format": "date"
+        },
+        "note": {
+          "$ref": "common.schema.json#/$defs/shortText"
         }
       },
       "if": {
         "properties": {
-          "kind": {
-            "const": "official_url"
+          "status": {
+            "const": "verified"
           }
         },
         "required": [
-          "kind"
+          "status"
         ]
       },
       "then": {
         "required": [
-          "url"
+          "source"
+        ]
+      },
+      "else": {
+        "required": [
+          "note"
         ]
       }
     },
@@ -231,7 +396,10 @@
             "roles",
             "strategy",
             "meta",
-            "rules"
+            "rules",
+            "edition",
+            "scope",
+            "ip_policy"
           ]
         },
         "title": {
@@ -265,6 +433,15 @@
         "source": {
           "$ref": "#/$defs/knowledgeSource"
         },
+        "additional_sources": {
+          "description": "Further sources when one fact is stated across several pages.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/knowledgeSource"
+          }
+        },
         "verified_at": {
           "type": "string",
           "format": "date"
@@ -273,30 +450,66 @@
           "$ref": "common.schema.json#/$defs/shortText"
         }
       },
-      "if": {
-        "properties": {
-          "status": {
-            "const": "verified"
+      "description": "One knowledge-base entry. Game-fact categories (mechanics, weapons, maps, economy, roles, strategy, meta, rules, edition) are used for claim verification. scope (what a GG Life page says it teaches) and ip_policy (publisher legal terms) are reference entries and never verify a lesson claim.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "verified"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "source",
+              "verified_at"
+            ]
+          },
+          "else": {
+            "properties": {
+              "verified_at": {
+                "not": {},
+                "description": "Not allowed on unverified entries."
+              },
+              "additional_sources": {
+                "not": {},
+                "description": "Not allowed on unverified entries."
+              }
+            }
           }
         },
-        "required": [
-          "status"
-        ]
-      },
-      "then": {
-        "required": [
-          "source",
-          "verified_at"
-        ]
-      },
-      "else": {
-        "properties": {
-          "verified_at": {
-            "not": {},
-            "description": "Not allowed on unverified entries."
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "properties": {
+                  "kind": {
+                    "const": "reference_url"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "category": {
+                "const": "scope",
+                "description": "A non-publisher page can only back a scope entry."
+              }
+            }
           }
         }
-      }
+      ]
     },
     "lexiconEntry": {
       "type": "object",
@@ -323,5 +536,44 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "patch_status": {
+            "const": "verified"
+          }
+        },
+        "required": [
+          "patch_status"
+        ]
+      },
+      "then": {
+        "required": [
+          "patch_source"
+        ],
+        "properties": {
+          "patch_version": {
+            "not": {
+              "const": "unverified"
+            },
+            "description": "A verified patch names a real version."
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "patch_version": {
+            "const": "unverified",
+            "description": "An unconfirmed patch is recorded as the literal \"unverified\"."
+          },
+          "patch_source": {
+            "not": {},
+            "description": "Not allowed when the patch is unverified."
+          }
+        }
+      }
+    }
+  ]
 }

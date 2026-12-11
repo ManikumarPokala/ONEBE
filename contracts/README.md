@@ -8,7 +8,7 @@ Shared interfaces between workstreams. Producers and consumers both validate aga
 | [schemas/course-input.schema.json](schemas/course-input.schema.json) | The seven mandatory inputs, exactly | §4 |
 | [schemas/course-plan.schema.json](schemas/course-plan.schema.json) | Inferences (duration, module count, formats, assessment types, media plan) shown for editing before full generation | §4 |
 | [schemas/course.schema.json](schemas/course.schema.json) | Course frame and curriculum (modules → lessons → topics) | §5 |
-| [schemas/game-pack.schema.json](schemas/game-pack.schema.json) | Game pack config, patch version, source-tagged knowledge base, IPA pronunciation lexicon, and real map/location names | §2, §8 |
+| [schemas/game-pack.schema.json](schemas/game-pack.schema.json) | Game pack config, sourced patch version (or the literal `unverified`), source-tagged knowledge base, ONEBE policy notes kept apart from publisher facts, IPA pronunciation lexicon, and sourced real map/location names | §2, §8 |
 | [schemas/lesson.schema.json](schemas/lesson.schema.json) | Lesson content: explanation, examples, tactical breakdowns, drills, routines, scenarios, claims | §5, §8 |
 | [schemas/assessment-item.schema.json](schemas/assessment-item.schema.json) | Quiz items with explanations, and assignments with rubrics. Each maps to at least one objective | §5 |
 | [schemas/storyboard-scene.schema.json](schemas/storyboard-scene.schema.json) | One declarative video scene: narration segments, a code-rendered visual and timed beats | §6, §7 |
@@ -37,9 +37,9 @@ Shared interfaces between workstreams. Producers and consumers both validate aga
   - Storyboard beats: `at_segment` names an existing narration segment and `element_id` an existing element. A title card exposes `title` and `subtitle`; a callout exposes `callout`.
   - Chart series have one value per category.
   - `course.status` agrees with the QA report's `review.status`: `approved` only after a Domain Reviewer approval, and `changes_requested` when the reviewer asks for changes. Status changes only through runs, reviews and exports, never through an edit.
-  - Claim verification: on every save, new or changed claims are re-checked against the course's game pack knowledge base at its patch version. Unknown `source_ids` return 400. Client-proposed sources never make a claim verified on their own.
+  - Claim verification: on every save, new or changed claims are re-checked against the course's game pack knowledge base at its patch version. Only game-fact categories (`mechanics`, `weapons`, `maps`, `economy`, `roles`, `strategy`, `meta`, `rules`, `edition`) can verify a claim; `scope` and `ip_policy` entries never do. Unknown `source_ids` return 400. Client-proposed sources never make a claim verified on their own.
   - QA report: `summary` counts equal the counts of `checks` by status. `covered` is true exactly when both `lesson_ids` and `assessment_item_ids` are non-empty. `unverified_claims` equals the number of claims with status `unverified`.
-  - Game packs: each pack file's `id` equals its filename stem (`<id>.json`); `knowledge_base[].id` values are unique within a pack; `pronunciation_lexicon[].term` values are case-insensitively unique within a pack.
+  - Game packs: each pack file's `id` equals its filename stem (`<id>.json`); `knowledge_base[].id` values are unique within a pack; `pronunciation_lexicon[].term` values are case-insensitively unique within a pack; every `real_map_and_location_names.generic_terms` entry appears in `maps` or `locations`. A `named_expert` source's `name` must be the person's own name (the schema rejects only names that start with "GG Life"; reviewers check the rest).
 
 ## Examples and tests
 
@@ -68,4 +68,4 @@ Conventions are decided in [ADR 0010](../docs/adr/0010-contract-conventions.md).
 | 0.1.0 | 2026-12-10 | First draft (Phase 1) |
 | 0.1.1 | 2026-12-10 | `/ready` and `/api/v1/auth/dev-login` added, logout declares 403 (CSRF), `x-onebe-public` marks sign-in. Skeleton PR, label `contract-change`. |
 | 0.2.0 | 2026-12-11 | Google OIDC start/callback, Admin allow-list users (`/api/v1/users`) and audit logs (`/api/v1/audit-logs`) endpoints and schemas; union-typed string blank-text check. PR #40, label `contract-change`. |
-| 0.3.0 | 2026-12-11 | `schemas/game-pack.schema.json` (source-tagged KB, IPA lexicon, real map/location names) and `GET /api/v1/game-packs/{pack_id}`. PR #41, label `contract-change`. |
+| 0.3.0 | 2026-12-11 | `schemas/game-pack.schema.json` (sourced patch version, source-tagged KB with `scope` and `ip_policy` reference categories, ONEBE policy notes, IPA lexicon, sourced real map/location names with `generic_terms`) and `GET /api/v1/game-packs/{pack_id}`. `GamePackSummary.patch_version` is the literal `unverified` when no official source confirmed the patch. PR #41, label `contract-change`. Affected workstreams: ws:platform, ws:ai, ws:media, ws:experience, ws:quality. |
