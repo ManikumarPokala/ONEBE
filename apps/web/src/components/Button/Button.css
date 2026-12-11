@@ -1,0 +1,114 @@
+/* Button (DESIGN_SYSTEM.md section 3). Height 40, radius md, label weight 600. */
+.onebe-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--onebe-space-8);
+  min-height: var(--onebe-layout-control-height);
+  padding: 0 var(--onebe-space-16);
+  border: var(--onebe-border-width-default) solid transparent;
+  border-radius: var(--onebe-radius-md);
+  background: transparent;
+  color: var(--onebe-color-text-default);
+  font: inherit;
+  font-weight: var(--onebe-font-weight-semibold, 600);
+  line-height: var(--onebe-font-style-body-line-height);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--onebe-motion-duration-fast) var(--onebe-motion-easing-standard),
+    border-color var(--onebe-motion-duration-fast) var(--onebe-motion-easing-standard),
+    color var(--onebe-motion-duration-fast) var(--onebe-motion-easing-standard);
+}
+
+.onebe-button svg {
+  flex: none;
+}
+
+.onebe-button--primary {
+  background: var(--onebe-color-action-primary);
+  color: var(--onebe-color-action-on-primary);
+}
+
+.onebe-button--primary:hover {
+  background: var(--onebe-color-action-primary-hover);
+}
+
+.onebe-button--secondary {
+  background: var(--onebe-color-bg-surface);
+  border-color: var(--onebe-color-border-default);
+}
+
+.onebe-button--secondary:hover {
+  background: var(--onebe-color-bg-selected);
+  border-color: var(--onebe-color-action-primary-hover);
+}
+
+.onebe-button--danger {
+  background: var(--onebe-color-action-danger);
+  color: var(--onebe-color-action-on-primary);
+}
+
+.onebe-button--danger:hover {
+  /* Darker danger, derived from tokens: no separate hover token exists for danger. */
+  background: color-mix(in srgb, var(--onebe-color-action-danger) 80%, var(--onebe-color-text-default));
+}
+
+.onebe-button--quiet {
+  padding: 0 var(--onebe-space-12);
+  color: var(--onebe-color-text-link);
+}
+
+.onebe-button--quiet:hover {
+  background: var(--onebe-color-bg-selected);
+  color: var(--onebe-color-action-primary-hover);
+}
+
+.onebe-button:active:not(:disabled, [aria-disabled="true"]) {
+  transform: translateY(1px);
+}
+
+.onebe-button:disabled {
+  cursor: not-allowed;
+  opacity: var(--onebe-opacity-disabled, 0.7);
+}
+
+/* Pending: still focusable (aria-disabled), never re-submits. */
+.onebe-button[aria-busy="true"] {
+  cursor: progress;
+  opacity: var(--onebe-opacity-disabled, 0.7);
+}
+
+.onebe-button--primary:disabled,
+.onebe-button--primary[aria-busy="true"] {
+  background: var(--onebe-color-action-primary);
+}
+
+.onebe-button--secondary:disabled,
+.onebe-button--secondary[aria-busy="true"] {
+  background: var(--onebe-color-bg-surface);
+  border-color: var(--onebe-color-border-default);
+}
+
+.onebe-button--danger:disabled,
+.onebe-button--danger[aria-busy="true"] {
+  background: var(--onebe-color-action-danger);
+}
+
+.onebe-button--quiet:disabled,
+.onebe-button--quiet[aria-busy="true"] {
+  background: transparent;
+  color: var(--onebe-color-text-link);
+}
+
+.onebe-button__spinner {
+  flex: none;
+  animation: onebe-spin calc(var(--onebe-motion-duration-route) * 2) linear infinite;
+}
+
+@keyframes onebe-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

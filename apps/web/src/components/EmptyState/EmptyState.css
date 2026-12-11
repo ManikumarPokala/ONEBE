@@ -1,0 +1,33 @@
+/* Empty state (DESIGN_SYSTEM.md section 3): centred, the only centred pattern besides not-found. */
+.onebe-empty-state {
+  display: grid;
+  justify-items: center;
+  gap: var(--onebe-space-24);
+  max-width: var(--onebe-layout-panel-width, 440px);
+  margin: 0 auto;
+  padding: var(--onebe-space-40) var(--onebe-space-24);
+  text-align: center;
+}
+
+.onebe-illustration {
+  display: block;
+  width: var(--onebe-layout-illustration-max, 240px);
+  max-width: 100%;
+  height: auto;
+}
+
+.onebe-empty-state__text {
+  display: grid;
+  gap: var(--onebe-space-8);
+}
+
+.onebe-empty-state__title {
+  font-size: var(--onebe-font-style-heading-2-font-size);
+  line-height: var(--onebe-font-style-heading-2-line-height);
+  font-weight: var(--onebe-font-style-heading-2-font-weight);
+  font-stretch: var(--onebe-font-style-heading-2-font-stretch);
+}
+
+.onebe-empty-state__description {
+  color: var(--onebe-color-text-muted);
+}

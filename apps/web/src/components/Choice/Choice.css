@@ -1,0 +1,165 @@
+/* Checkbox, radio, switch (DESIGN_SYSTEM.md section 3): 20 px control in a 24 px target. */
+.onebe-choice {
+  display: flex;
+  gap: var(--onebe-space-12);
+  align-items: flex-start;
+}
+
+.onebe-choice__control {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--onebe-layout-target-min);
+  height: var(--onebe-layout-target-min);
+}
+
+.onebe-choice__control--switch {
+  width: calc(var(--onebe-layout-target-min) + var(--onebe-space-16));
+}
+
+.onebe-choice__text {
+  display: grid;
+  gap: var(--onebe-space-2);
+  padding-top: var(--onebe-space-0);
+}
+
+.onebe-choice__label {
+  cursor: pointer;
+}
+
+.onebe-choice__hint {
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.onebe-checkbox,
+.onebe-radio,
+.onebe-switch {
+  margin: 0;
+  appearance: none;
+  background: var(--onebe-color-bg-surface);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-default);
+  cursor: pointer;
+  transition:
+    background-color var(--onebe-motion-duration-fast) var(--onebe-motion-easing-standard),
+    border-color var(--onebe-motion-duration-fast) var(--onebe-motion-easing-standard);
+}
+
+.onebe-checkbox,
+.onebe-radio {
+  width: var(--onebe-icon-size-md);
+  height: var(--onebe-icon-size-md);
+}
+
+.onebe-checkbox {
+  border-radius: var(--onebe-radius-sm);
+}
+
+.onebe-radio {
+  border-radius: var(--onebe-radius-pill);
+}
+
+.onebe-checkbox:hover:not(:disabled),
+.onebe-radio:hover:not(:disabled),
+.onebe-switch:hover:not(:disabled) {
+  border-color: var(--onebe-color-action-primary-hover);
+  background-color: var(--onebe-color-bg-selected);
+}
+
+.onebe-checkbox:checked,
+.onebe-checkbox:checked:hover:not(:disabled) {
+  background: var(--onebe-color-action-primary);
+  border-color: var(--onebe-color-action-primary);
+}
+
+.onebe-checkbox__mark {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: var(--onebe-color-action-on-primary);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.onebe-checkbox:checked + .onebe-checkbox__mark {
+  visibility: visible;
+}
+
+.onebe-radio:checked,
+.onebe-radio:checked:hover:not(:disabled) {
+  background: var(--onebe-color-bg-surface);
+  border: calc(var(--onebe-space-4) + var(--onebe-space-2)) solid var(--onebe-color-action-primary);
+}
+
+.onebe-switch {
+  width: calc(var(--onebe-icon-size-md) * 2);
+  height: var(--onebe-icon-size-md);
+  border-radius: var(--onebe-radius-pill);
+  background: var(--onebe-color-bg-surface);
+}
+
+.onebe-switch__thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(50% - var(--onebe-icon-size-md) + var(--onebe-space-4));
+  width: calc(var(--onebe-icon-size-md) - var(--onebe-space-8));
+  height: calc(var(--onebe-icon-size-md) - var(--onebe-space-8));
+  border-radius: var(--onebe-radius-pill);
+  background: var(--onebe-color-text-muted);
+  translate: 0 -50%;
+  pointer-events: none;
+  transition:
+    transform var(--onebe-motion-duration-base) var(--onebe-motion-easing-standard),
+    background-color var(--onebe-motion-duration-base) var(--onebe-motion-easing-standard);
+}
+
+.onebe-switch:checked,
+.onebe-switch:checked:hover:not(:disabled) {
+  background: var(--onebe-color-action-primary);
+  border-color: var(--onebe-color-action-primary);
+}
+
+.onebe-switch:checked + .onebe-switch__thumb {
+  background: var(--onebe-color-action-on-primary);
+  transform: translateX(var(--onebe-icon-size-md));
+}
+
+.onebe-checkbox:focus-visible,
+.onebe-radio:focus-visible,
+.onebe-switch:focus-visible {
+  outline: var(--onebe-border-width-focus) solid var(--onebe-color-border-focus);
+  outline-offset: var(--onebe-space-2);
+}
+
+.onebe-choice:has(input:disabled) {
+  opacity: var(--onebe-opacity-disabled, 0.7);
+}
+
+.onebe-choice:has(input:disabled) :is(input, label) {
+  cursor: not-allowed;
+}
+
+.onebe-radio-group {
+  display: grid;
+  gap: var(--onebe-space-8);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.onebe-radio-group legend {
+  margin-bottom: var(--onebe-space-8);
+  padding: 0;
+}
+
+.onebe-radio-group__options {
+  display: grid;
+  gap: var(--onebe-space-12);
+}
+
+.onebe-radio-group--error .onebe-radio:not(:checked) {
+  border-color: var(--onebe-color-text-danger);
+}

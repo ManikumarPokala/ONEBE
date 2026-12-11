@@ -1,0 +1,29 @@
+.onebe-icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--onebe-layout-control-height);
+  height: var(--onebe-layout-control-height);
+  padding: 0;
+  border: var(--onebe-border-width-default) solid transparent;
+  border-radius: var(--onebe-radius-md);
+  background: transparent;
+  color: var(--onebe-color-text-default);
+  cursor: pointer;
+  transition: background-color var(--onebe-motion-duration-fast) var(--onebe-motion-easing-standard);
+}
+
+.onebe-icon-button--secondary {
+  background: var(--onebe-color-bg-surface);
+  border-color: var(--onebe-color-border-default);
+}
+
+.onebe-icon-button:hover:not(:disabled) {
+  background: var(--onebe-color-bg-selected);
+  color: var(--onebe-color-action-primary-hover);
+}
+
+.onebe-icon-button:disabled {
+  cursor: not-allowed;
+  opacity: var(--onebe-opacity-disabled, 0.7);
+}

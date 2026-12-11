@@ -1,0 +1,100 @@
+/* Text field, select, text area (DESIGN_SYSTEM.md section 3). */
+.onebe-field {
+  display: grid;
+  gap: var(--onebe-space-4);
+  min-width: 0;
+}
+
+.onebe-field__label {
+  font-weight: var(--onebe-font-weight-semibold, 600);
+}
+
+.onebe-field__required {
+  color: var(--onebe-color-text-muted);
+  font-weight: var(--onebe-font-style-small-font-weight);
+}
+
+.onebe-field__hint {
+  max-width: var(--onebe-layout-measure);
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.onebe-field__control {
+  width: 100%;
+  min-height: var(--onebe-layout-control-height);
+  margin-top: var(--onebe-space-4);
+  padding: 0 var(--onebe-space-12);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-default);
+  border-radius: var(--onebe-radius-sm);
+  background: var(--onebe-color-bg-surface);
+  color: var(--onebe-color-text-default);
+  font: inherit;
+}
+
+.onebe-field__control::placeholder {
+  color: var(--onebe-color-text-muted);
+  opacity: 1;
+}
+
+.onebe-field__control:hover:not(:disabled) {
+  border-color: var(--onebe-color-text-default);
+}
+
+.onebe-field__control:focus-visible {
+  outline: var(--onebe-border-width-focus) solid var(--onebe-color-border-focus);
+  outline-offset: var(--onebe-space-2);
+}
+
+.onebe-field__control:disabled {
+  background: var(--onebe-color-bg-app);
+  color: var(--onebe-color-text-muted);
+  cursor: not-allowed;
+}
+
+.onebe-field__control--multiline {
+  min-height: calc(var(--onebe-layout-control-height) * 2.4);
+  padding: var(--onebe-space-8) var(--onebe-space-12);
+  resize: vertical;
+}
+
+.onebe-field__select {
+  position: relative;
+  display: block;
+}
+
+.onebe-field__select select {
+  padding-right: var(--onebe-space-40);
+  appearance: none;
+  cursor: pointer;
+}
+
+.onebe-field__select-icon {
+  position: absolute;
+  top: calc(50% + var(--onebe-space-2));
+  right: var(--onebe-space-12);
+  translate: 0 -50%;
+  pointer-events: none;
+}
+
+.onebe-field--error .onebe-field__control,
+.onebe-field--error .onebe-field__control:hover:not(:disabled) {
+  border-color: var(--onebe-color-text-danger);
+}
+
+.onebe-field__error {
+  display: flex;
+  gap: var(--onebe-space-4);
+  align-items: flex-start;
+  max-width: var(--onebe-layout-measure);
+  color: var(--onebe-color-text-danger);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+  font-weight: var(--onebe-font-weight-semibold, 600);
+}
+
+.onebe-field__error svg {
+  flex: none;
+  margin-top: var(--onebe-space-2);
+}

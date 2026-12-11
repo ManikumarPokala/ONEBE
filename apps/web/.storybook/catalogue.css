@@ -1,0 +1,81 @@
+/* Layout helpers for catalogue stories only (never imported by the app). */
+.catalogue-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--onebe-space-16);
+}
+
+.catalogue-stack {
+  display: grid;
+  gap: var(--onebe-space-24);
+  max-width: var(--onebe-layout-form-width, 360px);
+}
+
+.catalogue-wide {
+  display: grid;
+  gap: var(--onebe-space-24);
+  max-width: var(--onebe-layout-measure);
+}
+
+.catalogue-panel {
+  padding: var(--onebe-space-24);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-surface);
+}
+
+.catalogue-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--onebe-space-80) * 2.5), 1fr));
+  gap: var(--onebe-space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catalogue-icons li {
+  display: flex;
+  align-items: center;
+  gap: var(--onebe-space-12);
+  padding: var(--onebe-space-12);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-surface);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.catalogue-icons code {
+  color: var(--onebe-color-text-muted);
+}
+
+.catalogue-caption {
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.catalogue-pad {
+  padding: var(--onebe-space-24);
+}
+
+.catalogue-illustrations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--onebe-space-24);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catalogue-illustrations li {
+  display: grid;
+  gap: var(--onebe-space-8);
+}
+
+.catalogue-illustrations code,
+.catalogue-icons code {
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-caption-font-size);
+}

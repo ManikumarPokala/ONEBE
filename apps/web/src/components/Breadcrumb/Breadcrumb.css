@@ -1,0 +1,44 @@
+/* Breadcrumb (DESIGN_SYSTEM.md section 3): muted separators, last item is the current page. */
+.onebe-breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.onebe-breadcrumb li {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.onebe-breadcrumb li + li::before {
+  content: "/" / "";
+  padding: 0 var(--onebe-space-8);
+  color: var(--onebe-color-text-muted);
+}
+
+.onebe-breadcrumb a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--onebe-layout-target-min);
+  color: var(--onebe-color-text-link);
+  font-weight: var(--onebe-font-weight-semibold, 600);
+  text-decoration: none;
+  border-radius: var(--onebe-radius-sm);
+}
+
+.onebe-breadcrumb a:hover {
+  text-decoration: underline;
+}
+
+.onebe-breadcrumb__current {
+  overflow: hidden;
+  color: var(--onebe-color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

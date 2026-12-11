@@ -50,6 +50,11 @@ node_modules/
 storybook-static/
 playwright-report/
 test-results/
+playwright-report-catalogue/
+test-results-catalogue/
+# Catalogue screenshot baselines: only the Linux set (CI) is committed (ADR 0013).
+apps/web/catalogue/__screenshots__/*
+!apps/web/catalogue/__screenshots__/linux/
 blob-report/
 
 # --- Local runtime data ---
