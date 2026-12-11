@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import procrastinate
 from sqlalchemy import text
@@ -21,6 +23,11 @@ DUE_JOBS = text(
     "SELECT count(*) FROM procrastinate_jobs WHERE queue_name = :queue AND status = 'todo' "
     "AND (scheduled_at IS NULL OR scheduled_at <= now())"
 )
+NEXT_RETRY_AT = text(
+    "SELECT min(s.available_at) FROM run_steps s JOIN runs r ON r.id = s.run_id "
+    "WHERE r.status IN ('queued', 'running') AND s.status = 'pending' "
+    "AND s.available_at IS NOT NULL"
+)
 
 
 @dataclass(frozen=True)
@@ -33,12 +40,22 @@ class EngineRuntime:
         with self.session_factory() as session:
             return int(session.execute(DUE_JOBS, {"queue": QUEUE}).scalar_one())
 
-    def drain(self, *, concurrency: int, max_rounds: int = 10_000) -> int:
-        """Run jobs until none is due, then return the number of worker rounds.
+    def next_retry_delay_seconds(self) -> float | None:
+        with self.session_factory() as session:
+            next_at = session.execute(NEXT_RETRY_AT).scalar_one_or_none()
+        if next_at is None:
+            return None
+        if next_at.tzinfo is None:
+            next_at = next_at.replace(tzinfo=UTC)
+        return float(max((next_at - datetime.now(UTC)).total_seconds(), 0.0))
 
-        Procrastinate's `wait=False` stops as soon as one fetch comes back empty, which
-        happens while a step is still running and before it enqueues its dependants. So
-        this repeats until the queue really has no due job left.
+    def drain(self, *, concurrency: int, max_rounds: int = 10_000) -> int:
+        """Run jobs until active runs finish (including delayed retries), then return round count.
+
+        Procrastinate's `wait=False` stops as soon as one fetch comes back empty, which happens
+        while a step is still running or when the only remaining work is a delayed retry. Repeating
+        and sleeping through any pending retry backoff prevents Cloud Run Job drain runs from
+        leaving an active run stuck in `running`.
         """
         rounds = 0
         while rounds < max_rounds:
@@ -52,8 +69,12 @@ class EngineRuntime:
                 install_signal_handlers=False,
                 name="onebe-engine-drain",
             )
-            if self.due_jobs() == 0:
+            if self.due_jobs() > 0:
+                continue
+            delay = self.next_retry_delay_seconds()
+            if delay is None:
                 break
+            time.sleep(min(delay + 0.05, self.engine.settings.backoff_max_seconds + 1.0))
         return rounds
 
 

@@ -1,9 +1,8 @@
 """Workflow engine worker: `python -m onebe_api.worker` (or `onebe-api worker`).
 
 Runs `engine` queue jobs from PostgreSQL until stopped (SIGINT/SIGTERM finish the current
-jobs first). `--drain` exits once the queue has no due job, which suits a Cloud Run Job that
-the API starts on demand (ADR 0004); retries scheduled for later are then picked up by the
-next worker, or by the sweep at its start.
+jobs first). `--drain` runs until active runs have no pending due or retry-delayed steps left,
+which suits a Cloud Run Job that the API starts on demand (ADR 0004).
 """
 
 from __future__ import annotations

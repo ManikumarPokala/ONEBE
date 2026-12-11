@@ -124,7 +124,8 @@ class _Heartbeat:
     def _loop(self) -> None:
         while not self._stop.wait(self._settings.heartbeat_seconds):
             try:
-                self.renew()
+                if not self.renew():
+                    logger.warning("lost lease while renewing heartbeat for step %s", self._step_id)
             except Exception:  # a failed renewal must not kill the agent; the next one retries
                 logger.exception("lease renewal failed for step %s", self._step_id)
 

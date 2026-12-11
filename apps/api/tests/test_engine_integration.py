@@ -16,11 +16,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.runtime.migration import MigrationContext
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from onebe_api.config import Settings
-from onebe_api.db import downgrade_one, get_engine, make_session_factory, upgrade_head
+from onebe_api.db import (
+    alembic_include_object,
+    downgrade_one,
+    get_engine,
+    make_session_factory,
+    upgrade_head,
+)
 from onebe_api.engine import (
     AgentOutput,
     AgentRegistry,
@@ -33,7 +41,7 @@ from onebe_api.engine import (
     get_run,
 )
 from onebe_api.engine.runtime import EngineRuntime, build_runtime
-from onebe_api.models import RunStepRow, utcnow
+from onebe_api.models import Base, RunStepRow, utcnow
 
 from .engine_support import (
     GRAPH,
@@ -136,6 +144,26 @@ def test_migration_installs_and_removes_the_procrastinate_schema(pg_url: str) ->
         assert list(leftovers) == [0, 0]
     upgrade_head(pg_url)
     assert set(inspect(engine).get_table_names()) >= PROCRASTINATE_TABLES
+    with engine.connect() as connection:
+        ctx = MigrationContext.configure(
+            connection, opts={"include_object": alembic_include_object}
+        )
+        assert compare_metadata(ctx, Base.metadata) == []
+
+
+def test_drain_completes_transient_failure_with_backoff(factory: sessionmaker[Session]) -> None:
+    """`drain()` waits through retry backoff windows instead of exiting with a stuck run."""
+    assert DATABASE_URL
+    agents = make_agents()
+    agents["research"].script = [RuntimeError("transient")]
+    runtime = _runtime(DATABASE_URL, agents, backoff_base_seconds=1)
+    run_id, _ = _start(factory, runtime.engine)
+    runtime.drain(concurrency=2, max_rounds=50)
+    with factory() as session:
+        view = get_run(session, run_id)
+    assert view is not None
+    assert view.status is RunStatus.SUCCEEDED
+    assert view.step("research").attempts == 2
 
 
 def test_full_run_on_procrastinate_workers_with_a_retry(factory: sessionmaker[Session]) -> None:
@@ -256,6 +284,7 @@ def test_killed_worker_resumes_without_redoing_completed_steps(
         [sys.executable, "-m", "tests.engine_worker_process", DATABASE_URL, str(log)],
         cwd=API_ROOT,
     )
+    killed_pid = str(process.pid)
     try:
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
@@ -265,7 +294,8 @@ def test_killed_worker_resumes_without_redoing_completed_steps(
                         RunStepRow.run_id == run_id, RunStepRow.step_key == "plan"
                     )
                 ).scalar_one()
-                if plan.status == StepStatus.RUNNING:
+                plan_logged = f"{killed_pid} plan" in log.read_text().splitlines()
+                if plan.status == StepStatus.RUNNING and plan_logged:
                     break
             assert process.poll() is None, "the worker process exited early"
             time.sleep(0.1)
@@ -280,7 +310,6 @@ def test_killed_worker_resumes_without_redoing_completed_steps(
     assert view is not None
     assert view.step("research").status is StepStatus.SUCCEEDED
     assert view.step("plan").status is StepStatus.RUNNING  # orphaned, lease still recorded
-    killed_pid = str(process.pid)
 
     time.sleep(2.5)  # let the dead worker's lease expire
     assert runtime.engine.sweep()  # the restarted worker's first act

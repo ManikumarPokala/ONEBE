@@ -378,6 +378,39 @@ def test_resume_of_unknown_run_raises(factory: sessionmaker[Session], clock: Fak
         engine.resume_run(session, run_id="run_01JF3Q8Z9X4K2M7N5P6R8S0T1V", requested_by=None)
 
 
+def test_resume_resets_orphaned_expired_lease_steps(
+    factory: sessionmaker[Session], clock: FakeClock
+) -> None:
+    """An orphaned step whose final attempt lost its worker resets cleanly on resume."""
+    agents = make_agents()
+    agents["content"].script = [PermanentAgentError("lesson:a broke")]
+    engine = build_engine(factory, agents, clock, lease_seconds=60, heartbeat_seconds=20)
+    steps = (
+        StepSpec("research", "research", max_attempts=1),
+        StepSpec("lesson:a", "content", max_attempts=1),
+        StepSpec("qa", "qa", ("research", "lesson:a")),
+    )
+    run_id, _, user_id = _start(factory, engine, steps)
+    research_id = _view(factory, run_id).step("research").id
+    lesson_id = _view(factory, run_id).step("lesson:a").id
+
+    # Worker 1 claims research on its sole allowed attempt (1/1) and hangs; worker 2 fails lesson:a.
+    assert not isinstance(engine.executor._claim(research_id), Outcome)
+    assert engine.execute_step(lesson_id) is Outcome.FAILED
+    clock.advance(61)  # worker 1's lease expires on the orphaned final attempt
+
+    with factory() as session:
+        resumed = engine.resume_run(session, run_id=run_id, requested_by=user_id)
+    assert resumed.step("research").status is StepStatus.PENDING
+    assert resumed.step("research").attempts == 0
+
+    drain(engine)
+    view = _view(factory, run_id)
+    assert view.status is RunStatus.SUCCEEDED
+    assert view.step("research").status is StepStatus.SUCCEEDED
+    assert view.step("lesson:a").status is StepStatus.SUCCEEDED
+
+
 # ------------------------------------------------------------------------- leases
 def test_expired_lease_is_reclaimed_and_a_late_result_is_discarded(
     factory: sessionmaker[Session], clock: FakeClock

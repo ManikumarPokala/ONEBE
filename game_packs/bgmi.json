@@ -1,0 +1,225 @@
+{
+  "id": "bgmi",
+  "name": "BGMI",
+  "edition": "Battlegrounds Mobile India (BGMI)",
+  "publisher": "KRAFTON, Inc.",
+  "trademark_notice": "BGMI and BATTLEGROUNDS MOBILE INDIA are trademarks of KRAFTON, Inc. This course is independent and is not affiliated with, endorsed by, or sponsored by KRAFTON.",
+  "onebe_policy_notes": [
+    "ONEBE policy, not a KRAFTON statement: use the game name descriptively, with no logos, wordmarks or official-looking presentation (GAME_IP_POLICY guardrail 1).",
+    "ONEBE policy: carry the trademark and non-affiliation notice above on the course page, video end card, slides and PDFs (GAME_IP_POLICY guardrail 2, E17-S04).",
+    "ONEBE policy: diagrams use generic or fictional layouts; real map and location names may appear in lesson text only (GAME_IP_POLICY guardrail 3).",
+    "ONEBE policy: no paid release of a BGMI course until BLOCKERS B-006 is decided (GAME_IP_POLICY guardrail 5)."
+  ],
+  "patch_version": "4.7.0",
+  "patch_status": "verified",
+  "patch_source": {
+    "kind": "official_url",
+    "label": "BGMI V4.7.0 Patch Notes, official BGMI news (posted 2026-11-17; update released 2026-11-18)",
+    "url": "https://www.battlegroundsmobileindia.com/en/news/11408"
+  },
+  "patch_checked_at": "2026-12-11",
+  "patch_notes": "v4.7.0 is the newest patch notes post on the official BGMI news page on 2026-12-11. Mechanics, coaching tactics and tournament scoring entries stay unverified until an official source is cited or a named GG Life BGMI Domain Reviewer signs them off.",
+  "enabled": true,
+  "regions": ["India", "South Asia"],
+  "modes": ["Classic Squad (TPP)", "Classic Squad (FPP)", "Arena / TDM", "Training Grounds"],
+  "defaults": {
+    "module_count": 4,
+    "lessons_per_module": 3,
+    "target_video_minutes": 3.5
+  },
+  "knowledge_base": [
+    {
+      "id": "bgmi.scope.gglife_pathway",
+      "category": "scope",
+      "title": "What GG Life's public BGMI page says its pathway covers",
+      "fact": "GG Life's public BGMI page describes \"A structured BGMI learning journey with grounded practice and a completion record. No rank guarantee.\" Its first stage reads \"Understand the fundamentals: rotations, engagements and end-game basics.\" The page states \"All content is original and grounded in publicly documented game mechanics\" and that the pathway is \"Free for adults 18+ living in India\".",
+      "tags": ["gglife", "pathway", "scope", "india"],
+      "status": "verified",
+      "source": {
+        "kind": "reference_url",
+        "label": "GG Life BGMI page (gglife.app, not a KRAFTON source)",
+        "url": "https://gglife.app/bgmi"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "bgmi.ip_policy.content_guideline",
+      "category": "ip_policy",
+      "title": "KRAFTON BGMI Content Creation Guideline: official look and paid access",
+      "fact": "KRAFTON's \"BGMI & BGMI AIR Content Creation Guideline\" (dated Nov 25, 2026) says: \"Please do not use KRAFTON IP in any manner which could be misinterpreted as 'official' BGMI content.\" It also says: \"You may not limit to paid access, sell, or license your content that includes BGMI IP to others for payment of any kind.\" Its only mention of \"official written permission\" is in the list of allowed passive revenue (\"Revenue generated from other platforms which KRAFTON has given you official written permission\"). For projects outside the guideline's scope it asks creators to \"first make an official inquiry\".",
+      "tags": ["krafton", "content-guideline", "paid-access", "ip-policy"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "KRAFTON BGMI & BGMI AIR Content Creation Guideline",
+        "url": "https://terms.krafton.com/en/content_creation_guideline/bgmi"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "bgmi.ip_policy.tos_notices",
+      "category": "ip_policy",
+      "title": "BGMI Terms of Service: non-commercial use and notices on player-created content",
+      "fact": "The BGMI & BGMI AIR Terms of Service (version dated Jun 30, 2023), section 3 (Prohibited Uses), says KRAFTON provides the Game \"only for personal, non-commercial and entertainment purposes\". Section 6 (Player-Created Content, defined as content a user submits via the Game or the Services) says: \"All Player-Created Content must acknowledge and display the appropriate copyright and trademark notices.\"",
+      "tags": ["krafton", "terms-of-service", "trademark", "copyright", "ip-policy"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "KRAFTON BGMI & BGMI AIR Terms of Service",
+        "url": "https://terms.krafton.com/en/terms_of_service/bgmi"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "bgmi.meta.v470_consumables",
+      "category": "meta",
+      "title": "v4.7.0 healing and energy item changes (Classic)",
+      "fact": "BGMI v4.7.0 patch notes, Classic BR \"Consumable Adjustments\": the energy recovery interval is reduced by 50% (the total amount recovered is unchanged); Med Kit weight 20 to 15 and use time 8s to 6s; Bandage heal amount 10 to 12 and use time 4s to 3s; Adrenaline Syringe weight 20 to 10; Painkiller weight 10 to 6. First Aid Equipment spawns have been removed from the map.",
+      "tags": ["v4.7.0", "consumables", "healing", "med-kit", "bandage", "energy"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "BGMI V4.7.0 Patch Notes (Classic BR Updates)",
+        "url": "https://www.battlegroundsmobileindia.com/en/news/11408"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "bgmi.weapons.v470_adjustments",
+      "category": "weapons",
+      "title": "v4.7.0 weapon and reload adjustments (Classic)",
+      "fact": "BGMI v4.7.0 patch notes, Classic BR updates: empty-magazine reloads now resume from the remaining step if interrupted after the magazine is swapped, instead of restarting the whole reload. ACE32 full and tactical reload time reduced by 5%. ASM Abakan horizontal recoil reduced by about 10%, and the first two burst shots land on the same point at longer range. JS9 full and tactical reload time reduced by 8%.",
+      "tags": ["v4.7.0", "weapons", "reload", "recoil", "ace32", "js9"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "BGMI V4.7.0 Patch Notes (Weapon Adjustments)",
+        "url": "https://www.battlegroundsmobileindia.com/en/news/11408"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "bgmi.mechanics.perspectives",
+      "category": "mechanics",
+      "title": "Third-Person (TPP) and First-Person (FPP) peeking mechanics",
+      "fact": "Classic BGMI squads play in either Third-Person Perspective (TPP), where camera positioning around hard cover provides information before peeking, or First-Person Perspective (FPP), where vision requires direct exposure.",
+      "tags": ["tpp", "fpp", "camera", "cover", "peeking"],
+      "status": "unverified",
+      "review_note": "No official KRAFTON source checked describes this. Awaiting a named GG Life BGMI Domain Reviewer or an official citation."
+    },
+    {
+      "id": "bgmi.roles.squad_division",
+      "category": "roles",
+      "title": "Competitive four-player squad responsibilities",
+      "fact": "Competitive BGMI squads commonly organize around four roles: an In-Game Leader (IGL) calling rotations, an entry fragger taking initial duels, a support player handling utility and revives, and an assaulter or designated marksman holding angles.",
+      "tags": ["igl", "fragger", "support", "roles", "squad-play"],
+      "status": "unverified",
+      "review_note": "Coaching convention, not a publisher fact. Awaiting a named GG Life BGMI coach."
+    },
+    {
+      "id": "bgmi.strategy.rotations",
+      "category": "strategy",
+      "title": "Zone priority and vehicle rotation fundamentals",
+      "fact": "Early center rotations prioritize defensible compounds with vehicle cover before choke points become contested, while edge play focuses on clearing a flank cleanly and timing movement with the blue-zone shrink.",
+      "tags": ["rotations", "zones", "vehicles", "compounds", "macro"],
+      "status": "unverified",
+      "review_note": "Coaching guidance, not a publisher fact. Awaiting a named GG Life BGMI coach."
+    },
+    {
+      "id": "bgmi.mechanics.utility",
+      "category": "mechanics",
+      "title": "Throwables for resets, pushes, and sightline denial",
+      "fact": "Smoke grenades provide temporary visual cover for revives and open crossings, cooked frag grenades flush defenders off hard cover, and stun or Molotov utility delays enemy pushes through narrow entries.",
+      "tags": ["utility", "smokes", "grenades", "molotov", "throwables"],
+      "status": "unverified",
+      "review_note": "Awaiting a named GG Life BGMI coach. The v4.7.0 notes list Liquid Nitrogen Tanks among the new Erangel Subzero items; they do not say whether it replaces any existing throwable."
+    },
+    {
+      "id": "bgmi.mechanics.gyro_controls",
+      "category": "mechanics",
+      "title": "Touch claw and gyroscope recoil control workflow",
+      "fact": "Multi-finger claw layouts paired with device gyroscope input let mobile players separate movement, peeking, aiming, and firing while compensating vertical spray recoil.",
+      "tags": ["gyroscope", "claw", "recoil", "controls", "sensitivity"],
+      "status": "unverified",
+      "review_note": "Coaching guidance, not a publisher fact. Awaiting a named GG Life BGMI coach."
+    },
+    {
+      "id": "bgmi.meta.live_weapon_stats",
+      "category": "weapons",
+      "title": "Per-weapon damage and recoil values",
+      "fact": "Exact per-shot damage, bullet velocity, and attachment recoil multipliers for rifles such as M416, Beryl M762, SCAR-L, and SMGs such as UMP45 vary across seasonal patches and require verification against the live BGMI patch notes.",
+      "tags": ["weapons", "m416", "ump45", "damage", "patch-meta"],
+      "status": "unverified",
+      "review_note": "Base values are not in the v4.7.0 notes. Awaiting a named GG Life BGMI Domain Reviewer."
+    },
+    {
+      "id": "bgmi.meta.tournament_points",
+      "category": "meta",
+      "title": "Current tournament placement and finish point table",
+      "fact": "Official Indian BGMI tournament scoring splits (placement points versus elimination points per match) are updated per tournament season and should be verified against the active BGIS/BMPS rulebook.",
+      "tags": ["scoring", "bgis", "esports", "rulebook"],
+      "status": "unverified",
+      "review_note": "Rulebook not checked. Confirm the current BGIS/BMPS scoring table with a named GG Life coach before publishing."
+    }
+  ],
+  "pronunciation_lexicon": [
+    { "term": "BGMI", "ipa": "biː dʒiː ɛm aɪ", "notes": "Spelled out letter by letter." },
+    { "term": "KRAFTON", "ipa": "ˈkræftən" },
+    { "term": "Erangel", "ipa": "ɛˈræŋɡəl" },
+    { "term": "Miramar", "ipa": "ˈmɪrəmɑːr" },
+    { "term": "Sanhok", "ipa": "sænˈhɒk" },
+    { "term": "Vikendi", "ipa": "vɪˈkɛndi" },
+    { "term": "Livik", "ipa": "ˈlɪvɪk" },
+    { "term": "Pochinki", "ipa": "poʊˈtʃɪŋki" },
+    { "term": "Georgopol", "ipa": "ˈdʒɔːrdʒəpɒl" },
+    { "term": "IGL", "ipa": "aɪ dʒiː ɛl", "notes": "In-Game Leader." },
+    { "term": "TPP", "ipa": "tiː piː piː", "notes": "Third-Person Perspective." },
+    { "term": "FPP", "ipa": "ɛf piː piː", "notes": "First-Person Perspective." },
+    { "term": "M416", "ipa": "ɛm fɔːr wʌn sɪks" },
+    { "term": "UMP45", "ipa": "juː ɛm piː ˈfɔːrti faɪv" },
+    { "term": "DMR", "ipa": "diː ɛm ɑːr", "notes": "Designated Marksman Rifle." },
+    { "term": "TDM", "ipa": "tiː diː ɛm", "notes": "Team Deathmatch." }
+  ],
+  "real_map_and_location_names": {
+    "maps": ["Erangel", "Miramar", "Sanhok", "Vikendi", "Livik", "Karakin", "Nusa", "Rondo"],
+    "maps_provenance": {
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "BGMI V4.7.0 Patch Notes (names Erangel, Livik, Vikendi, Miramar, Sanhok, Karakin, Nusa and Rondo)",
+        "url": "https://www.battlegroundsmobileindia.com/en/news/11408"
+      },
+      "checked_at": "2026-12-11",
+      "note": "Rondo appears as \"Rondo's Battle Ready Kit comes to Erangel\", not in a list of maps. Refresh with each patch before Phase 5 uses the list."
+    },
+    "locations": [
+      "Pochinki",
+      "Georgopol",
+      "Sosnovka Military Base",
+      "Stalber",
+      "Shelter",
+      "Boatyard",
+      "School",
+      "Rozhok",
+      "Yasnaya Polyana",
+      "Mylta Power",
+      "Novorepnoye",
+      "Pecado",
+      "Hacienda del Patron",
+      "Los Leones",
+      "El Pozo",
+      "San Martin",
+      "Bootcamp",
+      "Paradise Resort",
+      "Ruins",
+      "Midstein",
+      "Power Plant"
+    ],
+    "locations_provenance": {
+      "status": "unverified",
+      "checked_at": "2026-12-11",
+      "note": "Compiled from common player callouts. The official v4.7.0 notes name only Stalber, Shelter, Sosnovka Military Base and Boatyard; the rest need GG Life Domain Reviewer confirmation."
+    },
+    "generic_terms": ["Shelter", "Boatyard", "School", "Bootcamp", "Ruins", "Power Plant"]
+  }
+}

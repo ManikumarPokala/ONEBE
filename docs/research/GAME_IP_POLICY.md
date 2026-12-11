@@ -40,6 +40,7 @@ Sources:
 - **ToS §3.3:** "You agree not to … create derivative works of any portion of the Services or its Content."
 - **ToS §4.2(h):** do not "use the Services for any commercial purpose or the benefit of any third party".
 - **Free Fire India** is a separate title with its own ToS, the same wording and Singapore governing law. Courses must name the exact edition they teach.
+- **Edition ONEBE teaches (checked 2026-12-11):** Free Fire India by default, pending PO question Q-12 in [BLOCKERS.md](../delivery/BLOCKERS.md). Garena's global ToS covers "our Free Fire and Free Fire Max applications"; Free Fire India is on the Apple App Store India storefront (first released 27 October 2026), and Apple's India storefront returned no listing for Free Fire or Free Fire MAX.
 - **Brand page:** "please stick to their original forms. Do not edit, distort, or reconfigure them without permission." No commercial grant is stated.
 - Not verified: the Garena support-site abuse policy (HTTP 403), the Craftland and creator programme terms.
 

@@ -21,7 +21,9 @@ services:
       retries: 10
 
   api:
-    build: ./apps/api
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
     environment:
       ONEBE_ENV: local
       ONEBE_AUTH_MODE: dev

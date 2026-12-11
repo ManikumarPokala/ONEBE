@@ -23,3 +23,5 @@ Big technical choices and disagreements are recorded here (CLAUDE.md). Each ADR 
 | [0012](0012-design-tokens-and-brand-font.md) | Design token format, token build and the brand font package | Accepted |
 | [0013](0013-component-catalogue-and-visual-regression.md) | Component catalogue (Storybook) and visual regression | Accepted |
 | [0014](0014-document-and-slide-toolchain.md) | Document and slide toolchain (PPTX, PDF, stills, font instancing) | Accepted |
+| [0015](0015-local-development-model-server.md) | Local development model server and the shared model client | Accepted |
+| [0016](0016-game-pack-registry.md) | Game pack registry: loading, failure handling and packaging | Accepted |

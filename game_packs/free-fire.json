@@ -1,0 +1,209 @@
+{
+  "id": "free-fire",
+  "name": "Free Fire India",
+  "edition": "Free Fire India",
+  "publisher": "Garena Online Private Limited",
+  "trademark_notice": "Free Fire and Free Fire India are trademarks of Garena Online Private Limited. This course is independent and is not affiliated with, endorsed by, or sponsored by Garena.",
+  "onebe_policy_notes": [
+    "ONEBE policy, not a Garena statement: courses name the exact edition taught, Free Fire India, in lesson copy (GAME_IP_POLICY; edition decision pending as BLOCKERS Q-12).",
+    "ONEBE policy: use the game name descriptively, with no logos, wordmarks or official-looking presentation (GAME_IP_POLICY guardrail 1).",
+    "ONEBE policy: carry the trademark and non-affiliation notice above on the course page, video end card, slides and PDFs (GAME_IP_POLICY guardrail 2, E17-S04).",
+    "ONEBE policy: diagrams use generic or fictional layouts and original schematics; real map and location names may appear in lesson text only (GAME_IP_POLICY guardrail 3).",
+    "ONEBE policy: no paid release of a Free Fire course until BLOCKERS B-006 is decided (GAME_IP_POLICY guardrail 5)."
+  ],
+  "patch_version": "1.134.1",
+  "patch_status": "verified",
+  "patch_source": {
+    "kind": "official_url",
+    "label": "Free Fire India on the Apple App Store (India), published by Garena International III Private Limited: version 1.134.1, released 2026-10-28",
+    "url": "https://apps.apple.com/in/app/free-fire-india/id6449933265"
+  },
+  "patch_checked_at": "2026-12-11",
+  "patch_notes": "Client version from Garena's own App Store listing (iOS, India storefront). No official Free Fire India patch notes page was found, and the Android build number and OB update name were not confirmed. Mechanics, character skill and weapon balance entries stay unverified until an official source is cited or a named GG Life Free Fire Domain Reviewer signs them off.",
+  "enabled": true,
+  "regions": ["India"],
+  "modes": ["Battle Royale Squad (BR)", "Clash Squad (4v4 CS)", "Lone Wolf", "Training Grounds"],
+  "defaults": {
+    "module_count": 4,
+    "lessons_per_module": 3,
+    "target_video_minutes": 3.5
+  },
+  "knowledge_base": [
+    {
+      "id": "ff.scope.gglife_pathway",
+      "category": "scope",
+      "title": "What GG Life's public Free Fire page says its pathway covers",
+      "fact": "GG Life's public Free Fire page describes \"short lessons on cover, routes, squad calls and Clash Squad choices, with written practice at your own pace\" and lists \"Understand Clash Squad basics: economy, loadouts and site play.\" It states the pathway is \"Free for adults 18+ in India\".",
+      "tags": ["gglife", "pathway", "scope", "india"],
+      "status": "verified",
+      "source": {
+        "kind": "reference_url",
+        "label": "GG Life Free Fire page (gglife.app, not a Garena source)",
+        "url": "https://gglife.app/free-fire"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "ff.edition.free_fire_india",
+      "category": "edition",
+      "title": "Free Fire India is a separate Garena title with its own Terms of Service",
+      "fact": "Garena's Free Fire India Terms of Service (last modified 16 October 2026) open: \"Welcome to Free Fire India (\"FFI\" or the \"Game\")\", offered by Garena Online Private Limited. Garena's global Terms of Service (last modified 29 June 2026) separately cover \"our Free Fire and Free Fire Max applications\". Free Fire India is listed on the Apple App Store India storefront by Garena International III Private Limited, first released on 27 October 2026.",
+      "tags": ["edition", "free-fire-india", "free-fire-max", "garena", "terms-of-service"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Garena Free Fire India Terms of Service",
+        "url": "https://content.garena.com/legal/tos/india_tos_en.html"
+      },
+      "additional_sources": [
+        {
+          "kind": "official_url",
+          "label": "Garena global Terms of Service (Free Fire and Free Fire Max)",
+          "url": "https://content.garena.com/legal/tos/tos_en.html"
+        },
+        {
+          "kind": "official_url",
+          "label": "Free Fire India on the Apple App Store (India), Garena International III Private Limited",
+          "url": "https://apps.apple.com/in/app/free-fire-india/id6449933265"
+        }
+      ],
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "ff.ip_policy.tos",
+      "category": "ip_policy",
+      "title": "Free Fire India Terms of Service: commercial use and derivative works",
+      "fact": "Free Fire India Terms of Service section 3.1: the licence \"does not allow you to make any commercial use of the Services (including without limitation any of its individual elements, including but not limited to the Game, Software or Content)\". Section 3.3: \"You agree not to copy, distribute, republish, transmit, publicly display, publicly perform, modify, adapt, rent, sell, or create derivative works of any portion of the Services or its Content.\" Section 4.2(h): users agree not to \"use the Services for any commercial purpose or the benefit of any third party\".",
+      "tags": ["garena", "terms-of-service", "commercial-use", "derivative-works", "ip-policy"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Garena Free Fire India Terms of Service",
+        "url": "https://content.garena.com/legal/tos/india_tos_en.html"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "ff.rules.br_and_clash_squad",
+      "category": "rules",
+      "title": "Battle Royale match size, safe zone, squads and Clash Squad (publisher description)",
+      "fact": "Garena's own App Store description of Free Fire India says: \"Each 10-minute game places you on a remote island where you are pit against 49 other players, all seeking survival. Players freely choose their starting point with their parachute, and aim to stay in the safe zone for as long as possible.\" It says players can \"Create squads of up to 4 players\", and describes Clash Squad as \"A fast paced 4v4 game mode! Manage your economy, purchase weapons, and defeat the enemy squad!\"",
+      "tags": ["battle-royale", "safe-zone", "parachute", "squads", "clash-squad", "4v4"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Free Fire India on the Apple App Store (India): description written by Garena International III Private Limited",
+        "url": "https://apps.apple.com/in/app/free-fire-india/id6449933265"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "ff.mechanics.gloo_walls",
+      "category": "mechanics",
+      "title": "Gloo Wall deployable cover fundamentals",
+      "fact": "Gloo Walls are deployable defensive barriers that allow players to create temporary cover during open rotations, reset mid-duel, block throwable lines, or control doorways during squad pushes.",
+      "tags": ["gloo-wall", "cover", "utility", "duels", "defense"],
+      "status": "unverified",
+      "review_note": "No official Free Fire India source checked describes Gloo Wall use. Awaiting a named GG Life Free Fire Domain Reviewer."
+    },
+    {
+      "id": "ff.mechanics.character_skills",
+      "category": "mechanics",
+      "title": "Active and passive character skill combinations",
+      "fact": "Players pair one active character ability with passive skills to tailor movement speed, sustain, information gathering, or close-range combat to their squad role.",
+      "tags": ["characters", "skills", "active-skill", "passive-skill", "loadout"],
+      "status": "unverified",
+      "review_note": "Skill slot rules not checked against an official source. Awaiting a named GG Life Free Fire coach."
+    },
+    {
+      "id": "ff.roles.squad_coordination",
+      "category": "roles",
+      "title": "Four-player squad role balance",
+      "fact": "Organized Free Fire squads coordinate rusher, support/grenadier, sniper or mid-range anchor, and shot-caller roles so Gloo Wall supply, healing utility, and crossfire angles reinforce each engagement.",
+      "tags": ["rusher", "support", "sniper", "igl", "roles"],
+      "status": "unverified",
+      "review_note": "Coaching convention, not a publisher fact. Awaiting a named GG Life Free Fire coach."
+    },
+    {
+      "id": "ff.mechanics.drag_headshot",
+      "category": "mechanics",
+      "title": "Crosshair placement and upward drag aiming",
+      "fact": "Consistent close- and mid-range eliminations depend on pre-aiming chest-to-head height, matching fire-button drag speed to target distance, and resetting bloom between short bursts.",
+      "tags": ["aim", "crosshair", "headshot", "mechanics", "sensitivity"],
+      "status": "unverified",
+      "review_note": "Coaching guidance, not a publisher fact. Awaiting a named GG Life Free Fire coach."
+    },
+    {
+      "id": "ff.economy.clash_squad",
+      "category": "economy",
+      "title": "Clash Squad round economy and utility purchasing",
+      "fact": "In Clash Squad, players earn cash each round from outcomes and eliminations to buy weapons, armor, and Gloo Walls, making coordinated team buys and saving discipline essential across rounds.",
+      "tags": ["economy", "clash-squad", "buy-phase", "armor", "gloo-wall"],
+      "status": "unverified",
+      "review_note": "Only the 4v4 format and buying weapons are publisher-stated (ff.rules.br_and_clash_squad). Income rules await a named GG Life Free Fire Domain Reviewer."
+    },
+    {
+      "id": "ff.meta.ob_patch_balance",
+      "category": "meta",
+      "title": "Character cooldowns and weapon stats for the current update",
+      "fact": "Exact cooldown timers, HP shield amounts, and weapon armor-penetration numbers for popular setups (such as MP40, M1887, and active skills) change per update and must be verified against the active patch notes.",
+      "tags": ["ob-patch", "mp40", "m1887", "cooldowns", "patch-meta"],
+      "status": "unverified",
+      "review_note": "No official Free Fire India patch notes found. Awaiting a named GG Life Free Fire coach."
+    }
+  ],
+  "pronunciation_lexicon": [
+    { "term": "Free Fire", "ipa": "friː ˈfaɪər" },
+    { "term": "Garena", "ipa": "ɡəˈriːnə" },
+    { "term": "Booyah", "ipa": "ˈbuːjɑː" },
+    { "term": "Gloo Wall", "ipa": "ɡluː wɔːl" },
+    { "term": "Bermuda", "ipa": "bɜːrˈmjuːdə" },
+    { "term": "Purgatory", "ipa": "ˈpɜːrɡətɔːri" },
+    { "term": "Kalahari", "ipa": "ˌkɑːləˈhɑːri" },
+    { "term": "NeXTerra", "ipa": "nɛksˈtɛrə" },
+    { "term": "Alok", "ipa": "ɑːˈloʊk" },
+    { "term": "Chrono", "ipa": "ˈkroʊnoʊ" },
+    { "term": "MP40", "ipa": "ɛm piː ˈfɔːrti" },
+    { "term": "M1887", "ipa": "ɛm eɪˈtiːn ˈeɪti ˈsɛvən" },
+    { "term": "BR", "ipa": "biː ɑːr", "notes": "Battle Royale." },
+    { "term": "CS", "ipa": "siː ɛs", "notes": "Clash Squad." },
+    { "term": "IGL", "ipa": "aɪ dʒiː ɛl", "notes": "In-Game Leader." }
+  ],
+  "real_map_and_location_names": {
+    "maps": ["Bermuda", "Bermuda Remastered", "Purgatory", "Kalahari", "Alpine", "NeXTerra", "Solara"],
+    "maps_provenance": {
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Garena Free Fire official maps page (lists Solara, NeXTerra, Alpine, Bermuda Remastered, Bermuda, Purgatory, Kalahari)",
+        "url": "https://ff.garena.com/en/maps/"
+      },
+      "checked_at": "2026-12-11",
+      "note": "Garena's global Free Fire site. Which of these maps Free Fire India offers was not separately confirmed; keep all of them in the denylist."
+    },
+    "locations": [
+      "Peak",
+      "Clock Tower",
+      "Factory",
+      "Bimasakti Strip",
+      "Mill",
+      "Pochinok",
+      "Observatory",
+      "Shipyard",
+      "Brasilia",
+      "Central",
+      "Refinery",
+      "Bayfront",
+      "Militia",
+      "Snowfall",
+      "Intellect Center",
+      "Grav Labs"
+    ],
+    "locations_provenance": {
+      "status": "unverified",
+      "checked_at": "2026-12-11",
+      "note": "Compiled from common player callouts; no official Garena page checked lists them. Needs GG Life Domain Reviewer confirmation."
+    },
+    "generic_terms": ["Peak", "Clock Tower", "Factory", "Mill", "Observatory", "Shipyard", "Central", "Refinery", "Bayfront", "Militia", "Snowfall"]
+  }
+}

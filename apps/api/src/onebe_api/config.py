@@ -24,6 +24,18 @@ class AuthMode(StrEnum):
     GOOGLE = "google"
 
 
+class ModelApiStyle(StrEnum):
+    """How the shared model client talks to the model server (ADR 0005, ADR 0015)."""
+
+    OPENAI = "openai"  # OpenAI-compatible /v1/chat/completions: vLLM, llama.cpp server
+    OLLAMA = "ollama"  # Ollama's native /api/chat (local development only)
+    FAKE = "fake"  # deterministic in-process fake: tests and CI, never deployed
+
+
+# A base URL that already ends in an API path would produce doubled paths in requests.
+_ENDPOINT_PATHS = ("/v1", "/chat/completions", "/api/chat", "/api/generate")
+
+
 def _env_files() -> tuple[Path, ...]:
     """The repository-root .env, when running from a checkout (README "Run it locally").
 
@@ -57,6 +69,28 @@ class Settings(BaseSettings):
     google_discovery_url: str = "https://accounts.google.com/.well-known/openid-configuration"
     # Optional comma-separated domain allow-filter: narrows who may be listed, never grants access.
     allowed_email_domains: str = ""
+    # Optional overrides for game packs and JSON schema directories (auto-discovered by default).
+    game_packs_dir: str | None = None
+    contracts_schemas_dir: str | None = None
+    # Shared model server (ADR 0005, ADR 0015). No endpoint or model is assumed: a client is
+    # built only when both are set explicitly, so nothing calls a model by accident.
+    model_api_style: ModelApiStyle = ModelApiStyle.OPENAI
+    model_base_url: str | None = None  # server root, without /v1
+    model_id: str | None = None
+    model_timeout_seconds: float = Field(default=180.0, gt=0, le=3600)
+    model_connect_timeout_seconds: float = Field(default=10.0, gt=0, le=600)
+    model_schema_retries: int = Field(default=2, ge=0, le=10)  # extra attempts after invalid output
+    # Ollama only: context window (num_ctx). Unset keeps Ollama's default (4096 in 0.13.5), which
+    # silently truncates longer prompts. vLLM sets its window at server start (--max-model-len).
+    model_context_tokens: int | None = Field(default=None, ge=512, le=262144)
+    # Overall limit for one generate_json call, across all its attempts. Each attempt's timeout
+    # is cut to what is left. Leave room for a Cloud Run GPU cold start (instance start plus
+    # model load) on the first attempt; the engine retries ModelTimeoutError (ADR 0004).
+    model_call_deadline_seconds: float = Field(default=600.0, gt=0, le=7200)
+    # Record each call's wall time as GPU-seconds (an upper-bound estimate). Unset means on in
+    # staging and production, which use the GCP GPU server, and off locally, where no paid GPU
+    # is used and 0 is recorded. Turning it off in a deployed environment is refused.
+    model_count_gpu_seconds: bool | None = None
 
     _ephemeral_secret: str = PrivateAttr(default_factory=lambda: secrets.token_urlsafe(32))
 
@@ -101,9 +135,62 @@ class Settings(BaseSettings):
             raise ValueError(msg)
         return self
 
+    @model_validator(mode="after")
+    def _validate_model_server(self) -> Settings:
+        """Model settings: a plain server root, and only the production stack when deployed."""
+        local_only = {ModelApiStyle.FAKE, ModelApiStyle.OLLAMA}
+        if self.model_api_style in local_only and self.is_deployed:
+            msg = (
+                f"ONEBE_MODEL_API_STYLE={self.model_api_style.value} is not allowed when "
+                f"ONEBE_ENV={self.env.value}"
+            )
+            raise ValueError(msg)
+        if self.model_count_gpu_seconds is False and self.is_deployed:
+            msg = (
+                "ONEBE_MODEL_COUNT_GPU_SECONDS=false is not allowed when "
+                f"ONEBE_ENV={self.env.value}: GPU-seconds must be logged per run"
+            )
+            raise ValueError(msg)
+        if self.model_base_url is not None:
+            parts = urlsplit(self.model_base_url)
+            path = parts.path.rstrip("/")
+            valid = (
+                parts.scheme in {"http", "https"}
+                and bool(parts.hostname)
+                and not parts.username
+                and not parts.password
+                and not parts.query
+                and not parts.fragment
+                and not path.endswith(_ENDPOINT_PATHS)
+                and not any(c.isspace() for c in self.model_base_url)
+            )
+            if not valid:
+                msg = (
+                    "ONEBE_MODEL_BASE_URL must be an http(s) server root without credentials, "
+                    "query or an API path (/v1, /chat/completions, /api/chat), such as "
+                    "http://127.0.0.1:11434"
+                )
+                raise ValueError(msg)
+            if self.is_deployed and parts.scheme != "https":
+                msg = "ONEBE_MODEL_BASE_URL must use https in deployed environments"
+                raise ValueError(msg)
+        if self.model_id is not None and (
+            not self.model_id.strip() or self.model_id != self.model_id.strip()
+        ):
+            msg = "ONEBE_MODEL_ID must be a non-blank model name without surrounding spaces"
+            raise ValueError(msg)
+        return self
+
     @property
     def is_deployed(self) -> bool:
         return self.env in {Environment.STAGING, Environment.PRODUCTION}
+
+    @property
+    def model_gpu_seconds_counted(self) -> bool:
+        """Whether model calls record GPU-seconds: the explicit setting, else when deployed."""
+        if self.model_count_gpu_seconds is None:
+            return self.is_deployed
+        return self.model_count_gpu_seconds
 
     @property
     def secure_cookies(self) -> bool:

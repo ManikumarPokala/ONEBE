@@ -179,21 +179,26 @@ class WorkflowEngine:
         self._require_course(session, run.course_id)
         self._require_no_active_run(session, run.course_id)
         steps = run_steps(session, run.id)
-        failed = [step.step_key for step in steps if step.status == StepStatus.FAILED]
+        failed = [
+            step.step_key
+            for step in steps
+            if step.status == StepStatus.FAILED or lease_expired(step, now)
+        ]
         for step in steps:
-            if step.status == StepStatus.FAILED:
+            if step.status == StepStatus.FAILED or lease_expired(step, now):
                 step.status = StepStatus.PENDING.value
                 step.attempts = 0
                 step.error = None
                 step.finished_at = None
+                step.lease_owner = None
+                step.lease_expires_at = None
             if step.status == StepStatus.PENDING:
                 step.available_at = None
         run.status = RunStatus.QUEUED.value
         run.started_at = None  # the next claim opens a new wall-time period
         run.finished_at = None
         session.flush()
-        # Ready steps, plus steps orphaned by a worker that died while the run was failing.
-        due = ready_steps(steps, now) + [step for step in steps if lease_expired(step, now)]
+        due = ready_steps(steps, now)
         self.dispatcher.enqueue(session, [step.id for step in due])
         session.add(
             self._audit(session, "run.resumed", run, requested_by, {"failed_steps": failed})

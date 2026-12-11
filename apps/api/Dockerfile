@@ -1,22 +1,24 @@
 # syntax=docker/dockerfile:1
-# ONEBE API image. Build context: apps/api.
+# ONEBE API image. Build context: repository root (.) so game_packs and contracts/schemas are bundled.
 FROM ghcr.io/astral-sh/uv:0.11.26 AS uv
 
 FROM python:3.12-slim AS build
 COPY --from=uv /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/opt/venv UV_PYTHON_DOWNLOADS=never
 WORKDIR /src
-COPY pyproject.toml uv.lock ./
+COPY apps/api/pyproject.toml apps/api/uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
-COPY src ./src
+COPY apps/api/src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim AS runtime
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin onebe
 WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
-COPY alembic.ini ./alembic.ini
-COPY alembic ./alembic
+COPY apps/api/alembic.ini ./alembic.ini
+COPY apps/api/alembic ./alembic
+COPY game_packs ./game_packs
+COPY contracts/schemas ./contracts/schemas
 ENV PATH=/opt/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER onebe
 EXPOSE 8000

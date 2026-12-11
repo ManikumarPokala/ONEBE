@@ -15,10 +15,13 @@ BASELINE = "03.12.00_51"  # the last Procrastinate migration included in the ven
 
 
 def test_vendored_schema_is_the_unmodified_procrastinate_schema() -> None:
+    assert procrastinate.__version__ == "3.12.0", (
+        f"Procrastinate version changed to {procrastinate.__version__}; "
+        f"re-verify {VENDORED.name} against SchemaManager.get_schema()"
+    )
     vendored = VENDORED.read_text(encoding="utf-8")
     body = vendored.split("\n\n", 1)[1]  # drop the provenance header
-    if procrastinate.__version__ == "3.12.0":
-        assert body == SchemaManager.get_schema()
+    assert body == SchemaManager.get_schema()
 
 
 def test_every_newer_procrastinate_migration_has_an_alembic_migration() -> None:

@@ -94,7 +94,7 @@ Each step accumulates tokens in/out, GPU-seconds and render seconds as the agent
 
 ### Worker and dispatch details
 
-- `python -m onebe_api.worker` (or `onebe-api worker`) runs jobs until SIGINT/SIGTERM. `--drain` exits when no job is due. Procrastinate's `wait=False` stops at the first empty fetch, which happens while a step is still running and before it enqueues its dependants, so drain mode repeats worker rounds until the queue has no due job. Retries scheduled for later are left to the next worker or the sweep.
+- `python -m onebe_api.worker` (or `onebe-api worker`) runs jobs until SIGINT/SIGTERM. `--drain` waits until active runs have no due jobs or delayed retries left. Procrastinate's `wait=False` stops at the first empty fetch (while steps are running or retries are delayed), so drain mode repeats worker rounds and sleeps until the next `available_at` retry window before returning.
 - The Procrastinate 3.12.0 schema ships in migration 0002 as a vendored, unmodified copy (so the migration is stable when the package changes), and the downgrade drops every Procrastinate object. Procrastinate is pinned to 3.12.x; a test fails when a newer release ships SQL migrations that no Alembic migration runs.
 - Outputs are validated against `contracts/schemas` through a copy packaged in `onebe_api/engine/contract_schemas/`, because the API image is built from `apps/api` alone. A test fails if the copy drifts from `contracts/schemas`.
 - Agents are synchronous; Procrastinate runs synchronous tasks in worker threads, so `WORKER_CONCURRENCY` jobs run in parallel. The worker's connection pool is sized to two connections per concurrent job plus two.
