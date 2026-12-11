@@ -63,7 +63,7 @@ Licences below were checked on 2026-12-11 in each package's LICENSE file and met
 - **5A:** fontTools makes static Archivo instances for ReportLab at build time, into a git-ignored cache. Video text uses the variable font directly through Pango (ADR 0007).
 
 ## Deployment assumption (copyleft components)
-The media worker image also contains GPL and LGPL components: FFmpeg with libx264 and libx265 (the apt package and PyAV's bundled libraries), Pango, Cairo and GLib, and the GCC runtime and libquadmath bundled in SciPy and NumPy (details in `docs/THIRD_PARTY_LICENSES.md`). The toolchain in this ADR adds none of these: python-pptx, ReportLab, fontTools and pypdfium2 are MIT, BSD or Apache.
+The media worker image also contains GPL and LGPL components: FFmpeg with libx264 and libx265 (the apt package and PyAV's bundled libraries), Pango, Cairo and GLib, the GCC runtime bundled in SciPy and NumPy (libgfortran, and libgcc_s in SciPy), and libquadmath, which only SciPy bundles (details in `docs/THIRD_PARTY_LICENSES.md`). The toolchain in this ADR adds none of these: python-pptx, ReportLab, fontTools and pypdfium2 are MIT, BSD or Apache.
 
 Using them unmodified without source obligations rests on one assumption: **one legal entity builds the container images, owns the GCP project and its private Artifact Registry, and runs the images there** (Cloud Run Jobs). Google is then only a hosting provider, and that is not distribution. GPLv3 §2 allows conveying "to provide you with facilities for running those works", and GPLv2 is commonly read the same way.
 
