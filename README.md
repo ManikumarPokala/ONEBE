@@ -28,6 +28,7 @@ This table shows only what exists in the repository today. A phase report with e
 | [docs/delivery/](docs/delivery/) | Review checklist, blockers log, traceability and phase reports |
 | [contracts/](contracts/README.md) | Shared JSON Schemas and the OpenAPI contract, with their tests |
 | [apps/api/](apps/api/) | FastAPI service (Python 3.12, uv) |
+| [game_packs/](game_packs/) | One JSON file per game (BGMI, Free Fire India, VALORANT): config, sourced patch version, source-tagged knowledge base, pronunciation lexicon and real map names. Loaded by the API at startup; see [how to add a game pack](docs/ARCHITECTURE.md#how-to-add-a-game-pack) |
 | [apps/web/](apps/web/) | Web app (React, TypeScript, Vite; pnpm workspace) |
 | [scripts/](scripts/) | Policy checks run in CI (licences, no paid AI) and repository tooling |
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | CI gates ([ADR 0011](docs/adr/0011-monorepo-tooling-and-ci.md)) |
