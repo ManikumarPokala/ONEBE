@@ -34,6 +34,6 @@ Phase 5 wires lesson scripts and storyboards (`contracts/schemas/storyboard-scen
 
 ## Consequences
 
-- `contracts/schemas/storyboard-scene.schema.json` remains backward-compatible across Phases 2–5 (`0.1.0`–`0.6.0-draft`).
+- `contracts/schemas/storyboard-scene.schema.json` remains backward-compatible across Phases 2–5 (`0.1.0`–`0.5.0-draft`, before Phase 5.2 API contract extensions).
 - Zero paid APIs, zero downloaded model weights, and zero GPL binaries enter the public repository (`B-002`, Rule 5).
 - WebVTT subtitle cues are synthesized directly from per-segment WAV durations + `pause_after_ms` (`<= 2` lines × `<= 42` characters, `0 ms` delta at segment start, always `<= 100 ms` per `E12-S03` / `E11-S07`).

@@ -175,10 +175,14 @@ def check_video_qa(
     if duration_s <= 0:
         errors.append(f"Expected positive duration, got {duration_s}")
 
-    if scene_clips is not None and len(scene_clips) != expected_scene_count:
-        errors.append(
-            f"Clip count {len(scene_clips)} does not match expected scenes {expected_scene_count}"
-        )
+    if scene_clips is not None:
+        if len(scene_clips) != expected_scene_count:
+            errors.append(
+                f"Clip count {len(scene_clips)} != expected scenes {expected_scene_count}"
+            )
+        for clip in scene_clips:
+            if not clip.exists() or clip.stat().st_size == 0:
+                errors.append(f"Missing or empty scene clip: {clip}")
 
     decode_err = verify_decode(mp4)
     if decode_err:

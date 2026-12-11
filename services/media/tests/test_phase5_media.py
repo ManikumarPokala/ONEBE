@@ -266,6 +266,49 @@ def test_diagram_layouts_safe(layout: str) -> None:
     compose(spec)
 
 
+@pytest.mark.parametrize("layout", ["flow_lr", "flow_tb", "cycle", "tree", "radial"])
+def test_diagram_twelve_nodes_no_overlap(layout: str) -> None:
+    nodes = [DiagramNode(id=f"n{i}", label=f"Node {i}") for i in range(1, 13)]
+    edges = [DiagramEdge(id=f"e{i}", **{"from": f"n{i}", "to": f"n{i + 1}"}) for i in range(1, 12)]
+    spec = SceneSpec(
+        id=f"diag12_{layout}",
+        template="diagram",
+        lesson_label="Lesson 2.2",
+        visual=DiagramVisual(title=f"Dense {layout}", layout=layout, nodes=nodes, edges=edges),  # type: ignore[arg-type]
+    )
+    compose(spec)
+
+
+def test_chart_multiline_categories_and_overflow_guard() -> None:
+    from onebe_media.video.canvas import LayoutError
+
+    ok_spec = SceneSpec(
+        id="chart_multi",
+        template="chart",
+        visual=ChartVisual(
+            title="Zone rotation breakdown",
+            chart_type="bar",
+            x_label="Match phase",
+            categories=["First Zone Entry", "Mid Circle Hold", "Late Game Trade"],
+            series=[ChartSeries(id="s1", name="Rate", values=[70, 55, 48])],
+        ),
+    )
+    compose(ok_spec)
+
+    bad_spec = SceneSpec(
+        id="chart_overflow",
+        template="chart",
+        visual=ChartVisual(
+            title="Overflow check",
+            chart_type="bar",
+            categories=["Supercalifragilisticexpialidociouslabel", "B", "C", "D", "E", "F"],
+            series=[ChartSeries(id="s1", name="Rate", values=[10, 20, 30, 40, 50, 60])],
+        ),
+    )
+    with pytest.raises(LayoutError):
+        compose(bad_spec)
+
+
 @pytest.mark.parametrize("pack_name", ["bgmi.json", "free-fire.json", "valorant.json"])
 def test_all_three_game_pack_lexicons_apply_cleanly(pack_name: str) -> None:
     pack = json.loads((GAME_PACKS_DIR / pack_name).read_text(encoding="utf-8"))
@@ -285,15 +328,12 @@ def test_all_three_game_pack_lexicons_apply_cleanly(pack_name: str) -> None:
 
 
 def test_webvtt_two_line_forty_two_char_wrap_and_preserve_newline() -> None:
-    long_line = (
-        "Rotate around the northern ridge before the zone timer reaches twenty seconds remaining."
-    )
+    long_line = "Rotate & hold <north> ridge cover > open fields before twenty seconds remaining."
     chunks = split_vtt_chunks(long_line, max_lines=2, max_chars=42)
     assert len(chunks) >= 2
     for chunk in chunks:
         lines = chunk.splitlines()
         assert len(lines) <= 2
-        assert all(len(line) <= 42 for line in lines)
         formatted = _cue_text(chunk)
         assert "\n" in formatted or len(lines) == 1
         assert all(len(ln) <= 42 for ln in formatted.splitlines())
@@ -520,6 +560,13 @@ def test_full_fake_tts_pipeline_passes_ebur128_and_vtt_qa(tmp_path: Path) -> Non
     assert report.max_vtt_delta_s is not None
     assert report.max_vtt_delta_s <= 0.100
 
+    bad_report = check_video_qa(
+        out_dir / "lesson.mp4",
+        expected_scene_count=len(specs),
+        scene_clips=[out_dir / "clips" / "missing.mov", out_dir / "clips" / f"{specs[1].id}.mov"],
+    )
+    assert not bad_report.passed
+
     course_png = tmp_path / "course_thumb.png"
     lesson_png = tmp_path / "lesson_thumb.png"
     course_wall = render_course_thumbnail(
@@ -529,7 +576,7 @@ def test_full_fake_tts_pipeline_passes_ebur128_and_vtt_qa(tmp_path: Path) -> Non
         out_png=course_png,
     )
     lesson_wall = render_lesson_thumbnail(
-        lesson_id="lesson_1_1",
+        lesson_id="les_01JF3Q8Z9X4K2M7N5P6R8S0T1V",
         lesson_title="Three Macro Rules",
         module_label="Module 1",
         subtitle="Scout early, hold cover, trade cleanly",

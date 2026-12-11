@@ -651,26 +651,30 @@ def diagram(spec: SceneSpec, t: Theme) -> Composition:
     nodes = data.nodes
     n = len(nodes)
     centers: dict[str, tuple[float, float]] = {}
-    pad_x, pad_y = 88.0, 64.0
-    inner_w = board_w - 2 * pad_x
+    pad_y = 64.0
     inner_h = board_h - 2 * pad_y
 
     if n == 1:
         centers[nodes[0].id] = (board_x + board_w / 2, board_y + board_h / 2)
+        eff_cols, eff_rows = 1, 1
     elif data.layout == "cycle":
         cx, cy = board_x + board_w / 2, board_y + board_h / 2
-        rx, ry = inner_w * 0.36, inner_h * 0.34
+        rx, ry = board_w * 0.41, board_h * 0.40
         for idx, node in enumerate(nodes):
             angle = -math.pi / 2 + 2 * math.pi * idx / n
             centers[node.id] = (cx + rx * math.cos(angle), cy + ry * math.sin(angle))
+        eff_cols = max(3, min(6, math.ceil(n / 2)))
+        eff_rows = max(2, math.ceil(n / 2))
     elif data.layout == "radial":
         cx, cy = board_x + board_w / 2, board_y + board_h / 2
         centers[nodes[0].id] = (cx, cy)
         ring_n = max(1, n - 1)
-        rx, ry = inner_w * 0.38, inner_h * 0.36
+        rx, ry = board_w * 0.41, board_h * 0.40
         for idx, node in enumerate(nodes[1:]):
             angle = -math.pi / 2 + 2 * math.pi * idx / ring_n
             centers[node.id] = (cx + rx * math.cos(angle), cy + ry * math.sin(angle))
+        eff_cols = max(3, min(6, math.ceil(n / 2)))
+        eff_rows = max(2, math.ceil(n / 2))
     elif data.layout == "tree":
         incoming = {edge.to for edge in data.edges}
         roots = [node.id for node in nodes if node.id not in incoming] or [nodes[0].id]
@@ -688,15 +692,30 @@ def diagram(spec: SceneSpec, t: Theme) -> Composition:
         tiers: dict[int, list[str]] = {}
         for node in nodes:
             tiers.setdefault(levels[node.id], []).append(node.id)
-        for lvl, ids in tiers.items():
-            yy = (
-                board_y + board_h / 2
-                if max_lvl == 0
-                else board_y + pad_y + inner_h * (0.12 + 0.76 * lvl / max_lvl)
-            )
-            for idx, nid in enumerate(ids):
-                xx = board_x + board_w * (idx + 1) / (len(ids) + 1)
-                centers[nid] = (xx, yy)
+        if max_lvl >= 5:
+            half = math.ceil((max_lvl + 1) / 2)
+            for lvl, ids in tiers.items():
+                col_half = lvl // half
+                row_in_half = lvl % half
+                band_x = board_x + col_half * (board_w / 2)
+                yy = board_y + board_h * (row_in_half + 1) / (half + 1)
+                for idx, nid in enumerate(ids):
+                    xx = band_x + (board_w / 2) * (idx + 1) / (len(ids) + 1)
+                    centers[nid] = (xx, yy)
+            eff_cols = 2 * max((len(ids) for ids in tiers.values()), default=1)
+            eff_rows = half
+        else:
+            for lvl, ids in tiers.items():
+                yy = (
+                    board_y + board_h / 2
+                    if max_lvl == 0
+                    else board_y + pad_y + inner_h * (0.12 + 0.76 * lvl / max_lvl)
+                )
+                for idx, nid in enumerate(ids):
+                    xx = board_x + board_w * (idx + 1) / (len(ids) + 1)
+                    centers[nid] = (xx, yy)
+            eff_cols = max((len(ids) for ids in tiers.values()), default=1)
+            eff_rows = max(1, len(tiers))
     elif data.layout == "flow_tb":
         cols = 1 if n <= 4 else 2
         rows = math.ceil(n / cols)
@@ -706,6 +725,7 @@ def diagram(spec: SceneSpec, t: Theme) -> Composition:
             xx = board_x + board_w * (col + 1) / (cols + 1)
             yy = board_y + board_h * (row + 1) / (rows + 1)
             centers[node.id] = (xx, yy)
+        eff_cols, eff_rows = cols, rows
     else:  # flow_lr
         cols = n if n <= 4 else math.ceil(n / 2)
         rows = math.ceil(n / cols)
@@ -715,13 +735,42 @@ def diagram(spec: SceneSpec, t: Theme) -> Composition:
             xx = board_x + board_w * (col + 1) / (cols + 1)
             yy = board_y + board_h * (row + 1) / (rows + 1)
             centers[node.id] = (xx, yy)
+        eff_cols, eff_rows = cols, rows
 
-    node_w = min(280.0, max(168.0, inner_w / max(3, min(n, 4)) - 56.0))
-    node_h = min(116.0, max(72.0, inner_h / max(2, math.ceil(n / 3)) - 44.0))
+    col_step = board_w / (eff_cols + 1)
+    row_step = board_h / (eff_rows + 1)
+    node_w = min(260.0 if n <= 6 else 200.0, max(124.0, col_step - 28.0))
+    node_h = min(116.0 if n <= 6 else 76.0, max(54.0, row_step - 20.0))
+
+    if data.layout in {"cycle", "radial"} and n > 2:
+        pts_list = list(centers.values())
+        min_dx = min(
+            (
+                abs(a[0] - b[0])
+                for idx_a, a in enumerate(pts_list)
+                for b in pts_list[idx_a + 1 :]
+                if abs(a[1] - b[1]) < node_h + 16.0
+            ),
+            default=node_w + 32.0,
+        )
+        node_w = min(node_w, max(112.0, min_dx - 20.0))
+
+    # Reject any remaining overlapping node boxes deterministically rather than clipping.
+    center_items = list(centers.items())
+    for idx_a, (id_a, (ax, ay)) in enumerate(center_items):
+        for id_b, (bx, by) in center_items[idx_a + 1 :]:
+            if abs(ax - bx) < node_w - 1.0 and abs(ay - by) < node_h - 1.0:
+                raise cv.LayoutError(
+                    f"diagram {spec.id!r}: nodes {id_a!r} and {id_b!r} overlap in {data.layout}"
+                )
 
     # Draw edges beneath nodes; primary edge (index 0) is the scene's route animation.
     route: VMobject | None = None
     foreground = VGroup()
+    edge_label_ladder = [
+        (t.video_type("caption").weighted(600), 2),
+        (t.video_type("caption").scaled(0.82).weighted(600), 2),
+    ]
     for idx, edge in enumerate(data.edges):
         if edge.from_id not in centers or edge.to not in centers:
             continue
@@ -732,17 +781,24 @@ def diagram(spec: SceneSpec, t: Theme) -> Composition:
             static.add(cv.line(p0, p1, t.color("muted"), 3.5))
         if edge.label:
             mx, my = (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2 - 18.0
-            lbl_style = t.video_type("caption").weighted(600)
-            lines = cv.wrap(edge.label, lbl_style, 160.0)
-            if lines:
-                too_close = any(
-                    abs(mx - cx) < node_w * 0.62 and abs(my - cy) < node_h * 0.65
-                    for cx, cy in centers.values()
+            lbl_style, lbl_lines = cv.fit_style(edge.label, edge_label_ladder, 156.0, "edge label")
+            lbl_h = len(lbl_lines) * lbl_style.line_height
+            too_close = any(
+                abs(mx - cx) < (node_w / 2 + 80.0) and abs(my - cy) < (node_h / 2 + lbl_h / 2 + 8.0)
+                for cx, cy in centers.values()
+            )
+            if not too_close:
+                static.add(
+                    cv.text_block(
+                        lbl_lines,
+                        lbl_style,
+                        t.color("route"),
+                        mx,
+                        cv.first_baseline(my - lbl_h / 2, lbl_style),
+                        156.0,
+                        align="center",
+                    ).group
                 )
-                if not too_close:
-                    static.add(
-                        cv.text_line(lines[0], lbl_style, t.color("route"), mx, my, align="center")
-                    )
 
     tone_palette = [
         (t.color("route_tint"), t.color("route")),
@@ -921,23 +977,36 @@ def chart(spec: SceneSpec, t: Theme) -> Composition:
 
     # X axis category labels
     x_lbl_style = t.video_type("caption").weighted(600)
+    x_lbl_ladder = [
+        (x_lbl_style, 2),
+        (x_lbl_style.scaled(0.84), 2),
+    ]
+    cat_box_w = max(72.0, group_w - 14.0)
+    max_cat_lines = 1
     for i, label in enumerate(cats):
         cx = plot_x + group_w * (i + 0.5)
-        lines = cv.wrap(label, x_lbl_style, max(80.0, group_w - 16.0))
-        if lines:
-            static.add(
-                cv.text_line(
-                    lines[0], x_lbl_style, t.color("ink"), cx, plot_bottom + 38.0, align="center"
-                )
-            )
+        cat_style, lines = cv.fit_style(label, x_lbl_ladder, cat_box_w, "chart category")
+        max_cat_lines = max(max_cat_lines, len(lines))
+        static.add(
+            cv.text_block(
+                lines,
+                cat_style,
+                t.color("ink"),
+                cx,
+                cv.first_baseline(plot_bottom + 14.0, cat_style),
+                cat_box_w,
+                align="center",
+            ).group
+        )
     if data.x_label:
+        x_label_y = min(card_y + card_h - 14.0, plot_bottom + 38.0 + max_cat_lines * 26.0)
         static.add(
             cv.text_line(
                 data.x_label,
                 tick_style,
                 t.color("muted"),
                 plot_x + plot_w / 2,
-                plot_bottom + 72.0,
+                x_label_y,
                 align="center",
             )
         )

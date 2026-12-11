@@ -103,8 +103,12 @@ def wrap_vtt_lines(text: str, max_lines: int = 2, max_chars: int = 42) -> list[s
     return chunks[0].splitlines() if chunks else []
 
 
+def _vtt_rendered_len(text: str) -> int:
+    return len(text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+
+
 def split_vtt_chunks(text: str, max_lines: int = 2, max_chars: int = 42) -> list[str]:
-    """Wrap text to ``<= max_chars`` per line and paginate every ``max_lines`` lines."""
+    """Wrap text to ``<= max_chars`` per escaped line and paginate every ``max_lines`` lines."""
     words = text.split()
     if not words:
         return []
@@ -112,15 +116,22 @@ def split_vtt_chunks(text: str, max_lines: int = 2, max_chars: int = 42) -> list
     wrapped_lines: list[str] = []
     current = ""
     for word in words:
-        if len(word) > max_chars:
+        if _vtt_rendered_len(word) > max_chars:
             if current:
                 wrapped_lines.append(current)
                 current = ""
-            for i in range(0, len(word), max_chars):
-                wrapped_lines.append(word[i : i + max_chars])
+            buf = ""
+            for ch in word:
+                if buf and _vtt_rendered_len(buf + ch) > max_chars:
+                    wrapped_lines.append(buf)
+                    buf = ch
+                else:
+                    buf += ch
+            if buf:
+                wrapped_lines.append(buf)
             continue
         candidate = word if not current else f"{current} {word}"
-        if len(candidate) <= max_chars:
+        if _vtt_rendered_len(candidate) <= max_chars:
             current = candidate
         else:
             wrapped_lines.append(current)

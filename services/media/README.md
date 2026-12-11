@@ -22,9 +22,19 @@ Templates and their stills are described in [design/templates/README.md](../../d
 - The font is `design/brand/fonts/archivo/Archivo[wdth,wght].ttf` (OFL-1.1, unmodified). Pango uses
   the variable font directly. ReportLab gets static instances that fontTools generates into
   `build/cache/`, which is git-ignored.
-- Visual models mirror `contracts/schemas/storyboard-scene.schema.json` (`title_card`,
-  `bullet_points`, `tactical_map`). `scene_from_storyboard()` turns a storyboard scene into a
-  `SceneSpec`. Objectives and the end card are template chrome, so no contract change is needed.
+- Visual models mirror `contracts/schemas/storyboard-scene.schema.json` across all 7
+  visual kinds (`title_card`, `bullet_points`, `tactical_map`, `diagram`, `chart`, `comparison`,
+  `callout`). `scene_from_storyboard()` turns any storyboard scene into a `SceneSpec`. Objectives
+  and the end card are template chrome, so no contract change is needed.
+- **Tactical SVG & thumbnails:** `svg_diagram.py` exports code-rendered generic SVG tactical
+  schematics (`render_tactical_map_svg`) using brand tokens with zero extracted game assets.
+  `thumbnails.py` renders deterministic 16:9 course and lesson PNG thumbnails via `render_scene_still`.
+- **TTS, lexicons, incremental reuse & QA:** `tts.py` provides a swappable `TtsProvider`
+  interface (`FakeTtsProvider` deterministic 48 kHz mono PCM WAV for local/CI; `KokoroTtsProvider`
+  `[term](/IPA/)` and `PiperTtsProvider` `[[ IPA ]]` behind `B-007`), `apply_lexicon`, and 2×42
+  WebVTT cue wrapping/pagination. `video/pipeline.py` supports SHA-256 single-scene clip reuse
+  (`reuse_clips=True`), and `qa.py` validates H.264/AAC/ebur128/VTT sync plus Guardrail 3 and
+  no-avatar checks.
 
 ## Use
 
@@ -107,9 +117,11 @@ PPTX is written with fixed zip timestamps, so the same input gives byte-identica
   scenes or slides; the deck builder does not split them automatically yet.
 - **Line breaks** in balanced headings are written as real `<a:br/>` elements, and
   `build_deck_pdf` raises if a paragraph needs more lines than its box reserved.
-- **Narration:** the samples have no narration yet. Text-to-speech arrives in Phase 5, so the
-  sample MP4 carries AAC silence, and its VTT uses placeholder segment durations. When a
-  narration file is passed, it is normalised to EBU R128 (−16 LUFS, −1.5 dBTP) in two passes.
+- **Narration & EBU R128:** the sample pack carries AAC silence by default; `onebe_media.tts`
+  synthesizes storyboard narration segments via `TtsProvider` (defaulting to deterministic
+  `FakeTtsProvider` until `B-007` selects Kokoro-82M or Piper), producing a frame-locked 48 kHz WAV
+  track and 2×42 WebVTT cues synced `<= 100 ms`. FFmpeg normalizes narration to EBU R128
+  (`−16.0 LUFS`, `−1.5 dBTP`) in two passes.
 - **Diagrams** must be generic or fictional layouts (GAME_IP_POLICY guardrail 3). The template
   cannot tell a fictional layout from a real map, so the storyboard rules and the reviewer check
   still apply.
