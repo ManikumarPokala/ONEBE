@@ -45,6 +45,7 @@ from onebe_api.engine.dispatch import Dispatcher
 from onebe_api.engine.graph import input_hash
 from onebe_api.engine.schemas import SchemaRegistry
 from onebe_api.engine.state import (
+    aware,
     finish_run,
     is_ready,
     lease_expired,
@@ -237,6 +238,17 @@ class StepExecutor:
             elif step.status != StepStatus.PENDING:
                 return Outcome.NOOP
             elif not is_ready(step, by_key, now):
+                if step.available_at is not None and all(
+                    dep in by_key and by_key[dep].status in DONE_STEP_STATUSES
+                    for dep in step.depends_on
+                ):
+                    avail = aware(step.available_at)
+                    now_utc = aware(now)
+                    if avail is not None and now_utc is not None:
+                        remaining = (avail - now_utc).total_seconds()
+                        if remaining > 0:
+                            self._dispatcher.enqueue(session, [step.id], delay_seconds=remaining)
+                            session.commit()
                 return Outcome.NOT_READY
 
             mark_run_started(run, now)

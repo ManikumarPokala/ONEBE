@@ -11,11 +11,16 @@ import argparse
 import logging
 import sys
 
+from onebe_api.agents import build_phase3_registry, build_phase3_schemas
 from onebe_api.config import Settings
+from onebe_api.courses import build_process_model_client
+from onebe_api.db import get_engine, make_session_factory
 from onebe_api.engine.agents import AgentRegistry
 from onebe_api.engine.config import QUEUE, EngineSettings
 from onebe_api.engine.runtime import build_runtime
 from onebe_api.engine.schemas import SchemaRegistry
+from onebe_api.game_packs import GamePackRegistry, resolve_game_packs_dir
+from onebe_api.schemas import resolve_schemas_dir
 
 logger = logging.getLogger("onebe_api.worker")
 
@@ -59,6 +64,17 @@ def run(
         engine_settings = EngineSettings(
             **{**engine_settings.model_dump(), "worker_concurrency": concurrency}
         )
+    if registry is None and cfg.database_url:
+        schemas_dir = resolve_schemas_dir(cfg.contracts_schemas_dir)
+        packs_dir = resolve_game_packs_dir(cfg.game_packs_dir)
+        pack_registry = GamePackRegistry.from_dir(packs_dir, schemas_dir=schemas_dir)
+        session_factory = make_session_factory(get_engine(cfg.database_url))
+        registry = build_phase3_registry(
+            session_factory=session_factory,
+            game_packs=pack_registry,
+            model=build_process_model_client(cfg, pack_registry),
+        )
+        schemas = schemas or build_phase3_schemas()
     runtime = build_runtime(
         cfg, engine_settings=engine_settings, registry=registry, schemas=schemas
     )

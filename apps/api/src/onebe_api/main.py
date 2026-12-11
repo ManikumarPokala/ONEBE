@@ -3,13 +3,22 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from onebe_api import __version__, errors
+from onebe_api.agents import build_phase3_registry, build_phase3_schemas
 from onebe_api.audit import AuditService
 from onebe_api.config import AuthMode, Settings, get_settings
+from onebe_api.courses import (
+    CourseService,
+    InlineRunRunner,
+    ThreadSafeInlineDispatcher,
+    build_process_model_client,
+)
 from onebe_api.db import (
     build_engine,
     create_sqlite_schema,
@@ -17,12 +26,25 @@ from onebe_api.db import (
     make_session_factory,
     upgrade_head,
 )
+from onebe_api.engine import WorkflowEngine
+from onebe_api.engine.config import EngineSettings
+from onebe_api.engine.runtime import build_runtime
 from onebe_api.game_packs import GamePackRegistry, resolve_game_packs_dir
 from onebe_api.oidc import GoogleOIDCClient
-from onebe_api.routes import admin, auth, game_packs, system
+from onebe_api.routes import admin, auth, courses, game_packs, runs, system
 from onebe_api.schemas import resolve_schemas_dir
 from onebe_api.security import DatabaseSessionStore
 from onebe_api.users import UserService
+
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+    try:
+        yield
+    finally:
+        runner = getattr(app.state, "run_runner", None)
+        if runner is not None:
+            runner.shutdown()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -36,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url="/docs" if docs else None,
         redoc_url=None,
         openapi_url="/openapi.json" if docs else None,
+        lifespan=_lifespan,
     )
     app.state.settings = settings
 
@@ -66,6 +89,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     schemas_dir = resolve_schemas_dir(settings.contracts_schemas_dir)
     packs_dir = resolve_game_packs_dir(settings.game_packs_dir)
+    pack_registry = GamePackRegistry.from_dir(packs_dir, schemas_dir=schemas_dir)
+    model_client = build_process_model_client(settings, pack_registry)
+    phase3_registry = build_phase3_registry(
+        session_factory=session_factory,
+        game_packs=pack_registry,
+        model=model_client,
+    )
+    phase3_schemas = build_phase3_schemas()
 
     app.state.engine = engine
     app.state.session_factory = session_factory
@@ -73,7 +104,49 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.users = user_service
     app.state.sessions = session_store
     app.state.schemas_dir = schemas_dir
-    app.state.game_packs = GamePackRegistry.from_dir(packs_dir, schemas_dir=schemas_dir)
+    app.state.game_packs = pack_registry
+    app.state.model_client = model_client
+
+    course_service_holder: list[CourseService] = []
+    if settings.inline_execution_enabled or not settings.database_url:
+        dispatcher = ThreadSafeInlineDispatcher()
+        workflow_engine = WorkflowEngine(
+            session_factory=session_factory,
+            registry=phase3_registry,
+            schemas=phase3_schemas,
+            dispatcher=dispatcher,
+            settings=EngineSettings(),
+        )
+        run_runner: InlineRunRunner | None = InlineRunRunner(
+            session_factory=session_factory,
+            engine=workflow_engine,
+            dispatcher=dispatcher,
+            on_run_settled=lambda run_id: (
+                course_service_holder[0].materialize_run_outputs(run_id)
+                if course_service_holder
+                else None
+            ),
+        )
+    else:
+        runtime = build_runtime(
+            settings,
+            registry=phase3_registry,
+            schemas=phase3_schemas,
+        )
+        workflow_engine = runtime.engine
+        run_runner = None
+
+    course_service = CourseService(
+        session_factory=session_factory,
+        engine=workflow_engine,
+        game_packs=pack_registry,
+        schemas_dir=schemas_dir,
+        runner=run_runner,
+    )
+    course_service_holder.append(course_service)
+    app.state.workflow_engine = workflow_engine
+    app.state.run_runner = run_runner
+    app.state.courses = course_service
 
     if settings.google_client_id and settings.google_client_secret and settings.google_redirect_uri:
         app.state.oidc_client = GoogleOIDCClient(
@@ -98,6 +171,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(admin.router)
     app.include_router(game_packs.router)
+    app.include_router(courses.router)
+    app.include_router(runs.router)
     return app
 
 
