@@ -11,7 +11,9 @@ from pptx.opc.constants import RELATIONSHIP_TYPE as RT
 from pptx.oxml.ns import qn
 from pptx.util import Pt
 from pydantic import ValidationError
+from pypdf import PdfReader
 
+from onebe_media.deck_pdf import build_deck_pdf
 from onebe_media.models import (
     EYEBROW_MAX_CHARS,
     SUBTITLE_MAX_CHARS,
@@ -19,9 +21,9 @@ from onebe_media.models import (
     Deck,
     TitleSlide,
 )
-from onebe_media.preview import pptx_to_pngs
-from onebe_media.samples import deck
+from onebe_media.samples import LESSON, deck
 from onebe_media.slides import build_deck
+from tests.pdf_utils import pdf_fonts
 
 
 def _build(tmp_path: Path, assets: dict[str, Path]) -> Path:
@@ -191,24 +193,20 @@ def test_too_long_title_is_rejected() -> None:
         TitleSlide(title="x" * (TITLE_MAX_CHARS + 1))
 
 
-def test_preview_sets_the_longest_title_inside_its_boxes(
+def test_deck_pdf_sets_the_longest_title_inside_its_boxes(
     tmp_path: Path, placeholder_assets: dict[str, Path]
 ) -> None:
-    # pptx_to_pngs raises if any paragraph needs more lines than its box reserved.
+    # build_deck_pdf raises if any paragraph needs more lines than its box reserved.
     spec = Deck(
         title="t",
         footer="f",
         slides=[TitleSlide(title=LONG_TITLE, subtitle=LONG_SUBTITLE, eyebrow=LONG_EYEBROW)],
     )
     pptx = build_deck(spec, tmp_path / "long.pptx", placeholder_assets)
-    assert len(pptx_to_pngs(pptx, tmp_path / "png", width_px=480)) == 1
-    assert (
-        len(pptx_to_pngs(_build(tmp_path, placeholder_assets), tmp_path / "png2", width_px=480))
-        == 8
-    )
+    assert len(PdfReader(str(build_deck_pdf(pptx, tmp_path / "long.pdf"))).pages) == 1
 
 
-def test_preview_rejects_text_that_overflows_its_box(
+def test_deck_pdf_rejects_text_that_overflows_its_box(
     tmp_path: Path, placeholder_assets: dict[str, Path]
 ) -> None:
     pptx = _build(tmp_path, placeholder_assets)
@@ -217,4 +215,48 @@ def test_preview_rejects_text_that_overflows_its_box(
     shape.height = 12700 * 40  # 40 pt: room for one line of a two-line title
     prs.save(str(tmp_path / "squashed.pptx"))
     with pytest.raises(ValueError, match="overflows"):
-        pptx_to_pngs(tmp_path / "squashed.pptx", tmp_path / "png3", width_px=480)
+        build_deck_pdf(tmp_path / "squashed.pptx", tmp_path / "squashed.pdf")
+
+
+# --- Deck PDF ----------------------------------------------------------------------------
+def test_deck_pdf_pages_fonts_and_size(tmp_path: Path, placeholder_assets: dict[str, Path]) -> None:
+    pptx = _build(tmp_path, placeholder_assets)
+    reader = PdfReader(str(build_deck_pdf(pptx, tmp_path / "deck.pdf")))
+    assert len(reader.pages) == len(Presentation(str(pptx)).slides) == len(deck().slides)
+    for page in reader.pages:
+        w, h = float(page.mediabox.width), float(page.mediabox.height)
+        assert (w, h) == (960, 540)
+        assert abs(w / h - 16 / 9) < 1e-9
+    fonts = pdf_fonts(reader)
+    assert fonts, "no fonts found"
+    assert all("Archivo" in name for name in fonts), fonts
+    assert all(fonts.values()), "every font must be embedded"
+
+
+def test_deck_pdf_has_slide_text_but_no_speaker_notes(
+    tmp_path: Path, placeholder_assets: dict[str, Path]
+) -> None:
+    pptx = _build(tmp_path, placeholder_assets)
+    reader = PdfReader(str(build_deck_pdf(pptx, tmp_path / "deck.pdf")))
+    pages = [page.extract_text() for page in reader.pages]
+    text = "\n".join(pages)
+    assert "Rotating early" in pages[0]
+    assert "Question 1 of 2" in pages[5]
+    assert "not affiliated" in pages[-1]  # guardrail 2 notice on the summary slide
+    assert "Answer" not in text
+    for slide in Presentation(str(pptx)).slides:  # quiz answers live only in the notes
+        if slide.has_notes_slide and slide.notes_slide.notes_text_frame is not None:
+            for line in slide.notes_slide.notes_text_frame.text.splitlines():
+                if line.startswith("Answer:"):
+                    continue
+                assert line.strip() == "" or line not in text, line
+    for quiz in LESSON.quiz:
+        if quiz.explanation:
+            assert quiz.explanation[:40] not in text.replace("\n", " ")
+    assert not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", text.replace("\n", ""))
+
+
+def test_deck_pdf_is_deterministic(tmp_path: Path, placeholder_assets: dict[str, Path]) -> None:
+    pptx = _build(tmp_path, placeholder_assets)
+    first = build_deck_pdf(pptx, tmp_path / "a.pdf").read_bytes()
+    assert first == build_deck_pdf(pptx, tmp_path / "b.pdf").read_bytes()

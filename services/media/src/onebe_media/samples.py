@@ -6,8 +6,8 @@ notice from guardrail 2. The narration timings are placeholders standing in for 
 segment durations (Phase 5); no model is used anywhere here.
 
 ``--stills DIR`` also writes the small PNG stills committed under design/templates/samples/:
-one frame per video scene (taken from the assembled MP4), one image per slide, and the
-handout's first page.
+one frame per video scene (taken from the assembled MP4), one image per page of the deck
+PDF (one per slide), and the handout's first page.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+from onebe_media.deck_pdf import build_deck_pdf
 from onebe_media.handout import build_handout
 from onebe_media.models import (
     BulletItem,
@@ -357,6 +358,9 @@ def render_all(
     pptx = build_deck(deck(), out / "slides" / "deck.pptx", assets)
     deck_wall = time.perf_counter() - start
     start = time.perf_counter()
+    deck_pdf = build_deck_pdf(pptx, out / "slides" / "deck.pdf")
+    deck_pdf_wall = time.perf_counter() - start
+    start = time.perf_counter()
     pdf = build_handout(LESSON, out / "handout" / "handout.pdf", assets["diagram"])
     pdf_wall = time.perf_counter() - start
 
@@ -365,8 +369,10 @@ def render_all(
         "assets_render_wall_s": round(assets_wall, 3),
         "deck": {
             "path": str(pptx),
+            "pdf_path": str(deck_pdf),
             "slides": len(deck().slides),
             "build_wall_s": round(deck_wall, 3),
+            "pdf_build_wall_s": round(deck_pdf_wall, 3),
         },
         "handout": {"path": str(pdf), "build_wall_s": round(pdf_wall, 3)},
         "tokens": 0,
@@ -374,7 +380,7 @@ def render_all(
     }
     if stills is not None:
         # Preview rendering needs the dev dependency group (pypdfium2).
-        from onebe_media.preview import pdf_page_png, pptx_to_pngs
+        from onebe_media.preview import pdf_page_png, pdf_pages_png
 
         if stills.exists():
             shutil.rmtree(stills)
@@ -388,7 +394,7 @@ def render_all(
                 stills / f"video-{index:02d}-{spec.id}.png",
                 1280,
             )
-        pptx_to_pngs(pptx, stills, stem="slide", width_px=1280)
+        pdf_pages_png(deck_pdf, stills, stem="slide", width_px=1280)
         pdf_page_png(pdf, stills / "handout-page-1.png", 0, 1000)
         summary["stills"] = sorted(p.name for p in stills.glob("*.png"))
     (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

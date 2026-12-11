@@ -10,7 +10,7 @@ Every scope change needs PO approval, recorded under the release where it lands 
 - Video and slide brand templates (Phase 2, deliverable 6), awaiting PO approval with the brand.
   - `services/media` (uv, Python 3.12): Manim CE scene templates for the title card, learning objectives, schematic tactics board, key points and end card. Each scene has one animation, the route draw, timed from the motion tokens.
   - FFmpeg CLI assembly to 1920×1080, 30 fps, H.264 (yuv420p, BT.709), AAC, with two-pass EBU R128 loudness normalisation when narration is given, and WebVTT from segment timings.
-  - python-pptx 16:9 decks with six slide types, and a ReportLab A4 handout with Archivo embedded.
+  - Slide decks with six slide types, produced as a python-pptx 16:9 PPTX and a 16:9 PDF (drawn by ReportLab from the PPTX geometry, Archivo embedded, no speaker notes), and a ReportLab A4 handout with Archivo embedded.
   - Render telemetry per scene and per video, a determinism test (frame hashes) and a samples CLI.
   - The official Archivo variable TTF (OFL-1.1, unmodified), with its source and sha256 recorded.
   - Stills and a description in `design/templates/`.

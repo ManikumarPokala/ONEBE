@@ -12,7 +12,7 @@ imagery, emoji, avatars or presenters.
 
 The stills below come from `python -m onebe_media.samples --stills design/templates/samples`.
 Video stills are frames taken from the assembled MP4, half a second before each scene ends.
-Slide stills are redrawn from the generated PPTX (see the note at the end). The handout still is
+Slide stills are pages of the generated slide PDF (see the note under the slide stills). The handout still is
 page 1 of the generated PDF. The sample lesson is invented for these templates. Its diagram is a
 fictional layout, and the game is named only as plain text, with the trademark notice from
 [GAME_IP_POLICY.md](../../docs/research/GAME_IP_POLICY.md) guardrail 2.
@@ -45,7 +45,7 @@ subtitles never cover content. Type uses the token scale ×2.25, which puts body
 - The target is an amber ring with an ink centre.
 - A key, built from the elements present, and the note "Original schematic, not a real map layout" sit beside the board.
 
-## Slides (16:9 PPTX)
+## Slides (16:9 PPTX and PDF)
 
 There are six slide types: title, section, content (bullets, or objectives as stops on a route),
 diagram, quiz question and summary. They are drawn on the blank layout with explicit shapes,
@@ -69,10 +69,12 @@ beside the route panel without overlapping (see `services/media/README.md`).
 PPTX cannot express Archivo's width axis or in-between weights, so slides use the Regular and
 Bold instances.
 
-**How the slide stills are made.** No free PPTX renderer is part of the stack.
-`onebe_media.preview` reads the generated PPTX back with python-pptx and redraws its shapes,
-pictures and text with Archivo. The geometry, colours and text are the file's own, but line
-breaks can differ slightly from PowerPoint's.
+**PDF export and stills.** The slide template produces a PPTX and a PDF, one 16:9 page per
+slide with Archivo embedded and without the speaker notes. No free PPTX renderer is part of the
+stack, so the PDF is drawn by ReportLab from the PPTX geometry (`onebe_media.deck_pdf`): the
+shapes, pictures, colours and text are the PPTX's own, but line breaks can differ slightly from
+PowerPoint's rendering of the PPTX. The slide stills are pages of that PDF, rasterised with
+PDFium.
 
 ## Handout (A4 PDF)
 

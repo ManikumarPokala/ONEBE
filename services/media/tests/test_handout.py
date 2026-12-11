@@ -1,30 +1,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 from pypdf import PdfReader
 
 from onebe_media.handout import build_handout
 from onebe_media.samples import LESSON
-
-
-def _fonts(reader: PdfReader) -> dict[str, bool]:
-    """BaseFont name -> whether the font program is embedded."""
-    found: dict[str, bool] = {}
-    for page in reader.pages:
-        resources: Any = page["/Resources"].get_object()
-        for ref in resources.get("/Font", {}).values():
-            font = ref.get_object()
-            descriptors = [font]
-            if "/DescendantFonts" in font:
-                descriptors = [d.get_object() for d in font["/DescendantFonts"]]
-            for d in descriptors:
-                ref_fd: Any = d.get("/FontDescriptor")
-                fd: Any = ref_fd.get_object() if ref_fd else {}
-                embedded = any(k in fd for k in ("/FontFile", "/FontFile2", "/FontFile3"))
-                found[str(font["/BaseFont"])] = embedded
-    return found
+from tests.pdf_utils import pdf_fonts
 
 
 def test_handout_pages_and_embedded_archivo(
@@ -37,7 +19,7 @@ def test_handout_pages_and_embedded_archivo(
         reader.pages[0].mediabox.width == 595.2756
         or round(float(reader.pages[0].mediabox.width)) == 595
     )
-    fonts = _fonts(reader)
+    fonts = pdf_fonts(reader)
     assert fonts, "no fonts found"
     assert all("Archivo" in name for name in fonts), fonts
     assert all(fonts.values()), "every font must be embedded"

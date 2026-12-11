@@ -8,7 +8,7 @@ service is involved, and there are no avatars or presenters.
 | --- | --- | --- |
 | Video scenes | Manim Community Edition (Cairo renderer) | 1920×1080, 30 fps, one lossless clip per scene |
 | Video assembly | FFmpeg CLI, run as a subprocess (ADR 0007) | H.264 High, yuv420p (BT.709), AAC 48 kHz, MP4, plus WebVTT |
-| Slides | python-pptx | 16:9 PPTX |
+| Slides | python-pptx; ReportLab for the PDF | 16:9 PPTX, and a 16:9 PDF with Archivo embedded |
 | Handout | ReportLab (toolkit only) | A4 PDF, Archivo embedded |
 
 Templates and their stills are described in [design/templates/README.md](../../design/templates/README.md).
@@ -62,18 +62,21 @@ FFmpeg's bit-exact flags and strips metadata.
   or PowerPoint, Keynote or LibreOffice substitute a fallback font. The deck names Archivo on
   every run and in its theme fonts. PPTX cannot express Archivo's width axis or the
   650 weight, so slides use the Regular and Bold instances.
-- **Slide stills** are drawn by `onebe_media.preview`, which reads the generated PPTX back and
-  redraws its shapes and text with ReportLab. No free PPTX renderer is part of the stack. The
-  geometry, colours and text are the file's own, but line breaks may differ slightly from
-  PowerPoint's text engine. Handout stills are real PDF rasterisations, made with PDFium through
-  `pypdfium2`, a dev dependency.
+- **Slide PDF:** the slide template produces a PPTX and a PDF (`slides/deck.pdf` in the
+  samples). `onebe_media.deck_pdf.build_deck_pdf(pptx_path, pdf_path)` reads the generated PPTX
+  back with python-pptx and draws each slide with ReportLab at the PPTX geometry: one 16:9 page
+  per slide, Archivo embedded, speaker notes (and so quiz answers) left out. No free PPTX
+  renderer is part of the stack, so the PDF is drawn by ReportLab from the PPTX geometry, not
+  by PowerPoint: line breaks can differ slightly from PowerPoint's rendering of the PPTX.
+- **Stills** of the slides and the handout are rasterisations of the real PDFs, made with
+  PDFium through `pypdfium2` (a dev dependency) in `onebe_media.preview`.
 - **Title slide limits:** title 100 characters, subtitle 160, eyebrow 60, enforced by the
   `TitleSlide` model. Titles step down display (up to 3 lines) to heading 1 (4) to heading 2
   (4), and subtitles step down body (3) to small (4). The block is laid out from the real line
   counts, and a test checks that no text box overlaps another at the maximum lengths. Text that
   still cannot be set (for example a run of very long words) raises `ValueError` instead of
-  overlapping. Balanced line breaks are written as real `<a:br/>` elements, and the preview
-  renderer raises if a paragraph needs more lines than its box reserved.
+  overlapping. Balanced line breaks are written as real `<a:br/>` elements, and
+  `build_deck_pdf` raises if a paragraph needs more lines than its box reserved.
 - **Narration:** the samples have no narration yet. Text-to-speech arrives in Phase 5, so the
   sample MP4 carries AAC silence, and its VTT uses placeholder segment durations. When a
   narration file is passed, it is normalised to EBU R128 (−16 LUFS, −1.5 dBTP) in two passes.
