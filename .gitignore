@@ -59,3 +59,6 @@ var/
 /models/
 /renders/
 /exports/
+
+# Manim writes its text cache here when a test or script runs from services/media
+services/media/media/
