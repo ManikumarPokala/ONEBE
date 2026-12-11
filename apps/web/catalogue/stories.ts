@@ -10,6 +10,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
  * - `focus`: give the first control keyboard focus (focus-visible);
  * - `overlay`: capture the whole viewport (dialogs, toasts, the app shell);
  * - `tablet`: use an 820 px wide viewport;
+ * - `vw-<width>` (for example `vw-320`): use that viewport width, captured whole like `overlay`;
  * - `no-visual`: live demos with timers, checked by axe but not screenshotted.
  */
 export interface StoryEntry {
@@ -39,8 +40,16 @@ function firstControl(page: Page): Locator {
   return page.locator("#storybook-root").locator(FOCUSABLE).first();
 }
 
+/** The width from a `vw-<width>` tag, if the story has one. */
+export function viewportWidth(story: StoryEntry): number | undefined {
+  const tag = story.tags.find((t) => /^vw-\d+$/.test(t));
+  return tag ? Number(tag.slice(3)) : undefined;
+}
+
 export async function openStory(page: Page, story: StoryEntry): Promise<void> {
   if (story.tags.includes("tablet")) await page.setViewportSize({ width: 820, height: 1000 });
+  const width = viewportWidth(story);
+  if (width) await page.setViewportSize({ width, height: 800 });
   await page.goto(`/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story`);
 
   // Wait until Storybook has rendered the story and run its play function, if any.
@@ -72,14 +81,21 @@ export async function openStory(page: Page, story: StoryEntry): Promise<void> {
   }
 }
 
-/** The area to capture: everything the story drew, plus a margin for focus rings and tooltips. */
+/**
+ * The area to capture, in page coordinates: everything the story drew, plus a margin for focus
+ * rings and tooltips. Not limited to the viewport; take the screenshot with fullPage.
+ */
 export async function storyClip(page: Page) {
   return page.evaluate(() => {
     const margin = 16;
     const root = document.getElementById("storybook-root");
     if (!root) throw new Error("#storybook-root missing");
+    const { scrollX, scrollY } = window;
     const boxes = [root, ...Array.from(root.querySelectorAll("*"))]
-      .map((element) => element.getBoundingClientRect())
+      .map((element) => {
+        const box = element.getBoundingClientRect();
+        return { left: box.left + scrollX, top: box.top + scrollY, right: box.right + scrollX, bottom: box.bottom + scrollY, width: box.width, height: box.height };
+      })
       .filter((box) => box.width > 0 && box.height > 0);
     const left = Math.max(0, Math.min(...boxes.map((b) => b.left)) - margin);
     const top = Math.max(0, Math.min(...boxes.map((b) => b.top)) - margin);

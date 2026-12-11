@@ -10,7 +10,8 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   icon: LucideIcon;
   /** Accessible name and tooltip text: the same words (DESIGN_SYSTEM.md section 3). */
   label: string;
-  variant?: "quiet" | "secondary";
+  /** quiet (default), secondary (outlined) or primary (route; the compact form of a primary action). */
+  variant?: "quiet" | "secondary" | "primary";
   tooltipPlacement?: TooltipProps["placement"];
   /** Catalogue only: show the tooltip without hover or focus. */
   forceTooltip?: boolean;

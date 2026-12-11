@@ -38,16 +38,35 @@ export function ToastProvider({ children, duration = 6000, initialToasts = [] }:
 
   const api = useMemo<ToastApi>(() => ({ show, dismiss }), [show, dismiss]);
 
+  // Where focus was before it entered the toasts, to return it when the last focused toast goes.
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const restoreFocus = useCallback(() => {
+    const target = returnFocus.current?.isConnected ? returnFocus.current : document.getElementById("main");
+    returnFocus.current = null;
+    target?.focus();
+  }, []);
+
   return (
     <ToastContext value={api}>
       {children}
       <section className="onebe-toast-viewport" aria-label="Notifications">
-        <ol className="onebe-toast-list" aria-live="polite" aria-relevant="additions">
+        {/* The list only records where focus came from; it is not a control. */}
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+        <ol
+          className="onebe-toast-list"
+          aria-live="polite"
+          aria-relevant="additions"
+          onFocus={(event) => {
+            const from = event.relatedTarget;
+            if (from instanceof HTMLElement && !event.currentTarget.contains(from)) returnFocus.current = from;
+          }}
+        >
           {toasts.map(({ id, ...toast }) => (
             <Toast
               key={id}
               {...toast}
               duration={duration}
+              onRestoreFocus={restoreFocus}
               onDismiss={() => {
                 dismiss(id);
               }}

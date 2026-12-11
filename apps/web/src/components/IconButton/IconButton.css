@@ -18,9 +18,24 @@
   border-color: var(--onebe-color-border-default);
 }
 
+.onebe-icon-button--primary {
+  background: var(--onebe-color-action-primary);
+  color: var(--onebe-color-action-on-primary);
+}
+
 .onebe-icon-button:hover:not(:disabled) {
   background: var(--onebe-color-bg-selected);
   color: var(--onebe-color-action-primary-hover);
+}
+
+.onebe-icon-button--primary:hover:not(:disabled) {
+  background: var(--onebe-color-action-primary-hover);
+  color: var(--onebe-color-action-on-primary);
+}
+
+.onebe-icon-button:active:not(:disabled) {
+  transform: translateY(1px);
+  border-color: var(--onebe-color-action-primary-hover);
 }
 
 .onebe-icon-button:disabled {

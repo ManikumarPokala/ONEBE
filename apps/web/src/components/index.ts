@@ -17,7 +17,7 @@ export { Select, type SelectOption, type SelectProps } from "./Field/Select";
 export { TextArea, type TextAreaProps } from "./Field/TextArea";
 export { TextField, type TextFieldProps } from "./Field/TextField";
 export { IconButton, type IconButtonProps } from "./IconButton/IconButton";
-export { Tooltip, type TooltipProps } from "./IconButton/Tooltip";
+export { Tooltip, type TooltipPlacement, type TooltipProps } from "./IconButton/Tooltip";
 export { icons, iconSize, iconStroke, type IconName } from "./icons";
 export { Icon, type IconProps } from "./internal/Icon";
 export { formatElapsed } from "./Progress/formatElapsed";

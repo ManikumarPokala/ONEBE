@@ -1,9 +1,12 @@
+/* Tooltip (DESIGN_SYSTEM.md section 3, icon button). */
 .onebe-tooltip-anchor {
   position: relative;
   display: inline-flex;
 }
 
 .onebe-tooltip {
+  --onebe-tooltip-gap: var(--onebe-space-8);
+
   position: absolute;
   z-index: var(--onebe-z-overlay);
   width: max-content;
@@ -29,20 +32,79 @@
   opacity: 1;
 }
 
-.onebe-tooltip--bottom {
-  top: calc(100% + var(--onebe-space-8));
+/* Hover bridge: an invisible strip over the gap, so the pointer can move from the control onto
+   the tooltip without leaving the anchor (WCAG 1.4.13, hoverable). */
+.onebe-tooltip::before {
+  position: absolute;
+  content: "";
+}
+
+.onebe-tooltip--bottom,
+.onebe-tooltip--top {
   left: 50%;
   translate: -50% 0;
+}
+
+.onebe-tooltip--bottom {
+  top: calc(100% + var(--onebe-tooltip-gap));
 }
 
 .onebe-tooltip--top {
-  bottom: calc(100% + var(--onebe-space-8));
-  left: 50%;
-  translate: -50% 0;
+  bottom: calc(100% + var(--onebe-tooltip-gap));
+}
+
+.onebe-tooltip--bottom::before,
+.onebe-tooltip--top::before {
+  right: 0;
+  left: 0;
+  height: var(--onebe-tooltip-gap);
+}
+
+.onebe-tooltip--bottom::before {
+  bottom: 100%;
+}
+
+.onebe-tooltip--top::before {
+  top: 100%;
+}
+
+/* Near the left or right edge of the viewport the tooltip lines up with the control's edge. */
+.onebe-tooltip--align-start {
+  left: 0;
+  translate: 0 0;
+}
+
+.onebe-tooltip--align-end {
+  right: 0;
+  left: auto;
+  translate: 0 0;
+}
+
+.onebe-tooltip--right,
+.onebe-tooltip--left {
+  top: 50%;
+  translate: 0 -50%;
 }
 
 .onebe-tooltip--right {
-  top: 50%;
-  left: calc(100% + var(--onebe-space-8));
-  translate: 0 -50%;
+  left: calc(100% + var(--onebe-tooltip-gap));
+}
+
+.onebe-tooltip--left {
+  right: calc(100% + var(--onebe-tooltip-gap));
+}
+
+.onebe-tooltip--right::before,
+.onebe-tooltip--left::before {
+  top: 0;
+  bottom: 0;
+  width: var(--onebe-tooltip-gap);
+}
+
+.onebe-tooltip--right::before {
+  right: 100%;
+}
+
+.onebe-tooltip--left::before {
+  left: 100%;
 }

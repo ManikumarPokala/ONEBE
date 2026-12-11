@@ -6,7 +6,7 @@ import { Button } from "../Button/Button";
 import { EmptyState } from "../EmptyState/EmptyState";
 import { icons } from "../icons";
 import { StatusBadge } from "../StatusBadge/StatusBadge";
-import { AppShell } from "./AppShell";
+import { AppShell, type ShellPrimaryAction } from "./AppShell";
 import type { NavItem } from "./navTypes";
 
 const designerNav: NavItem[] = [
@@ -27,7 +27,7 @@ const firstRun = "Available after the first generation run";
 
 const courseSections: NavItem[] = [
   { to: "/courses/c1", label: "Overview", icon: icons.courses, end: true },
-  { to: "/courses/c1/plan", label: "Plan", icon: icons.diagram },
+  { to: "/courses/c1/plan", label: "Plan", icon: icons.plan },
   { to: "/courses/c1/curriculum", label: "Curriculum", icon: icons.lesson, disabledReason: firstRun },
   { to: "/courses/c1/assessments", label: "Assessments", icon: icons.assessment, disabledReason: firstRun },
   { to: "/courses/c1/review", label: "QA and review", icon: icons.review, disabledReason: firstRun },
@@ -35,11 +35,8 @@ const courseSections: NavItem[] = [
   { to: "/courses/c1/history", label: "History", icon: icons.history },
 ];
 
-const newCourse = (
-  <Button variant="primary" icon={icons.newCourse}>
-    New course
-  </Button>
-);
+/** New course as data, so the shell can collapse it to an icon button on phones. */
+const newCourse: ShellPrimaryAction = { label: "New course", icon: icons.newCourse, to: "/courses/new" };
 
 /** The top bar already has the primary New course, so the empty state repeats it as secondary. */
 const newCourseSecondary = (
@@ -101,7 +98,7 @@ export const CourseOpen: Story = {
         </div>
         <p>The plan is ready. Review the inferred duration, modules and formats before full generation starts.</p>
         <div className="catalogue-row">
-          <Button variant="primary" icon={icons.diagram}>
+          <Button variant="primary" icon={icons.plan}>
             Review plan
           </Button>
         </div>
@@ -121,6 +118,46 @@ export const TabletMenuOpen: Story = {
   tags: ["tablet"],
   args: { courseNav: { title: "Rotations for new in-game leaders", sections: courseSections } },
   parameters: { route: "/courses/c1" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Menu" }));
+    await expect(within(document.body).getByRole("dialog", { name: "Menu" })).toBeVisible();
+  },
+};
+
+const allRoles = {
+  nav: everyRoleNav,
+  account: { name: "Dev Admin", roles: ["Admin", "Domain Reviewer", "Course Designer"] },
+};
+
+/** Wide desktop with every role: the bar has room for the name and roles in full. */
+export const Wide1440AllRoles: Story = { tags: ["vw-1440"], args: allRoles };
+
+/** 768 px with every role: the roles truncate on one line and the bar stays 64 px tall. */
+export const Tablet768AllRoles: Story = { tags: ["vw-768"], args: allRoles };
+
+/** 768 px without a primary action (Domain Reviewer). */
+export const Tablet768NoPrimary: Story = {
+  tags: ["vw-768"],
+  args: { ...allRoles, primaryAction: undefined, account: { name: "Dev Reviewer", roles: ["Domain Reviewer"] } },
+};
+
+/** 375 px with New course: it and Sign out become icon buttons with their words as name and tooltip. */
+export const Phone375WithPrimary: Story = { tags: ["vw-375"], args: allRoles };
+
+/** 320 px with New course: one row, no overflow; roles give way to the name. */
+export const Phone320WithPrimary: Story = { tags: ["vw-320"], args: allRoles };
+
+/** 320 px without a primary action. */
+export const Phone320NoPrimary: Story = {
+  tags: ["vw-320"],
+  args: { ...allRoles, primaryAction: undefined, account: { name: "Dev Viewer", roles: ["Viewer"] } },
+};
+
+/** 320 px, Menu open: the drawer ends with the full name, every role and Sign out. */
+export const Phone320MenuOpen: Story = {
+  tags: ["vw-320"],
+  args: allRoles,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Menu" }));

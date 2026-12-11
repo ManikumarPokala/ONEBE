@@ -39,7 +39,7 @@ export function Home({ user }: { user: User }) {
       signOutPending={signOut.isPending}
     >
       <div className="page">
-        <h1>Home</h1>
+        <h1>Courses</h1>
         {signOut.isError && (
           <Alert tone="danger" announce>
             Sign-out failed: {signOut.error.message}

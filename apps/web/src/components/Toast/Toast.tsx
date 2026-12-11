@@ -19,13 +19,19 @@ export interface ToastProps extends ToastOptions {
   onDismiss: () => void;
   /** Auto-dismiss delay in ms. Ignored when the toast has an action. */
   duration?: number;
+  /**
+   * Called when this toast is dismissed while focus is inside it and no other toast can take
+   * focus. ToastProvider returns focus to where it was before it entered the toasts.
+   */
+  onRestoreFocus?: () => void;
 }
 
 /**
  * One toast. Auto-dismisses after `duration` unless it has an action, and pauses while the
  * pointer is over it or focus is inside it, so it never disappears while someone reads or uses it.
  */
-export function Toast({ message, tone = "success", action, onDismiss, duration = 6000 }: ToastProps) {
+export function Toast({ message, tone = "success", action, onDismiss, duration = 6000, onRestoreFocus }: ToastProps) {
+  const itemRef = useRef<HTMLLIElement>(null);
   const [paused, setPaused] = useState(false);
   const hovered = useRef(false);
   const focused = useRef(false);
@@ -52,10 +58,23 @@ export function Toast({ message, tone = "success", action, onDismiss, duration =
     setPaused(hovered.current || focused.current);
   };
 
+  /** Removes the toast without dropping keyboard focus to the page: the next toast takes it, else the provider restores it. */
+  const dismiss = () => {
+    const item = itemRef.current;
+    if (item?.contains(document.activeElement)) {
+      const sibling = item.nextElementSibling ?? item.previousElementSibling;
+      const target = sibling?.querySelector<HTMLElement>("button");
+      if (target) target.focus();
+      else onRestoreFocus?.();
+    }
+    onDismiss();
+  };
+
   return (
     // Hover and focus inside the toast pause its timer; the list item itself is not a control.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <li
+      ref={itemRef}
       className={cx("onebe-toast", `onebe-toast--${tone}`)}
       data-paused={paused || undefined}
       onPointerEnter={() => {
@@ -84,13 +103,13 @@ export function Toast({ message, tone = "success", action, onDismiss, duration =
           className="onebe-toast__action"
           onClick={() => {
             action.onClick();
-            onDismiss();
+            dismiss();
           }}
         >
           {action.label}
         </Button>
       )}
-      <IconButton icon={icons.close} label="Dismiss notification" tooltipPlacement="top" onClick={onDismiss} />
+      <IconButton icon={icons.close} label="Dismiss notification" tooltipPlacement="top" onClick={dismiss} />
     </li>
   );
 }
