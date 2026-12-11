@@ -29,6 +29,7 @@ from reportlab.platypus import (
 )
 
 from onebe_media import fonts, logo
+from onebe_media.legend import LEGEND_TEXT, legend_kinds
 from onebe_media.models import LessonDocument
 from onebe_media.theme import Theme, TypeStyle, theme
 
@@ -196,6 +197,82 @@ class _RouteList(Flowable):  # type: ignore[misc]
                 c.circle(x, cy, 3.8, stroke=1, fill=1)
 
 
+class _Key(Flowable):  # type: ignore[misc]
+    """The figure's key in one or two rows: the same entries as the video and slide keys."""
+
+    def __init__(self, kinds: Sequence[str], t: Theme) -> None:
+        super().__init__()
+        self.t = t
+        self.kinds = list(kinds)
+        self.style = t.print_type("small").weighted(450)
+        self.font = fonts.reportlab_font(self.style.weight, self.style.width)
+        self.row_h = self.style.line_height + 4
+
+    def _entries(self, avail_w: float) -> list[list[tuple[str, float]]]:
+        rows: list[list[tuple[str, float]]] = [[]]
+        x = 0.0
+        for kind in self.kinds:
+            w = 22 + fonts.text_width(LEGEND_TEXT[kind], self.style.size, 450, 100) + 18
+            if rows[-1] and x + w > avail_w:
+                rows.append([])
+                x = 0.0
+            rows[-1].append((kind, x))
+            x += w
+        return rows
+
+    def wrap(self, avail_w: float, avail_h: float) -> tuple[float, float]:
+        self.rows = self._entries(avail_w)
+        self.width, self.height = avail_w, len(self.rows) * self.row_h + 6
+        return self.width, self.height
+
+    def draw(self) -> None:
+        c, t = self.canv, self.t
+        _, _, cap = fonts.vertical_metrics()
+        for r, row in enumerate(self.rows):
+            baseline = self.height - (r + 1) * self.row_h + 4
+            cy = baseline + cap * self.style.size / 2
+            for kind, x in row:
+                cx = x + 8
+                if kind == "side_a":
+                    c.setFillColor(t.color("teal"))
+                    c.circle(cx, cy, 4.5, stroke=0, fill=1)
+                elif kind == "side_b":
+                    c.setFillColor(t.color("ember"))
+                    path = c.beginPath()
+                    path.moveTo(cx - 5, cy - 4)
+                    path.lineTo(cx + 5, cy - 4)
+                    path.lineTo(cx, cy + 5)
+                    path.close()
+                    c.drawPath(path, stroke=0, fill=1)
+                elif kind == "target":
+                    c.setStrokeColor(t.color("marker"))
+                    c.setFillColor(t.color("surface"))
+                    c.setLineWidth(2)
+                    c.circle(cx, cy, 4.5, stroke=1, fill=1)
+                    c.setFillColor(t.color("ink"))
+                    c.circle(cx, cy, 1.6, stroke=0, fill=1)
+                else:
+                    colour = {
+                        "primary": "teal",
+                        "alternative": "teal",
+                        "retreat": "muted",
+                        "throwable": "ink",
+                        "sight": "muted",
+                    }[kind]
+                    c.setStrokeColor(t.color(colour))
+                    c.setLineWidth(1.2 if kind == "sight" else 2.5)
+                    c.setLineCap(1)
+                    if kind in {"alternative", "retreat", "throwable"}:
+                        c.setDash([0.01, 5])
+                    elif kind == "sight":
+                        c.setDash([4, 3])
+                    c.line(cx - 7, cy, cx + 7, cy)
+                    c.setDash([])
+                c.setFillColor(t.color("ink"))
+                c.setFont(self.font, self.style.size)
+                c.drawString(x + 22, baseline, LEGEND_TEXT[kind])
+
+
 class _NumberedCanvas(Canvas):  # type: ignore[misc]
     """Defers page furniture until the page count is known ("Page n of N")."""
 
@@ -266,13 +343,15 @@ def build_handout(lesson: LessonDocument, path: Path, diagram_png: Path) -> Path
         _RouteList("Learning objectives", lesson.objectives, t, fill=t.color("board")),
     ]
     frame_w = PAGE_W - 2 * MARGIN_X
-    figure_w = frame_w - MEASURE_INDENT  # the figure shares the body text measure
+    figure_w = frame_w - MEASURE_INDENT - 60  # within the body measure, leaving room for the key
     image = Image(str(diagram_png), width=figure_w, height=figure_w * 9 / 16, hAlign="LEFT")
     story += [
         Spacer(0, 14),
         KeepTogether(
             [
                 image,
+                Spacer(0, 6),
+                _Key(legend_kinds(lesson.diagram), t),
                 Paragraph(
                     f"Figure 1. {_esc(lesson.diagram_caption)} "
                     "Original schematic, not a real map layout.",

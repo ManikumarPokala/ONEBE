@@ -12,6 +12,7 @@ import pytest
 
 from onebe_media.models import (
     LESSON_LABEL_MAX_CHARS,
+    NOTICE_MAX_CHARS,
     BulletItem,
     BulletPoints,
     EndCard,
@@ -109,7 +110,7 @@ def test_end_card_fits_its_maximum(text: Callable[[int], str]) -> None:
     spec = SceneSpec(
         id="e",
         template="end_card",
-        visual=EndCard(heading=text(80), next_up=text(120), notice=text(320)),
+        visual=EndCard(heading=text(80), next_up=text(120), notice=text(NOTICE_MAX_CHARS)),
     )
     _assert_safe(spec)
 
@@ -117,6 +118,12 @@ def test_end_card_fits_its_maximum(text: Callable[[int], str]) -> None:
 def test_safe_area_check_catches_text_in_the_subtitle_band() -> None:
     spec = scene_specs()[1]
     comp = compose(spec)
-    comp.static.shift([0, -2.0, 0])  # 270 px down: the list runs into the band
+    comp.static.shift((0.0, -2.0, 0.0))  # 270 px down: the list runs into the band
     with pytest.raises(LayoutError, match="safe area"):
         check_safe_area(spec, comp)
+
+
+def test_a_word_wider_than_the_frame_raises() -> None:
+    spec = SceneSpec(id="t", template="title_card", visual=TitleCard(title="W" * 100))
+    with pytest.raises(LayoutError):
+        compose(spec)

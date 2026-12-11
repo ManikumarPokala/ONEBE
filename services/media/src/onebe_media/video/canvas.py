@@ -131,6 +131,11 @@ def wrap(text: str, style: TypeStyle, max_width: float, balance: bool = True) ->
     return fn(text, style.size, style.weight, style.width, max_width * 0.98)
 
 
+def fits(lines: Sequence[str], style: TypeStyle, max_width: float) -> bool:
+    """Whether every line fits ``max_width`` (a word longer than the line does not)."""
+    return fonts.fits_width(list(lines), style.size, style.weight, style.width, max_width)
+
+
 def text_block(
     text: str | Sequence[str],
     style: TypeStyle,
@@ -160,7 +165,7 @@ def fit_style(
     """
     for style, max_lines in ladder:
         lines = wrap(text, style, max_width)
-        if len(lines) <= max_lines:
+        if len(lines) <= max_lines and fits(lines, style, max_width):
             return style, lines
     raise LayoutError(f"{what} {text[:40]!r}... does not fit at any type size; shorten it")
 

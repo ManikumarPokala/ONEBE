@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from manim import Line, Polygon, Square, VGroup, VMobject
 from manim.constants import CapStyleType
 
+from onebe_media.legend import CHAIN_EPSILON, LEGEND_TEXT, legend_kinds, primary_chain
 from onebe_media.models import MapPath, Marker, TacticalMap, Zone
 from onebe_media.theme import Theme
 from onebe_media.video import canvas as cv
@@ -29,7 +30,6 @@ from onebe_media.video.canvas import Px
 
 DESIGN_WIDTH = 1216.0
 GRID_COLUMNS, GRID_ROWS = 32, 18
-_CHAIN_EPSILON = 0.02  # normalised distance at which one path continues another
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,22 +53,6 @@ class MapDrawing:
     route: VMobject | None  # the primary route, drawn by the scene's one animation
     foreground: VGroup  # markers and labels, above every route
     legend: list[str] = field(default_factory=list)
-
-
-def _primary_chain(paths: Sequence[MapPath]) -> list[MapPath]:
-    """The primary route: the first movement path, plus movement paths that continue it."""
-    movement = [p for p in paths if p.style == "movement"]
-    if not movement:
-        return [paths[0]] if paths else []
-    chain = [movement[0]]
-    remaining = movement[1:]
-    while True:
-        end = chain[-1].points[-1]
-        follow = next((p for p in remaining if math.dist(p.points[0], end) <= _CHAIN_EPSILON), None)
-        if follow is None:
-            return chain
-        chain.append(follow)
-        remaining.remove(follow)
 
 
 def _hatch(polygon: Sequence[Px], spacing: float) -> list[tuple[Px, Px]]:
@@ -145,10 +129,8 @@ def _path(path: MapPath, board: Board, t: Theme, primary: bool) -> VMobject:
     s = board.s
     mob = _route_mob([board.at(p) for p in path.points], s)
     teal, muted, ink = t.color("teal"), t.color("muted"), t.color("ink")
-    if path.style == "movement":
-        return cv.style_stroke(mob, teal, 8 * s)
-    if path.style == "rotation":
-        return cv.dotted(mob, teal, 8 * s) if not primary else cv.style_stroke(mob, teal, 8 * s)
+    if path.style in {"movement", "rotation"}:  # solid only as the primary route
+        return cv.style_stroke(mob, teal, 8 * s) if primary else cv.dotted(mob, teal, 8 * s)
     if path.style == "line_of_sight":
         return cv.dashed(mob, muted, 3 * s, 18 * s)
     if path.style == "throwable":
@@ -231,7 +213,7 @@ def build_map(data: TacticalMap, board: Board, t: Theme) -> MapDrawing:
     for zone in data.zones:
         background.add(_zone(zone, board, t))
 
-    chain = _primary_chain(data.paths)
+    chain = primary_chain(data.paths)
     chain_ids = {p.id for p in chain}
     for path in data.paths:
         if path.id not in chain_ids:
@@ -245,8 +227,6 @@ def build_map(data: TacticalMap, board: Board, t: Theme) -> MapDrawing:
             pts = [board.at(p) for p in path.points]
             points.extend(pts if not points else pts[1:])
         route = cv.style_stroke(_route_mob(points, s), t.color("teal"), 8 * s)
-        if chain[0].style not in {"movement", "rotation"}:
-            route = _path(chain[0], board, t, primary=True)
         foreground.add(
             cv.disc(
                 points[0], 13 * s, t.color("teal"), outline=t.color("surface"), outline_px=4 * s
@@ -254,7 +234,7 @@ def build_map(data: TacticalMap, board: Board, t: Theme) -> MapDrawing:
         )
         end = chain[-1].points[-1]
         has_objective = any(
-            m.role == "objective" and math.dist(m.at, end) <= _CHAIN_EPSILON for m in data.markers
+            m.role == "objective" and math.dist(m.at, end) <= CHAIN_EPSILON for m in data.markers
         )
         if not has_objective:
             foreground.add(*target(points[-1], s, t))
@@ -276,32 +256,11 @@ def build_map(data: TacticalMap, board: Board, t: Theme) -> MapDrawing:
         if label is not None:
             foreground.add(label)
 
-    roles = {m.role for m in data.markers}
-    styles = {p.style for p in data.paths}
-    legend = []
-    if "ally" in roles:
-        legend.append("side_a")
-    if "enemy" in roles:
-        legend.append("side_b")
-    if chain:
-        legend.append("primary")
-    if styles & {"rotation", "retreat", "throwable"}:
-        legend.append("alternative")
-    if "line_of_sight" in styles:
-        legend.append("sight")
-    if chain or "objective" in roles:
-        legend.append("target")
+    legend = legend_kinds(data)
     return MapDrawing(background=background, route=route, foreground=foreground, legend=legend)
 
 
-LEGEND_TEXT = {
-    "side_a": "Side A",
-    "side_b": "Side B",
-    "primary": "Primary route",
-    "alternative": "Alternative route",
-    "sight": "Line of sight",
-    "target": "Target",
-}
+__all__ = ["LEGEND_TEXT", "Board", "MapDrawing", "build_map", "legend_swatch", "target"]
 
 
 def legend_swatch(kind: str, center: Px, t: Theme) -> VGroup:
@@ -317,6 +276,10 @@ def legend_swatch(kind: str, center: Px, t: Theme) -> VGroup:
         group[-1].cap_style = CapStyleType.ROUND
     elif kind == "alternative":
         group.add(cv.dotted(Line(cv.pos(x - 24, y), cv.pos(x + 24, y)), t.color("teal"), 8, 2.0))
+    elif kind == "retreat":
+        group.add(cv.dotted(Line(cv.pos(x - 24, y), cv.pos(x + 24, y)), t.color("muted"), 6, 2.4))
+    elif kind == "throwable":
+        group.add(cv.dotted(Line(cv.pos(x - 24, y), cv.pos(x + 24, y)), t.color("ink"), 5, 2.4))
     elif kind == "sight":
         group.add(cv.dashed(Line(cv.pos(x - 22, y), cv.pos(x + 22, y)), t.color("muted"), 3, 18))
     else:

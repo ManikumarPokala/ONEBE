@@ -234,6 +234,8 @@ def _fit_list(
     """The first ``(style, gap)`` step whose rows fit ``available`` px, or None."""
     for style, gap in ladder:
         lines = [cv.wrap(text, style, width) for text in texts]
+        if not all(cv.fits(ls, style, width) for ls in lines):
+            continue
         fit = ListFit(style, lines, [row(style, len(ls)) for ls in lines], gap)
         if fit.total <= available:
             return fit
@@ -281,7 +283,7 @@ def _list_scene_layout(
     list_width = 1776.0 - MARGIN - stack_indent
     for style in (t.video_type("heading-2"), t.video_type("heading-3")):
         lines = cv.wrap(data.heading, style, width)
-        if len(lines) > 2:
+        if len(lines) > 2 or not cv.fits(lines, style, width):
             continue
         top = STACK_TOP + len(lines) * style.line_height + stack_reserve
         stacked = _fit_list(texts, stack_ladder, list_width, SAFE_BOTTOM - top, row)

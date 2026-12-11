@@ -12,7 +12,7 @@ in PPTX, so slides use the named Regular and Bold instances.
 from __future__ import annotations
 
 import io
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from lxml import etree
@@ -28,6 +28,7 @@ from pptx.slide import Slide as PptxSlide
 from pptx.util import Emu, Pt
 
 from onebe_media import fonts
+from onebe_media.legend import LEGEND_TEXT, legend_kinds
 from onebe_media.models import (
     ContentSlide,
     Deck,
@@ -42,6 +43,9 @@ from onebe_media.theme import Theme, TypeStyle, mix, theme
 SLIDE_W, SLIDE_H = 960.0, 540.0  # points (13.333 x 7.5 in)
 MARGIN = 64.0
 FOOTER_BASELINE = 512.0
+CONTENT_W = SLIDE_W - 2 * MARGIN
+LOCKUP_ASPECT = 96 / 480  # the horizontal lockup PNG's height / width
+CONTENT_BOTTOM = FOOTER_BASELINE - 20.0 - 16.0  # above the footer's line box, with a gap
 LETTERS = "ABCDE"
 
 
@@ -54,27 +58,41 @@ def _no_line(shape: object) -> None:
     shape.line.fill.background()  # type: ignore[attr-defined]
 
 
+class SlideLayoutError(ValueError):
+    """Slide text does not fit its box at any step of the type ladder."""
+
+
 BALANCE_MEASURE = 0.94  # balanced lines leave 6 % slack, so viewers never re-wrap them
 WRAP_MEASURE = 0.98  # 2 % allowance: our measurement has no kerning
 
 
 def slide_lines(text: str, style: TypeStyle, width: float, *, balance: bool = False) -> list[str]:
-    """The lines ``text`` occupies in a box ``width`` pt wide (PPTX: Regular or Bold only)."""
+    """The lines ``text`` occupies in a box ``width`` pt wide (PPTX: Regular or Bold only).
+
+    Raises :class:`SlideLayoutError` if a single word is wider than the box.
+    """
     weight = 700 if style.weight >= 600 else 400
     if balance:
-        return fonts.wrap_balanced(text, style.size, weight, 100, width * BALANCE_MEASURE)
-    return fonts.wrap(text, style.size, weight, 100, width * WRAP_MEASURE)
+        lines = fonts.wrap_balanced(text, style.size, weight, 100, width * BALANCE_MEASURE)
+    else:
+        lines = fonts.wrap(text, style.size, weight, 100, width * WRAP_MEASURE)
+    if not fonts.fits_width(lines, style.size, weight, 100, width):
+        raise SlideLayoutError(f"{text[:40]!r}... has a word wider than its {width:.0f} pt box")
+    return lines
 
 
 def _fit(
-    text: str, ladder: Sequence[tuple[TypeStyle, int]], width: float
+    text: str, ladder: Sequence[tuple[TypeStyle, int]], width: float, what: str = "text"
 ) -> tuple[TypeStyle, list[str]]:
     """The first ``(style, max lines)`` step of ``ladder`` that sets ``text`` balanced."""
     for style, max_lines in ladder:
-        lines = slide_lines(text, style, width, balance=True)
+        try:
+            lines = slide_lines(text, style, width, balance=True)
+        except SlideLayoutError:
+            continue
         if len(lines) <= max_lines:
             return style, lines
-    raise ValueError(f"{text[:40]!r}... does not fit the slide at any step of the type ladder")
+    raise SlideLayoutError(f"{what} {text[:40]!r}... does not fit the slide at any type size")
 
 
 class _Painter:
@@ -153,6 +171,7 @@ class _Painter:
         pt: float,
         *,
         dotted: bool = False,
+        dashed: bool = False,
         round_cap: bool = True,
     ) -> None:
         conn = self.slide.shapes.add_connector(
@@ -162,6 +181,8 @@ class _Painter:
         conn.line.width = Pt(pt)
         if dotted:
             conn.line.dash_style = MSO_LINE_DASH_STYLE.ROUND_DOT
+        elif dashed:
+            conn.line.dash_style = MSO_LINE_DASH_STYLE.DASH
         if round_cap:
             conn.line._get_or_add_ln().set("cap", "rnd")
 
@@ -232,7 +253,8 @@ def _footer(p: _Painter, deck: Deck, number: int, *, inverse: bool = False) -> N
     style = t.slide_type("caption").weighted(400)
     colour = t.color("route_tint") if inverse else t.color("muted")
     top = FOOTER_BASELINE - style.line_height
-    p.text(MARGIN, top, 600, deck.footer, style, colour)
+    _fit(deck.footer, [(style, 1)], 720, "footer")
+    p.text(MARGIN, top, 720, deck.footer, style, colour)
     p.text(SLIDE_W - MARGIN - 80, top, 80, str(number), style, colour, align=PP_ALIGN.RIGHT)
 
 
@@ -257,8 +279,9 @@ def _title(p: _Painter, s: TitleSlide, deck: Deck, assets: dict[str, Path]) -> N
     p.picture(assets["mark_white"], panel + 72, 156, 196)
     p.picture(assets["lockup"], MARGIN, 48, 112)
     width = panel - MARGIN - 56
-    # Titles step down display (3 lines) -> heading 1 (4) -> heading 2 (4), subtitles body (3)
-    # -> small (4), and the block is laid out from the real line counts, so nothing can overlap.
+    # Titles step down display (3 lines) -> heading 1, 2, 3 (4 each), subtitles body (3)
+    # -> small (4) -> caption (5), and the block is laid out from the real line counts, so
+    # nothing can overlap.
     # TITLE_MAX_CHARS and SUBTITLE_MAX_CHARS are enforced by the model and tested at their maximum.
     display, lines = _fit(
         s.title,
@@ -266,15 +289,22 @@ def _title(p: _Painter, s: TitleSlide, deck: Deck, assets: dict[str, Path]) -> N
             (t.slide_type("display"), 3),
             (t.slide_type("heading-1"), 4),
             (t.slide_type("heading-2"), 4),
+            (t.slide_type("heading-3"), 4),
         ],
         width,
+        "title",
     )
     eyebrow = t.slide_type("heading-3")
     body, sub_lines = (
         _fit(
             s.subtitle,
-            [(t.slide_type("body").weighted(400), 3), (t.slide_type("small").weighted(400), 4)],
+            [
+                (t.slide_type("body").weighted(400), 3),
+                (t.slide_type("small").weighted(400), 4),
+                (t.slide_type("caption").weighted(400), 5),
+            ],
             width,
+            "subtitle",
         )
         if s.subtitle
         else (t.slide_type("body"), [])
@@ -287,7 +317,10 @@ def _title(p: _Painter, s: TitleSlide, deck: Deck, assets: dict[str, Path]) -> N
         + len(lines) * display.line_height
         + (16 + len(sub_lines) * body.line_height if sub_lines else 0)
     )
-    y = 290 - block / 2
+    region_top, region_bottom = 48 + 112 * LOCKUP_ASPECT + 24, SLIDE_H - 48
+    if block > region_bottom - region_top:
+        raise SlideLayoutError("title slide: eyebrow, title and subtitle do not fit; shorten them")
+    y = min(max(290 - block / 2, region_top), region_bottom - block)
     if s.eyebrow:
         y += p.text(MARGIN, y, width, s.eyebrow, eyebrow, t.color("route")) + 12
     y += p.text(MARGIN, y, width, s.title, display, t.color("ink"), balance=True) + 16
@@ -301,18 +334,72 @@ def _section(
     t = p.t
     p.background(t.color("route"))
     _grid(p, 0, SLIDE_W, 48, t.color("route"))
-    eyebrow = t.slide_type("heading-3")
-    display = t.slide_type("display")
-    p.text(MARGIN, 190, 640, s.eyebrow, eyebrow, t.color("route_tint"))
-    p.text(MARGIN, 190 + eyebrow.line_height + 12, 720, s.title, display, t.color("surface"))
+    eyebrow, eyebrow_lines = _fit(
+        s.eyebrow, [(t.slide_type("heading-3"), 1), (t.slide_type("heading-3"), 2)], 640, "eyebrow"
+    )
+    display, _ = _fit(
+        s.title,
+        [
+            (t.slide_type("display"), 2),
+            (t.slide_type("heading-1"), 2),
+            (t.slide_type("heading-2"), 3),
+        ],
+        720,
+        "section title",
+    )
+    p.text(MARGIN, 190, 640, s.eyebrow, eyebrow, t.color("route_tint"), balance=True)
+    p.text(
+        MARGIN,
+        190 + len(eyebrow_lines) * eyebrow.line_height + 12,
+        720,
+        s.title,
+        display,
+        t.color("surface"),
+        balance=True,
+    )
     p.picture(assets["mark_white"], SLIDE_W - MARGIN - 44, 48, 44)
     _footer(p, deck, number, inverse=True)
 
 
+HEADING_TOP = 56.0
+
+
 def _heading(p: _Painter, text: str) -> float:
-    style = p.t.slide_type("heading-1")
-    return 56 + p.text(
-        MARGIN, 56, SLIDE_W - 2 * MARGIN, text, style, p.t.color("ink"), balance=True
+    """The slide heading, stepped down to stay within two lines. Returns its bottom."""
+    t = p.t
+    style, _ = _fit(
+        text,
+        [
+            (t.slide_type("heading-1"), 2),
+            (t.slide_type("heading-2"), 2),
+            (t.slide_type("heading-3"), 2),
+        ],
+        CONTENT_W,
+        "heading",
+    )
+    return HEADING_TOP + p.text(
+        MARGIN, HEADING_TOP, CONTENT_W, text, style, t.color("ink"), balance=True
+    )
+
+
+def _fit_rows(
+    texts: Sequence[str],
+    ladder: Sequence[tuple[TypeStyle, float, float]],
+    available: float,
+    row: Callable[[TypeStyle, int], float] | None = None,
+    what: str = "list",
+) -> tuple[TypeStyle, float, float]:
+    """The first ``(style, gap, width)`` step whose rows fit ``available`` pt (or raise)."""
+    for style, gap, width in ladder:
+        try:
+            counts = [len(slide_lines(text, style, width)) for text in texts]
+        except SlideLayoutError:
+            continue
+        heights = [row(style, n) if row else n * style.line_height for n in counts]
+        if sum(heights) + gap * (len(texts) - 1) <= available:
+            return style, gap, width
+    raise SlideLayoutError(
+        f"{what}: {len(texts)} items do not fit on the slide at any type size; shorten or split"
     )
 
 
@@ -320,15 +407,24 @@ def _content(p: _Painter, s: ContentSlide, deck: Deck, number: int) -> None:
     t = p.t
     p.background(t.color("board"))
     y = _heading(p, s.heading) + 28
-    body = t.slide_type("body").weighted(400)
-    width = 600.0
+    indent = 36.0 if s.style == "route" else 28.0
+    full = CONTENT_W - indent
+    body, gap, width = _fit_rows(
+        s.bullets,
+        [
+            (t.slide_type("body").weighted(400), 18.0 if s.style == "route" else 14.0, 640.0),
+            (t.slide_type("small").weighted(400), 12.0, full),
+            (t.slide_type("caption").weighted(400), 10.0, full),
+        ],
+        CONTENT_BOTTOM - y,
+        what="bullets",
+    )
     if s.style == "route":
         # Objectives as stops on one route, ending at the target (as in the video).
-        gap = 18.0
         nodes = []
         for bullet in s.bullets:
             nodes.append((MARGIN + 9, y + body.line_height / 2))
-            y += p.text(MARGIN + 36, y, width, bullet, body, t.color("ink")) + gap
+            y += p.text(MARGIN + indent, y, width, bullet, body, t.color("ink")) + gap
         p.line(*nodes[0], *nodes[-1], t.color("route"), 2.5)
         for index, (cx, cy) in enumerate(nodes):
             if index == len(nodes) - 1:
@@ -340,7 +436,7 @@ def _content(p: _Painter, s: ContentSlide, deck: Deck, number: int) -> None:
     else:
         for bullet in s.bullets:
             p.oval(MARGIN + 5, y + body.line_height / 2, 4.5, t.color("route"))
-            y += p.text(MARGIN + 28, y, width, bullet, body, t.color("ink")) + 14
+            y += p.text(MARGIN + indent, y, width, bullet, body, t.color("ink")) + gap
     _footer(p, deck, number)
 
 
@@ -350,36 +446,28 @@ def _diagram(
     t = p.t
     p.background(t.color("board"))
     y = _heading(p, s.heading) + 20
-    width = 528.0
+    caption = t.slide_type("caption").weighted(400)
+    # The largest image (16:9) that leaves room for its caption above the footer.
+    for width in (528.0, 480.0, 432.0, 384.0):
+        caption_h = (
+            8 + len(slide_lines(s.caption, caption, width)) * caption.line_height
+            if s.caption
+            else 0
+        )
+        if y + width * 9 / 16 + caption_h <= CONTENT_BOTTOM:
+            break
+    else:
+        raise SlideLayoutError("diagram slide: heading, image and caption do not fit; shorten")
     p.picture(assets["diagram"], MARGIN, y, width)
     image_bottom = y + width * 9 / 16
-    small = t.slide_type("small").weighted(400)
     if s.caption:
-        p.text(
-            MARGIN,
-            image_bottom + 8,
-            width,
-            s.caption,
-            t.slide_type("caption").weighted(400),
-            t.color("muted"),
-        )
-    # Legend: the same symbols as the video key.
+        p.text(MARGIN, image_bottom + 8, width, s.caption, caption, t.color("muted"))
+    # Key: the same entries and symbols as the video key (onebe_media.legend).
+    small = t.slide_type("small").weighted(400)
     lx = MARGIN + width + 40
     p.text(lx, y, 200, "Key", small.weighted(700), t.color("muted"))
     ly = y + small.line_height + 14
-    roles = {m.role for m in s.diagram.markers}
-    styles = {pth.style for pth in s.diagram.paths}
-    rows: list[tuple[str, str]] = []
-    if "ally" in roles:
-        rows.append(("side_a", "Side A"))
-    if "enemy" in roles:
-        rows.append(("side_b", "Side B"))
-    if s.diagram.paths:
-        rows.append(("primary", "Primary route"))
-    if styles & {"rotation", "retreat", "throwable"}:
-        rows.append(("alternative", "Alternative route"))
-    rows.append(("target", "Target"))
-    for kind, label in rows:
+    for kind in legend_kinds(s.diagram):
         cy = ly + small.line_height / 2
         cx = lx + 10
         if kind == "side_a":
@@ -388,39 +476,87 @@ def _diagram(
             p.rect(cx - 7.5, cy - 6.5, 15, 13, t.color("ember"), shape=MSO_SHAPE.ISOSCELES_TRIANGLE)
         elif kind == "primary":
             p.line(cx - 9, cy, cx + 9, cy, t.color("teal"), 3.5)
-        elif kind == "alternative":
-            p.line(cx - 9, cy, cx + 9, cy, t.color("teal"), 3.5, dotted=True)
+        elif kind in {"alternative", "retreat", "throwable"}:
+            colour = {"alternative": "teal", "retreat": "muted", "throwable": "ink"}[kind]
+            p.line(cx - 9, cy, cx + 9, cy, t.color(colour), 3.5, dotted=True)
+        elif kind == "sight":
+            p.line(cx - 9, cy, cx + 9, cy, t.color("muted"), 1.5, dashed=True)
         else:
             p.target(cx, cy, 0.85)
-        p.text(lx + 30, ly, 180, label, small, t.color("ink"))
+        p.text(lx + 30, ly, 180, LEGEND_TEXT[kind], small, t.color("ink"))
         ly += small.line_height + 10
     note = t.slide_type("caption").weighted(400)
+    note_text = "Original schematic, not a real map layout."
+    note_h = len(slide_lines(note_text, note, 210)) * note.line_height
     p.text(
         lx,
-        image_bottom - 2 * note.line_height,
+        max(ly + 6, image_bottom - note_h),
         210,
-        "Original schematic, not a real map layout.",
+        note_text,
         note,
         t.color("muted"),
     )
     _footer(p, deck, number)
 
 
+OPTION_ROW_MIN = 48.0
+OPTION_GAP = 10.0
+
+
 def _quiz(p: _Painter, s: QuizSlide, deck: Deck, number: int) -> None:
     t = p.t
     p.background(t.color("board"))
-    eyebrow = t.slide_type("heading-3")
-    p.text(MARGIN, 52, 600, s.eyebrow, eyebrow, t.color("route"))
-    stem = t.slide_type("heading-2")
-    y = 52 + eyebrow.line_height + 8
-    y += p.text(MARGIN, y, 760, s.question.stem, stem, t.color("ink"), balance=True) + 28
-    body = t.slide_type("body").weighted(400)
-    row_h = 48.0
+    eyebrow, eyebrow_lines = _fit(
+        s.eyebrow, [(t.slide_type("heading-3"), 1), (t.slide_type("heading-3"), 2)], 600, "eyebrow"
+    )
+    p.text(MARGIN, 52, 600, s.eyebrow, eyebrow, t.color("route"), balance=True)
+    top = 52 + len(eyebrow_lines) * eyebrow.line_height + 8
+    option_w = CONTENT_W - 56 - 16
+
+    def row(style: TypeStyle, n: int) -> float:
+        return max(OPTION_ROW_MIN if n == 1 else 0.0, n * style.line_height + 18)
+
+    # The stem and the options step down together until both fit above the footer.
+    chosen: tuple[TypeStyle, TypeStyle] | None = None
+    for stem_style, max_lines in (
+        (t.slide_type("heading-2"), 3),
+        (t.slide_type("heading-3"), 4),
+        (t.slide_type("body").weighted(700), 5),
+    ):
+        lines = slide_lines(s.question.stem, stem_style, CONTENT_W, balance=True)
+        if len(lines) > max_lines:
+            continue
+        y = top + len(lines) * stem_style.line_height + 28
+        try:
+            body, _, _ = _fit_rows(
+                s.question.options,
+                [
+                    (t.slide_type("body").weighted(400), OPTION_GAP, option_w),
+                    (t.slide_type("small").weighted(400), OPTION_GAP, option_w),
+                    (t.slide_type("caption").weighted(400), OPTION_GAP / 2, option_w),
+                ],
+                CONTENT_BOTTOM - y,
+                row,
+                "options",
+            )
+        except SlideLayoutError:
+            continue
+        chosen = (stem_style, body)
+        break
+    if chosen is None:
+        raise SlideLayoutError("quiz slide: the question and its options do not fit; shorten them")
+    stem_style, body = chosen
+    gap = OPTION_GAP / 2 if body.size < t.slide_type("small").size else OPTION_GAP
+    y = top + p.text(
+        MARGIN, top, CONTENT_W, s.question.stem, stem_style, t.color("ink"), balance=True
+    )
+    y += 28
     for index, option in enumerate(s.question.options):
+        row_h = row(body, len(slide_lines(option, body, option_w)))
         p.rect(
             MARGIN,
             y,
-            720,
+            CONTENT_W,
             row_h,
             t.color("surface"),
             line=t.color("grid"),
@@ -428,20 +564,28 @@ def _quiz(p: _Painter, s: QuizSlide, deck: Deck, number: int) -> None:
             radius=t.radius["md"],
         )
         p.rect(MARGIN + 10, y + 10, 28, 28, t.color("route_tint"), radius=t.radius["sm"])
-        label_style = body.weighted(700)
         p.text(
             MARGIN + 10,
             y + 10,
             28,
             LETTERS[index],
-            label_style,
+            t.slide_type("body").weighted(700),
             t.color("route"),
             align=PP_ALIGN.CENTER,
             h=28,
             anchor=MSO_ANCHOR.MIDDLE,
         )
-        p.text(MARGIN + 56, y, 650, option, body, t.color("ink"), h=row_h, anchor=MSO_ANCHOR.MIDDLE)
-        y += row_h + 10
+        p.text(
+            MARGIN + 56,
+            y,
+            option_w,
+            option,
+            body,
+            t.color("ink"),
+            h=row_h,
+            anchor=MSO_ANCHOR.MIDDLE,
+        )
+        y += row_h + gap
     notes = p.slide.notes_slide.notes_text_frame
     if notes is None:
         raise RuntimeError("The notes slide has no text frame")
@@ -461,32 +605,75 @@ def _summary(
     t = p.t
     p.background(t.color("board"))
     y = _heading(p, s.heading) + 24
-    num = t.slide_type("heading-2")
-    body = t.slide_type("body").weighted(400)
+    caption = t.slide_type("caption").weighted(400)
+    notice_w = CONTENT_W - 160
+    notice_lines = len(slide_lines(s.notice, caption, notice_w))
+    notice_top = FOOTER_BASELINE - notice_lines * caption.line_height + 4
+    large, small = t.slide_type("body").weighted(400), t.slide_type("small").weighted(400)
+    smallest = t.slide_type("caption").weighted(400)
+
+    def numeral(style: TypeStyle) -> TypeStyle:
+        if style.size >= large.size:
+            return t.slide_type("heading-2")
+        return t.slide_type("heading-3" if style.size >= small.size else "body").weighted(700)
+
+    def row(style: TypeStyle, n: int) -> float:
+        return max(n * style.line_height, numeral(style).line_height)
+
+    body, gap, width = _fit_rows(
+        s.points,
+        [(large, 20.0, 700.0), (small, 14.0, CONTENT_W - 52), (smallest, 10.0, CONTENT_W - 52)],
+        min(notice_top, FOOTER_BASELINE - 22) - 16 - y,
+        row,
+        "summary points",
+    )
+    num = numeral(body)
     for index, point in enumerate(s.points, start=1):
         if index > 1:
-            p.line(MARGIN, y - 10, SLIDE_W - MARGIN, y - 10, t.color("grid"), 1, round_cap=False)
+            p.line(
+                MARGIN,
+                y - gap / 2,
+                SLIDE_W - MARGIN,
+                y - gap / 2,
+                t.color("grid"),
+                1,
+                round_cap=False,
+            )
+        h = row(body, len(slide_lines(point, body, width)))
         p.text(
             MARGIN,
-            y - (num.line_height - body.line_height) / 2,
+            y + (body.line_height - num.line_height) / 2,
             40,
             str(index),
             num,
             t.color("route"),
         )
-        y += p.text(MARGIN + 52, y, 700, point, body, t.color("ink")) + 20
-    caption = t.slide_type("caption").weighted(400)
-    if s.notice:
-        lines = len(slide_lines(s.notice, caption, 600))
-        p.text(
-            MARGIN + 160,
-            FOOTER_BASELINE - lines * caption.line_height + 4,
-            600,
-            s.notice,
-            caption,
-            t.color("muted"),
-        )
+        p.text(MARGIN + 52, y, width, point, body, t.color("ink"))
+        y += h + gap
+    p.text(MARGIN + 160, notice_top, notice_w, s.notice, caption, t.color("muted"))
     p.picture(assets["lockup"], MARGIN, FOOTER_BASELINE - 22, 104)
+
+
+def check_slide(slide: PptxSlide, number: int) -> None:
+    """Raise :class:`SlideLayoutError` if a text box leaves the slide or overlaps another."""
+    boxes: list[tuple[str, float, float, float, float]] = []
+    for shape in slide.shapes:
+        text = shape.text_frame.text if shape.has_text_frame else ""  # type: ignore[attr-defined]
+        if not text.strip():
+            continue
+        box = (
+            text[:30],
+            shape.left / 12700,
+            shape.top / 12700,
+            (shape.left + shape.width) / 12700,
+            (shape.top + shape.height) / 12700,
+        )
+        if box[1] < 0 or box[2] < 0 or box[3] > SLIDE_W + 0.5 or box[4] > SLIDE_H + 0.5:
+            raise SlideLayoutError(f"slide {number}: {box[0]!r} leaves the slide")
+        for other in boxes:
+            if box[1] < other[3] and other[1] < box[3] and box[2] < other[4] and other[2] < box[4]:
+                raise SlideLayoutError(f"slide {number}: {box[0]!r} overlaps {other[0]!r}")
+        boxes.append(box)
 
 
 def build_deck(deck: Deck, path: Path, assets: dict[str, Path]) -> Path:
@@ -514,6 +701,7 @@ def build_deck(deck: Deck, path: Path, assets: dict[str, Path]) -> Path:
             _quiz(painter, spec, deck, number)
         elif isinstance(spec, SummarySlide):
             _summary(painter, spec, deck, number, assets)
+        check_slide(painter.slide, number)
     path.parent.mkdir(parents=True, exist_ok=True)
     prs.save(str(path))
     return path

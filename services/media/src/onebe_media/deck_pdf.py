@@ -104,8 +104,13 @@ def _draw_shape(c: Canvas, shape: Any, height: float) -> None:
         c.setLineWidth(width)
         ln = shape.line._get_or_add_ln()
         c.setLineCap(1 if ln.get("cap") == "rnd" else 0)
-        dotted = shape.line.dash_style == MSO_LINE_DASH_STYLE.ROUND_DOT
-        c.setDash([0.01, width * 2] if dotted else [])
+        dash = shape.line.dash_style
+        if dash == MSO_LINE_DASH_STYLE.ROUND_DOT:
+            c.setDash([0.01, width * 2])
+        elif dash == MSO_LINE_DASH_STYLE.DASH:
+            c.setDash([width * 4, width * 3])
+        else:
+            c.setDash([])
         c.line(
             _pt(shape.begin_x),
             height - _pt(shape.begin_y),

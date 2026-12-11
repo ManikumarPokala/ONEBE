@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -15,15 +16,33 @@ from pypdf import PdfReader
 
 from onebe_media.deck_pdf import build_deck_pdf
 from onebe_media.models import (
+    BULLET_MAX_CHARS,
+    CAPTION_MAX_CHARS,
     EYEBROW_MAX_CHARS,
+    FOOTER_MAX_CHARS,
+    HEADING_MAX_CHARS,
+    NOTICE_MAX_CHARS,
+    OPTION_MAX_CHARS,
+    QUIZ_STEM_MAX_CHARS,
+    SECTION_TITLE_MAX_CHARS,
     SUBTITLE_MAX_CHARS,
+    SUMMARY_POINT_MAX_CHARS,
     TITLE_MAX_CHARS,
+    ContentSlide,
     Deck,
+    DiagramSlide,
+    EndCard,
+    QuizQuestion,
+    QuizSlide,
+    SectionSlide,
+    Slide,
+    SummarySlide,
     TitleSlide,
 )
-from onebe_media.samples import LESSON, deck
-from onebe_media.slides import build_deck
+from onebe_media.samples import DIAGRAM, LESSON, deck
+from onebe_media.slides import SlideLayoutError, build_deck
 from tests.pdf_utils import pdf_fonts
+from tests.worst_case import caps, sentence
 
 
 def _build(tmp_path: Path, assets: dict[str, Path]) -> Path:
@@ -260,3 +279,93 @@ def test_deck_pdf_is_deterministic(tmp_path: Path, placeholder_assets: dict[str,
     pptx = _build(tmp_path, placeholder_assets)
     first = build_deck_pdf(pptx, tmp_path / "a.pdf").read_bytes()
     assert first == build_deck_pdf(pptx, tmp_path / "b.pdf").read_bytes()
+
+
+# --- Every slide type at its limits ------------------------------------------------------
+def _limit_slides(text: Callable[[int], str]) -> list[Slide]:
+    return [
+        TitleSlide(
+            title=text(TITLE_MAX_CHARS),
+            subtitle=text(SUBTITLE_MAX_CHARS),
+            eyebrow=text(EYEBROW_MAX_CHARS),
+        ),
+        SectionSlide(eyebrow=text(EYEBROW_MAX_CHARS), title=text(SECTION_TITLE_MAX_CHARS)),
+        ContentSlide(heading=text(HEADING_MAX_CHARS), bullets=[text(BULLET_MAX_CHARS)] * 6),
+        ContentSlide(
+            heading=text(HEADING_MAX_CHARS), bullets=[text(BULLET_MAX_CHARS)] * 6, style="route"
+        ),
+        DiagramSlide(
+            heading=text(HEADING_MAX_CHARS), diagram=DIAGRAM, caption=text(CAPTION_MAX_CHARS)
+        ),
+        QuizSlide(
+            eyebrow=text(EYEBROW_MAX_CHARS),
+            question=QuizQuestion(
+                stem=text(QUIZ_STEM_MAX_CHARS), options=[text(OPTION_MAX_CHARS)] * 5, answer_index=0
+            ),
+        ),
+        SummarySlide(
+            heading=text(HEADING_MAX_CHARS),
+            points=[text(SUMMARY_POINT_MAX_CHARS)] * 6,
+            notice=text(NOTICE_MAX_CHARS),
+        ),
+    ]
+
+
+@pytest.mark.parametrize("text", [caps, sentence], ids=["caps", "sentence"])
+@pytest.mark.parametrize("index", range(7))
+def test_every_slide_type_fits_its_limits(
+    tmp_path: Path, placeholder_assets: dict[str, Path], text: Callable[[int], str], index: int
+) -> None:
+    slide = _limit_slides(text)[index]
+    spec = Deck(title="t", footer=text(FOOTER_MAX_CHARS), slides=[slide])
+    pptx = build_deck(spec, tmp_path / "limits.pptx", placeholder_assets)  # raises on overflow
+    prs = Presentation(str(pptx))
+    _assert_no_overlap(prs.slides[0], slide.kind)
+    footer_top = 512 - 20
+    bottom_row = {spec.footer[:30], getattr(slide, "notice", "")[:30], "1"}
+    for text_start, _, _, _, bottom in _boxes(prs.slides[0]):
+        assert bottom <= 540 - 8
+        if text_start not in bottom_row:  # content stays above the footer
+            assert bottom <= footer_top, text_start
+    build_deck_pdf(pptx, tmp_path / "limits.pdf")  # and the PDF sets every line inside its box
+
+
+@pytest.mark.parametrize(
+    ("model", "field", "limit"),
+    [
+        (SectionSlide, "title", SECTION_TITLE_MAX_CHARS),
+        (ContentSlide, "heading", HEADING_MAX_CHARS),
+        (QuizQuestion, "stem", QUIZ_STEM_MAX_CHARS),
+        (SummarySlide, "notice", NOTICE_MAX_CHARS),
+    ],
+)
+def test_models_reject_text_over_the_slide_limits(model: type, field: str, limit: int) -> None:
+    bases: dict[type, dict[str, object]] = {
+        SectionSlide: {"eyebrow": "e", "title": "t"},
+        ContentSlide: {"heading": "h", "bullets": ["b"]},
+        QuizQuestion: {"stem": "s", "options": ["a", "b"], "answer_index": 0},
+        SummarySlide: {"points": ["p"], "notice": "n"},
+    }
+    base = bases[model]
+    model(**base)
+    with pytest.raises(ValidationError):
+        model(**{**base, field: "x" * (limit + 1)})
+
+
+def test_unbreakable_text_raises_instead_of_overflowing(
+    tmp_path: Path, placeholder_assets: dict[str, Path]
+) -> None:
+    spec = Deck(
+        title="t",
+        footer="f",
+        slides=[ContentSlide(heading="W" * HEADING_MAX_CHARS, bullets=["b"])],
+    )
+    with pytest.raises(SlideLayoutError):
+        build_deck(spec, tmp_path / "w.pptx", placeholder_assets)
+
+
+def test_summary_and_end_card_require_the_trademark_notice() -> None:
+    with pytest.raises(ValidationError):
+        SummarySlide(points=["p"])  # type: ignore[call-arg]
+    with pytest.raises(ValidationError):
+        EndCard()  # type: ignore[call-arg]

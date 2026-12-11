@@ -99,6 +99,11 @@ def text_width(text: str, size: float, weight: int, width: float) -> float:
     return float(pdfmetrics.stringWidth(text, reportlab_font(weight, width), size))
 
 
+def fits_width(lines: list[str], size: float, weight: int, width: float, max_width: float) -> bool:
+    """Whether every line is at most ``max_width`` wide (a word longer than a line is not)."""
+    return all(text_width(line, size, weight, width) <= max_width for line in lines)
+
+
 def wrap(text: str, size: float, weight: int, width: float, max_width: float) -> list[str]:
     """Greedy word wrap. A single word longer than the line stays on its own line."""
     lines: list[str] = []

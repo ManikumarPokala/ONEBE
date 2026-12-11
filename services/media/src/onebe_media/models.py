@@ -80,11 +80,15 @@ class TacticalMap(_Strict):
 
 
 # --- Template chrome ----------------------------------------------------------------------
+NOTICE_MAX_CHARS = 240
+Notice = Annotated[str, StringConstraints(min_length=1, max_length=NOTICE_MAX_CHARS, pattern=r"\S")]
+
+
 class EndCard(_Strict):
     kind: Literal["end_card"] = "end_card"
     heading: Annotated[str, StringConstraints(min_length=1, max_length=80)] = "Lesson complete"
     next_up: Annotated[str, StringConstraints(max_length=120, pattern=r"\S")] | None = None
-    notice: Annotated[str, StringConstraints(max_length=320, pattern=r"\S")] | None = None
+    notice: Notice  # GAME_IP_POLICY guardrail 2: every lesson names a game
 
 
 Template = Literal["title_card", "objectives", "tactical_map", "key_points", "end_card"]
@@ -161,9 +165,34 @@ class CueTiming(_Strict):
 
 
 # --- Slides and handout -------------------------------------------------------------------
+# Slide text limits. Each slide type is tested at these limits with capitals, the widest
+# realistic text (tests/test_slides.py), and its layout steps the type down to fit; text
+# that still cannot fit raises SlideLayoutError rather than overflowing.
+HEADING_MAX_CHARS = 100
+EYEBROW_MAX_CHARS = 60
+SECTION_TITLE_MAX_CHARS = 60
+BULLET_MAX_CHARS = 100
+SUMMARY_POINT_MAX_CHARS = 80
+CAPTION_MAX_CHARS = 160
+QUIZ_STEM_MAX_CHARS = 120
+OPTION_MAX_CHARS = 80
+
+Heading = Annotated[str, StringConstraints(min_length=1, max_length=HEADING_MAX_CHARS)]
+Eyebrow = Annotated[str, StringConstraints(min_length=1, max_length=EYEBROW_MAX_CHARS)]
+Bullet = Annotated[str, StringConstraints(min_length=1, max_length=BULLET_MAX_CHARS)]
+Option = Annotated[str, StringConstraints(min_length=1, max_length=OPTION_MAX_CHARS)]
+
+
 class QuizQuestion(_Strict):
-    stem: Annotated[str, StringConstraints(min_length=1, max_length=300)]
-    options: Annotated[list[str], Field(min_length=2, max_length=5)]
+    """A question as it appears on a quiz slide and in the handout.
+
+    Stricter than the assessment-item contract (stems up to 20 000 characters, up to 8
+    options): a slide shows at most the limits below, and longer items stay in the
+    assessment export only.
+    """
+
+    stem: Annotated[str, StringConstraints(min_length=1, max_length=QUIZ_STEM_MAX_CHARS)]
+    options: Annotated[list[Option], Field(min_length=2, max_length=5)]
     answer_index: Annotated[int, Field(ge=0)]
     explanation: str | None = None
 
@@ -192,13 +221,12 @@ class LessonDocument(_Strict):
     diagram_caption: str
     key_points: Annotated[list[str], Field(min_length=1, max_length=6)]
     quiz: list[QuizQuestion] = []
-    notice: str | None = None
+    notice: Notice  # GAME_IP_POLICY guardrail 2
 
 
 # --- Slide deck ---------------------------------------------------------------------------
 TITLE_MAX_CHARS = 100  # the storyboard title_card limit
 SUBTITLE_MAX_CHARS = 160
-EYEBROW_MAX_CHARS = 60
 
 
 class TitleSlide(_Strict):
@@ -210,35 +238,41 @@ class TitleSlide(_Strict):
 
 class SectionSlide(_Strict):
     kind: Literal["section"] = "section"
-    eyebrow: str
-    title: str
+    eyebrow: Eyebrow
+    title: Annotated[str, StringConstraints(min_length=1, max_length=SECTION_TITLE_MAX_CHARS)]
 
 
 class ContentSlide(_Strict):
+    """Up to 6 bullets (the storyboard bullet_points limit). A lesson's 7th and 8th
+    objectives (LessonDocument allows 8) go on a second objectives slide."""
+
     kind: Literal["content"] = "content"
-    heading: str
-    bullets: Annotated[list[str], Field(min_length=1, max_length=6)]
+    heading: Heading
+    bullets: Annotated[list[Bullet], Field(min_length=1, max_length=6)]
     style: Literal["bullets", "route"] = "bullets"  # "route": stops on a path (objectives)
 
 
 class DiagramSlide(_Strict):
     kind: Literal["diagram"] = "diagram"
-    heading: str
+    heading: Heading
     diagram: TacticalMap
-    caption: str | None = None
+    caption: Annotated[str, StringConstraints(max_length=CAPTION_MAX_CHARS)] | None = None
 
 
 class QuizSlide(_Strict):
     kind: Literal["quiz"] = "quiz"
-    eyebrow: str
+    eyebrow: Eyebrow
     question: QuizQuestion
 
 
 class SummarySlide(_Strict):
     kind: Literal["summary"] = "summary"
-    heading: str = "Summary"
-    points: Annotated[list[str], Field(min_length=1, max_length=6)]
-    notice: str | None = None
+    heading: Heading = "Summary"
+    points: Annotated[
+        list[Annotated[str, StringConstraints(min_length=1, max_length=SUMMARY_POINT_MAX_CHARS)]],
+        Field(min_length=1, max_length=6),
+    ]
+    notice: Notice  # GAME_IP_POLICY guardrail 2
 
 
 Slide = Annotated[
@@ -247,7 +281,10 @@ Slide = Annotated[
 ]
 
 
+FOOTER_MAX_CHARS = 60
+
+
 class Deck(_Strict):
-    title: str
-    footer: str
+    title: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    footer: Annotated[str, StringConstraints(min_length=1, max_length=FOOTER_MAX_CHARS)]
     slides: Annotated[list[Slide], Field(min_length=1)]
