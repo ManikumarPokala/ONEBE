@@ -134,7 +134,7 @@
 }
 
 .onebe-choice:has(input:disabled) {
-  opacity: var(--onebe-opacity-disabled, 0.7);
+  opacity: var(--onebe-opacity-disabled);
 }
 
 .onebe-choice:has(input:disabled) :is(input, label) {

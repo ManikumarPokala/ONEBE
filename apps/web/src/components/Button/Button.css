@@ -11,7 +11,7 @@
   background: transparent;
   color: var(--onebe-color-text-default);
   font: inherit;
-  font-weight: var(--onebe-font-weight-semibold, 600);
+  font-weight: var(--onebe-font-weight-semibold);
   line-height: var(--onebe-font-style-body-line-height);
   text-decoration: none;
   white-space: nowrap;
@@ -71,13 +71,13 @@
 
 .onebe-button:disabled {
   cursor: not-allowed;
-  opacity: var(--onebe-opacity-disabled, 0.7);
+  opacity: var(--onebe-opacity-disabled);
 }
 
 /* Pending: still focusable (aria-disabled), never re-submits. */
 .onebe-button[aria-busy="true"] {
   cursor: progress;
-  opacity: var(--onebe-opacity-disabled, 0.7);
+  opacity: var(--onebe-opacity-disabled);
 }
 
 .onebe-button--primary:disabled,

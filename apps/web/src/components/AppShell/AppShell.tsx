@@ -6,6 +6,7 @@ import { IconButton } from "../IconButton/IconButton";
 import { icons } from "../icons";
 import { useModalDialog } from "../internal/useModalDialog";
 import lockup from "../../assets/onebe-lockup.svg";
+import mark from "../../assets/onebe-mark.svg";
 import { NavList } from "./NavList";
 import type { NavItem } from "./navTypes";
 import "./AppShell.css";
@@ -70,7 +71,11 @@ export function AppShell({ nav, courseNav, account, primaryAction, onSignOut, si
           </Button>
         </span>
         <Link to="/" className="onebe-topbar__home" aria-label="ONEBE home">
-          <img src={lockup} alt="" width="117" height="28" />
+          <picture>
+            {/* Below layout.breakpoint.compact (480 px) the mark replaces the lockup. */}
+            <source media="(max-width: 479px)" srcSet={mark} width="33" height="33" />
+            <img src={lockup} alt="" width="117" height="28" />
+          </picture>
         </Link>
         <div className="onebe-topbar__end">
           {primaryAction}

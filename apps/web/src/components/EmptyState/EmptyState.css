@@ -3,7 +3,7 @@
   display: grid;
   justify-items: center;
   gap: var(--onebe-space-24);
-  max-width: var(--onebe-layout-panel-width, 440px);
+  max-width: var(--onebe-layout-panel-width);
   margin: 0 auto;
   padding: var(--onebe-space-40) var(--onebe-space-24);
   text-align: center;
@@ -11,7 +11,7 @@
 
 .onebe-illustration {
   display: block;
-  width: var(--onebe-layout-illustration-max, 240px);
+  width: var(--onebe-layout-illustration-max);
   max-width: 100%;
   height: auto;
 }

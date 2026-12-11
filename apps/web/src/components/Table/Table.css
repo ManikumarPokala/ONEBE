@@ -34,7 +34,7 @@
   color: var(--onebe-color-text-muted);
   font-size: var(--onebe-font-style-small-font-size);
   line-height: var(--onebe-font-style-small-line-height);
-  font-weight: var(--onebe-font-weight-semibold, 600);
+  font-weight: var(--onebe-font-weight-semibold);
   white-space: nowrap;
 }
 
@@ -83,7 +83,7 @@
 }
 
 .onebe-table__sort-icon {
-  opacity: var(--onebe-opacity-disabled, 0.7);
+  opacity: var(--onebe-opacity-disabled);
 }
 
 .onebe-table__sort-icon--active {

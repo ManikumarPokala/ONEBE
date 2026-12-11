@@ -4,7 +4,7 @@
   right: var(--onebe-space-24);
   bottom: var(--onebe-space-24);
   z-index: var(--onebe-z-toast);
-  width: min(var(--onebe-layout-panel-width, 440px), calc(100vw - var(--onebe-space-48)));
+  width: min(var(--onebe-layout-panel-width), calc(100vw - var(--onebe-space-48)));
   pointer-events: none;
 }
 
@@ -54,7 +54,7 @@
   flex: 1;
   min-width: 0;
   color: var(--onebe-color-text-default);
-  font-weight: var(--onebe-font-weight-semibold, 600);
+  font-weight: var(--onebe-font-weight-semibold);
 }
 
 .onebe-toast__action {

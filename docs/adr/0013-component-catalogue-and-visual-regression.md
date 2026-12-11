@@ -41,7 +41,7 @@
 
 **Components need no headless UI library.** Native elements cover the hard parts: `<dialog>` with `showModal()` for the dialog and the navigation drawer (top layer, inert background), with a small hook for initial focus, the Tab trap, Esc and focus return; native `<select>`, radios and checkboxes; a `role="switch"` checkbox. The tooltip is a few lines (hover and focus, Esc dismisses, hoverable). This keeps the dependency count at the two Storybook packages.
 
-**Tokens.** Component CSS uses only `--onebe-*` custom properties. Tokens planned on `feat/design-tokens` (font weights, disabled opacity, top bar height, panel width, illustration width, logo heights) are read as `var(--token, value)` with the agreed value as the fallback until that branch is merged, after which the fallbacks can be dropped.
+**Tokens.** Component CSS uses only `--onebe-*` custom properties. The only literals are those ADR 0012 allows (0, 1px hairlines, percentages, `fr`, angles, viewport units and media-query breakpoints).
 
 ## Consequences
 - Every new story is checked by axe and gets a screenshot. A component change that moves pixels fails CI until the new baseline is reviewed and committed.

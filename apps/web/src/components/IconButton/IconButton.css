@@ -25,5 +25,5 @@
 
 .onebe-icon-button:disabled {
   cursor: not-allowed;
-  opacity: var(--onebe-opacity-disabled, 0.7);
+  opacity: var(--onebe-opacity-disabled);
 }

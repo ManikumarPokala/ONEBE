@@ -28,7 +28,7 @@ Severity guide: `blocking` breaks a PRD requirement, a CLAUDE.md rule, security,
 - [ ] **Decision rights**: a new library, framework, schema or internal API choice is recorded in an ADR. Scope, cost, unclear-licence models, game IP beyond descriptive names and paid items have PO approval.
 - [ ] **Rule 2, connected journey**: each new screen has a way in, a next step and a way back, and matches `docs/UI_UX_GUIDELINES.md`.
 - [ ] **Rule 3, icons and design**: icons are Lucide (React Icons only for gaps). No emoji, placeholder icons, filler text or the generic AI-made look.
-- [ ] **Rules 4 and 5, licences and spend**: each new dependency, asset, font or model is free, allows commercial use, and is recorded in `docs/THIRD_PARTY_LICENSES.md`. Nothing paid.
+- [ ] **Rules 4 and 5, licences and spend**: each new dependency, asset, font or model is free, allows commercial use, and is recorded in `docs/THIRD_PARTY_LICENSES.md`. Nothing paid. A font under the OFL is not sold on its own, and a modified font does not use a Reserved Font Name (ADR 0012).
 - [ ] **Cost**: if the change creates or raises GCP cost, it is flagged for PO approval and not merged without it.
 - [ ] **Game IP**: no extracted game assets (logos, maps, art, screenshots, audio). Game names are used descriptively only.
 - [ ] **No avatars**, lip-sync or AI presenters.

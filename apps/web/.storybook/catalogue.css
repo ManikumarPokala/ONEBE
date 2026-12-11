@@ -9,7 +9,7 @@
 .catalogue-stack {
   display: grid;
   gap: var(--onebe-space-24);
-  max-width: var(--onebe-layout-form-width, 360px);
+  max-width: var(--onebe-layout-form-width);
 }
 
 .catalogue-wide {

@@ -1,5 +1,9 @@
-/* ONEBE web styles. Values come from design tokens only (styles/tokens.css, generated from
-   design/tokens/tokens.json); see docs/DESIGN_SYSTEM.md. */
+/* ONEBE web styles. Colours, sizes, weights, radii, shadows and durations come from design tokens
+   (styles/tokens.css, generated from design/tokens/tokens.json); see docs/DESIGN_SYSTEM.md §1.
+   Allowed literals: 0, 1px hairlines, percentages, fr and angle units in grid and gradient syntax,
+   unitless SVG dash values (paths use pathLength="1"), viewport units, and media-query breakpoints,
+   which CSS custom properties cannot express (they mirror layout.breakpoint.*).
+   Component styles live beside each component in src/components/. */
 @import "@fontsource-variable/archivo/wdth.css";
 @import "./styles/tokens.css";
 
@@ -10,6 +14,8 @@
 }
 
 :root {
+  /* Keeps focused elements clear of the sticky top bar (WCAG 2.4.11). */
+  scroll-padding-top: calc(var(--onebe-layout-topbar-height) + var(--onebe-space-16));
   font-family: var(--onebe-font-family-brand);
   font-size: var(--onebe-font-style-body-font-size);
   line-height: var(--onebe-font-style-body-line-height);
@@ -32,12 +38,12 @@ p {
 
 a {
   color: var(--onebe-color-text-link);
-  text-underline-offset: 3px;
+  text-underline-offset: var(--onebe-space-4);
 }
 
 :focus-visible {
   outline: var(--onebe-border-width-focus) solid var(--onebe-color-border-focus);
-  outline-offset: 2px;
+  outline-offset: var(--onebe-space-2);
 }
 
 /* ---- Messages --------------------------------------------------------------------------- */
@@ -52,7 +58,7 @@ a {
 /* ---- Sign-in (S01) ---------------------------------------------------------------------- */
 .sign-in {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(360px, 1fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(var(--onebe-layout-form-width), 1fr);
   min-height: 100vh;
 }
 
@@ -67,20 +73,20 @@ a {
   background-image:
     linear-gradient(var(--onebe-color-border-subtle) 1px, transparent 1px),
     linear-gradient(90deg, var(--onebe-color-border-subtle) 1px, transparent 1px);
-  background-size: 40px 40px;
+  background-size: var(--onebe-layout-board-grid) var(--onebe-layout-board-grid);
   border-right: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
   overflow: hidden;
 }
 
 .sign-in__logo {
-  height: 40px;
+  height: var(--onebe-layout-logo-height-lockup-large);
   width: auto;
   align-self: flex-start;
 }
 
 .sign-in__route {
   width: 100%;
-  max-width: 560px;
+  max-width: var(--onebe-layout-illustration-max);
   height: auto;
 }
 
@@ -97,7 +103,7 @@ a {
 }
 
 .sign-in__purpose {
-  max-width: 30ch;
+  max-width: var(--onebe-layout-measure-display);
   font-size: var(--onebe-font-style-heading-2-font-size);
   line-height: var(--onebe-font-style-heading-2-line-height);
   font-weight: var(--onebe-font-style-heading-2-font-weight);
@@ -116,7 +122,7 @@ a {
   display: grid;
   gap: var(--onebe-space-24);
   width: 100%;
-  max-width: 360px;
+  max-width: var(--onebe-layout-form-width);
 }
 
 .sign-in__form header {
@@ -140,11 +146,17 @@ a {
 @media (max-width: 767px) {
   .sign-in {
     grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .sign-in__panel {
+    align-items: flex-start;
+    padding: var(--onebe-space-32) var(--onebe-space-16);
   }
 
   .sign-in__board {
-    gap: var(--onebe-space-24);
-    padding: var(--onebe-space-24);
+    gap: var(--onebe-space-16);
+    padding: var(--onebe-space-24) var(--onebe-space-16);
     border-right: 0;
     border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
   }
@@ -179,7 +191,7 @@ a {
   display: grid;
   gap: var(--onebe-space-16);
   justify-items: start;
-  max-width: 440px;
+  max-width: var(--onebe-layout-panel-width);
   padding: var(--onebe-space-32);
   background: var(--onebe-color-bg-surface);
   border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);

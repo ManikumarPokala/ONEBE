@@ -10,7 +10,7 @@
   border-radius: var(--onebe-radius-pill);
   font-size: var(--onebe-font-style-small-font-size);
   line-height: var(--onebe-font-style-small-line-height);
-  font-weight: var(--onebe-font-weight-semibold, 600);
+  font-weight: var(--onebe-font-weight-semibold);
   white-space: nowrap;
 }
 

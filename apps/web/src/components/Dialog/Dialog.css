@@ -1,6 +1,6 @@
 /* Dialog (DESIGN_SYSTEM.md section 3): title, body, actions with the primary on the right. */
 .onebe-dialog {
-  width: min(var(--onebe-layout-panel-width, 440px), calc(100vw - var(--onebe-space-32)));
+  width: min(var(--onebe-layout-panel-width), calc(100vw - var(--onebe-space-32)));
   max-height: calc(100vh - var(--onebe-space-64));
   padding: var(--onebe-space-24);
   border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
