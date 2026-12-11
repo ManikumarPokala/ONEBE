@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const apiPort = 8000;
-const webPort = 5173;
+const apiPort = Number(process.env.ONEBE_E2E_API_PORT ?? "8000");
+const webPort = Number(process.env.ONEBE_E2E_WEB_PORT ?? "5173");
 
 // Starts the real API (dev sign-in, test environment) and the Vite dev server, then drives the
 // full journey in Chromium. CI runs the same command (.github/workflows/ci.yml).
@@ -27,7 +27,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: "pnpm dev",
+      command: `pnpm exec vite --port ${String(webPort)}`,
       url: `http://localhost:${String(webPort)}`,
       env: { ONEBE_API_PROXY: `http://localhost:${String(apiPort)}` },
       reuseExistingServer: !process.env.CI,

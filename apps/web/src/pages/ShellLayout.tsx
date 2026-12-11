@@ -16,6 +16,7 @@ function buildGlobalNav(user: User): NavItem[] {
   if (user.roles.includes("reviewer")) {
     items.push({ to: "/review", label: "Review", icon: icons.review });
   }
+  items.push({ to: "/assets", label: "Assets", icon: icons.assets });
   items.push({ to: "/history", label: "History", icon: icons.history });
   return items;
 }

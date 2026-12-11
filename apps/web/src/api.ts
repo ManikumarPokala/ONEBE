@@ -15,6 +15,12 @@ import type {
   GamePackSummary,
   Lesson,
   LessonEdit,
+  LessonOutline,
+  MediaAsset,
+  MediaAssetKind,
+  MediaProductionResponse,
+  MediaTelemetry,
+  ProduceMediaRequest,
   QaReport,
   QaReview,
   RegenerationRequest,
@@ -23,6 +29,9 @@ import type {
   ReviewRequest,
   Role,
   Run,
+  SceneEdit,
+  SceneVisual,
+  StoryboardScene,
   User,
 } from "./screens/types";
 
@@ -42,6 +51,12 @@ export type {
   GamePackSummary,
   Lesson,
   LessonEdit,
+  LessonOutline,
+  MediaAsset,
+  MediaAssetKind,
+  MediaProductionResponse,
+  MediaTelemetry,
+  ProduceMediaRequest,
   QaReport,
   QaReview,
   RegenerationRequest,
@@ -50,6 +65,9 @@ export type {
   ReviewRequest,
   Role,
   Run,
+  SceneEdit,
+  SceneVisual,
+  StoryboardScene,
   User,
 };
 
@@ -215,4 +233,59 @@ export const api = {
     request<ExportJob>("POST", `/api/v1/courses/${encodeURIComponent(courseId)}/exports`),
   getExport: (exportId: string): Promise<ExportJob> =>
     request<ExportJob>("GET", `/api/v1/exports/${encodeURIComponent(exportId)}`),
+
+  listLessonScenes: (courseId: string, lessonId: string): Promise<StoryboardScene[]> =>
+    request<StoryboardScene[]>(
+      "GET",
+      `/api/v1/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(lessonId)}/scenes`,
+    ),
+  updateScene: (courseId: string, sceneId: string, edit: SceneEdit): Promise<StoryboardScene> =>
+    request<StoryboardScene>(
+      "PUT",
+      `/api/v1/courses/${encodeURIComponent(courseId)}/scenes/${encodeURIComponent(sceneId)}`,
+      edit,
+    ),
+  produceMedia: (courseId: string, body?: ProduceMediaRequest): Promise<MediaProductionResponse> =>
+    request<MediaProductionResponse>(
+      "POST",
+      `/api/v1/courses/${encodeURIComponent(courseId)}/media`,
+      body ?? { reuse_clips: true },
+    ),
+  listCourseAssets: (
+    courseId: string,
+    params?: { lesson_id?: string; kind?: MediaAssetKind },
+  ): Promise<MediaAsset[]> => {
+    const query = new URLSearchParams();
+    if (params?.lesson_id) query.set("lesson_id", params.lesson_id);
+    if (params?.kind) query.set("kind", params.kind);
+    const suffix = query.toString();
+    const base = `/api/v1/courses/${encodeURIComponent(courseId)}/assets`;
+    return request<MediaAsset[]>("GET", suffix ? `${base}?${suffix}` : base);
+  },
+  listAssets: (params?: {
+    course_id?: string;
+    game_pack_id?: string;
+    kind?: MediaAssetKind;
+    q?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<MediaAsset[]> => {
+    const query = new URLSearchParams();
+    if (params?.course_id) query.set("course_id", params.course_id);
+    if (params?.game_pack_id) query.set("game_pack_id", params.game_pack_id);
+    if (params?.kind) query.set("kind", params.kind);
+    if (params?.q) query.set("q", params.q);
+    if (params?.limit !== undefined) query.set("limit", String(params.limit));
+    if (params?.offset !== undefined) query.set("offset", String(params.offset));
+    const suffix = query.toString();
+    return request<MediaAsset[]>("GET", suffix ? `/api/v1/assets?${suffix}` : "/api/v1/assets");
+  },
+  assetContentUrl: (assetId: string): string => `/api/v1/assets/${encodeURIComponent(assetId)}/content`,
+  fetchAssetText: async (contentUrl: string): Promise<string> => {
+    const response = await fetch(contentUrl, { credentials: "same-origin" });
+    if (!response.ok) {
+      throw new ApiError(response.status, null);
+    }
+    return response.text();
+  },
 };

@@ -4,16 +4,17 @@ import { RequireAuth } from "./auth";
 import { CourseOverviewPage } from "./pages/CourseOverviewPage";
 import {
   AssessmentsPage,
+  AssetLibraryPage,
   CurriculumPage,
   ExportPage,
   GlobalHistoryPage,
   HistoryPage,
   LessonPage,
   LessonPickerPage,
-  LessonVideoPlaceholderPage,
   PreviewPage,
   ReviewListPage,
   ReviewPage,
+  VideoWorkspacePage,
 } from "./pages/CourseSubPages";
 import { CourseWizardPage } from "./pages/CourseWizardPage";
 import { GenerationMonitorPage } from "./pages/GenerationMonitorPage";
@@ -30,6 +31,10 @@ export function App() {
       <Route
         path="/review"
         element={<RequireAuth>{(user) => <ReviewListPage user={user} />}</RequireAuth>}
+      />
+      <Route
+        path="/assets"
+        element={<RequireAuth>{(user) => <AssetLibraryPage user={user} />}</RequireAuth>}
       />
       <Route
         path="/history"
@@ -65,7 +70,11 @@ export function App() {
       />
       <Route
         path="/courses/:courseId/lessons/:lessonId/video"
-        element={<RequireAuth>{(user) => <LessonVideoPlaceholderPage user={user} />}</RequireAuth>}
+        element={<RequireAuth>{(user) => <VideoWorkspacePage user={user} />}</RequireAuth>}
+      />
+      <Route
+        path="/courses/:courseId/videos"
+        element={<RequireAuth>{(user) => <VideoWorkspacePage user={user} />}</RequireAuth>}
       />
       <Route
         path="/courses/:courseId/assessments"
