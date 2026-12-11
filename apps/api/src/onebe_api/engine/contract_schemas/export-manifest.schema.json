@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Course export manifest",
+  "description": "Manifest written to manifest.json inside every exported ONEBE ZIP package (E14-S01, E14-S03).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "export_id",
+    "course_id",
+    "course_version",
+    "exported_at",
+    "game_pack",
+    "course",
+    "assessments",
+    "files",
+    "counts",
+    "non_affiliation_notice"
+  ],
+  "$defs": {
+    "relativePath": {
+      "description": "Relative archive path using forward slashes; forbids leading slashes and '..' traversal segments.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 260,
+      "pattern": "^(?:[A-Za-z0-9_][A-Za-z0-9._-]*/)*[A-Za-z0-9_][A-Za-z0-9._-]*$"
+    },
+    "sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "manifestFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "kind", "mime_type", "size_bytes", "sha256"],
+      "properties": {
+        "path": { "$ref": "#/$defs/relativePath" },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "notice",
+            "lesson_markdown",
+            "lesson_html",
+            "handout_pdf",
+            "slide_deck_pptx",
+            "slide_deck_pdf",
+            "video_mp4",
+            "subtitles_vtt",
+            "audio_wav",
+            "diagram_svg",
+            "thumbnail_course",
+            "thumbnail_lesson",
+            "telemetry_json"
+          ]
+        },
+        "mime_type": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9.+_-]+/[a-z0-9.+_-]+$"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sha256": { "$ref": "#/$defs/sha256Hex" }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lessons",
+        "assessments",
+        "handouts_pdf",
+        "slide_decks_pptx",
+        "slide_decks_pdf",
+        "videos_mp4",
+        "subtitles_vtt",
+        "diagrams_svg",
+        "thumbnails_png"
+      ],
+      "properties": {
+        "lessons": { "type": "integer", "minimum": 0 },
+        "assessments": { "type": "integer", "minimum": 0 },
+        "handouts_pdf": { "type": "integer", "minimum": 0 },
+        "slide_decks_pptx": { "type": "integer", "minimum": 0 },
+        "slide_decks_pdf": { "type": "integer", "minimum": 0 },
+        "videos_mp4": { "type": "integer", "minimum": 0 },
+        "subtitles_vtt": { "type": "integer", "minimum": 0 },
+        "diagrams_svg": { "type": "integer", "minimum": 0 },
+        "thumbnails_png": { "type": "integer", "minimum": 0 }
+      }
+    }
+  },
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "export_id": { "$ref": "common.schema.json#/$defs/id" },
+    "course_id": { "$ref": "common.schema.json#/$defs/id" },
+    "course_version": { "type": "integer", "minimum": 1 },
+    "exported_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "game_pack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "patch_version", "trademark_notice"],
+      "properties": {
+        "id": { "$ref": "common.schema.json#/$defs/gamePackId" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "\\S" },
+        "patch_version": { "$ref": "common.schema.json#/$defs/patchVersion" },
+        "trademark_notice": { "type": "string", "minLength": 1, "maxLength": 500, "pattern": "\\S" }
+      }
+    },
+    "course": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "topic", "skill_level", "language", "status", "objectives", "modules"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 140, "pattern": "\\S" },
+        "topic": { "$ref": "common.schema.json#/$defs/shortText" },
+        "skill_level": { "$ref": "common.schema.json#/$defs/skillLevel" },
+        "language": { "$ref": "common.schema.json#/$defs/language" },
+        "status": { "type": "string", "enum": ["approved", "exported"] },
+        "objectives": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "statement"],
+            "properties": {
+              "id": { "$ref": "common.schema.json#/$defs/objectiveId" },
+              "statement": { "$ref": "common.schema.json#/$defs/shortText" }
+            }
+          }
+        },
+        "modules": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "slides_pptx_path", "slides_pdf_path", "lessons"],
+            "properties": {
+              "id": { "$ref": "common.schema.json#/$defs/id" },
+              "title": { "type": "string", "minLength": 1, "maxLength": 140, "pattern": "\\S" },
+              "slides_pptx_path": { "$ref": "#/$defs/relativePath" },
+              "slides_pdf_path": { "$ref": "#/$defs/relativePath" },
+              "lessons": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "title",
+                    "markdown_path",
+                    "html_path",
+                    "handout_pdf_path",
+                    "assessment_ids",
+                    "verified_source_ids"
+                  ],
+                  "properties": {
+                    "id": { "$ref": "common.schema.json#/$defs/id" },
+                    "title": { "type": "string", "minLength": 1, "maxLength": 140, "pattern": "\\S" },
+                    "markdown_path": { "$ref": "#/$defs/relativePath" },
+                    "html_path": { "$ref": "#/$defs/relativePath" },
+                    "handout_pdf_path": { "$ref": "#/$defs/relativePath" },
+                    "video_mp4_path": { "$ref": "#/$defs/relativePath" },
+                    "subtitles_vtt_path": { "$ref": "#/$defs/relativePath" },
+                    "audio_wav_path": { "$ref": "#/$defs/relativePath" },
+                    "thumbnail_png_path": { "$ref": "#/$defs/relativePath" },
+                    "assessment_ids": {
+                      "type": "array",
+                      "items": { "$ref": "common.schema.json#/$defs/id" }
+                    },
+                    "verified_source_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80,
+                        "pattern": "\\S"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "assessments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "module_id", "type", "prompt", "objective_ids"],
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/id" },
+          "module_id": { "$ref": "common.schema.json#/$defs/id" },
+          "lesson_id": {
+            "anyOf": [
+              { "$ref": "common.schema.json#/$defs/id" },
+              { "type": "null" }
+            ]
+          },
+          "type": {
+            "type": "string",
+            "enum": ["multiple_choice", "multiple_select", "true_false", "short_answer", "assignment"]
+          },
+          "prompt": { "$ref": "common.schema.json#/$defs/shortText" },
+          "objective_ids": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "$ref": "common.schema.json#/$defs/objectiveId" }
+          }
+        }
+      }
+    },
+    "files": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/manifestFile" }
+    },
+    "counts": { "$ref": "#/$defs/counts" },
+    "non_affiliation_notice": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000,
+      "pattern": "\\S"
+    }
+  }
+}

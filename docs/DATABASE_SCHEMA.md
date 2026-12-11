@@ -196,8 +196,8 @@ Indexes & constraints: `ix_run_steps_run_id (run_id)`, `ix_run_steps_status (sta
 ### 10. Procrastinate job queue (`procrastinate_*`)
 Migration 0002 installs the Procrastinate 3.12.0 schema unmodified (`apps/api/alembic/versions/sql/procrastinate_3.12.0_schema.sql`): tables `procrastinate_jobs`, `procrastinate_events`, `procrastinate_periodic_defers` and `procrastinate_workers`, with their types, functions and triggers. ONEBE code never queries them except to count due jobs in the worker's drain mode. Each job names one step (`onebe.engine.execute_step`) or the periodic sweep, on queue `engine`. Successful jobs are deleted by the worker. The downgrade removes every Procrastinate object.
 
-### 11. `export_jobs` (`0003_export_jobs`)
-Tracks export job requests once a course has passed Domain Reviewer approval (`E10-S03`, `E14-S01`).
+### 11. `export_jobs` (`0003_export_jobs`, `0005_phase6_export_and_settings`)
+Tracks export job requests and packaged ZIP artifacts once a course has passed Domain Reviewer approval (`E10-S03`, `E14-S01`).
 
 | Column | Type | Constraints | Notes |
 | --- | --- | --- | --- |
@@ -206,10 +206,36 @@ Tracks export job requests once a course has passed Domain Reviewer approval (`E
 | `course_version` | `integer` | NOT NULL | Course version exported |
 | `status` | `varchar(32)` | NOT NULL | `queued`, `running`, `succeeded`, `failed` |
 | `requested_by` | `varchar(72)` | FK -> `users.id` (`ON DELETE SET NULL`), NULLABLE | Requesting designer |
-| `download_url` | `text` | NULLABLE | Signed download link once ZIP packaging runs (Phase 6) |
-| `expires_at` | `timestamptz` | NULLABLE | Link expiration timestamp |
+| `download_url` | `text` | NULLABLE | Relative download endpoint `/api/v1/exports/{id}/download` (`0005`) |
+| `storage_key` | `text` | NULLABLE | Object storage key `exports/{course_id}/{export_id}.zip` (`0005`) |
+| `size_bytes` | `integer` | NULLABLE | ZIP byte length (`0005`) |
+| `sha256` | `varchar(64)` | NULLABLE | SHA-256 hex digest of the packaged ZIP (`0005`) |
+| `manifest_summary` | `jsonb` | NULLABLE | Export manifest asset counts (`0005`) |
+| `error` | `text` | NULLABLE | Failure detail if export assembly fails (`0005`) |
+| `expires_at` | `timestamptz` | NULLABLE | Link expiration timestamp (7 days from creation) |
 | `created_at` | `timestamptz` | NOT NULL | UTC creation timestamp |
 | `updated_at` | `timestamptz` | NOT NULL | UTC last update timestamp |
 
 Indexes: `ix_export_jobs_course_id (course_id)`, `ix_export_jobs_status (status)`.
+
+### 12. `game_pack_overrides` (`0005_phase6_export_and_settings`)
+Admin enable/disable persistence overrides keyed by `pack_id` (`E20-S02`).
+
+| Column | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `pack_id` | `varchar(40)` | PK | Game pack slug (`bgmi`, `free-fire`, `valorant`) |
+| `enabled` | `boolean` | NOT NULL | Admin override for whether new courses may target this pack |
+| `updated_by` | `varchar(72)` | FK -> `users.id` (`ON DELETE SET NULL`), NULLABLE | Admin who updated the override |
+| `updated_at` | `timestamptz` | NOT NULL | UTC last update timestamp |
+
+### 13. `platform_settings` (`0005_phase6_export_and_settings`)
+Admin-configured operational settings such as model endpoint & monthly cost budget configuration (`E20-S03`).
+
+| Column | Type | Constraints | Notes |
+| --- | --- | --- | --- |
+| `key` | `varchar(64)` | PK | Setting namespace key (e.g. `model_config`) |
+| `value_doc` | `jsonb` | NOT NULL | Validated configuration JSON document |
+| `updated_by` | `varchar(72)` | FK -> `users.id` (`ON DELETE SET NULL`), NULLABLE | Admin who last updated the setting |
+| `updated_at` | `timestamptz` | NOT NULL | UTC last update timestamp |
+
 

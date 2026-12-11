@@ -31,6 +31,7 @@ REQUIRED_SCHEMAS = {
     "assessment-item",
     "storyboard-scene",
     "qa-report",
+    "export-manifest",
 }
 
 
@@ -105,6 +106,7 @@ EXPECTED_FAILURES: dict[str, tuple[str, str]] = {
     "course-plan.video-too-long.json": ("maximum", "$.media_plan.target_video_minutes"),
     "course.bad-objective-id.json": ("pattern", "$.frame.objectives[0].id"),
     "course.in-review-without-content.json": ("required", "$"),
+    "export-manifest.traversal-path.json": ("pattern", "$.files[0].path"),
     "game-pack.empty-maps.json": ("minItems", "$.real_map_and_location_names.maps"),
     "game-pack.named-expert-role-as-name.json": ("not", "$.knowledge_base[0].source.name"),
     "game-pack.named-expert-without-name.json": ("required", "$.knowledge_base[0].source"),

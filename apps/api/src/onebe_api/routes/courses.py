@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 
 from onebe_api.courses import CourseService, get_course_service
 from onebe_api.csrf import verify_csrf
+from onebe_api.export_service import ExportService, get_export_service
 from onebe_api.security import ALL_ROLES, Role, User, require_roles
 
 router = APIRouter(prefix="/api/v1/courses", tags=["courses"])
@@ -310,6 +311,15 @@ def submit_for_review(
     return courses.submit_for_review(course_id, actor=actor)
 
 
+@router.get("/{course_id}/exports", response_model=list[dict[str, Any]])
+def list_course_exports(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    _: Annotated[User, Depends(require_roles(*ALL_ROLES))],
+    exports: Annotated[ExportService, Depends(get_export_service)],
+) -> list[dict[str, Any]]:
+    return exports.list_course_exports(course_id)
+
+
 @router.post(
     "/{course_id}/exports",
     response_model=dict[str, Any],
@@ -320,5 +330,6 @@ def start_export(
     course_id: Annotated[str, Path(pattern=ID_PATTERN)],
     actor: Annotated[User, Depends(require_roles(Role.DESIGNER))],
     courses: Annotated[CourseService, Depends(get_course_service)],
+    exports: Annotated[ExportService, Depends(get_export_service)],
 ) -> dict[str, Any]:
-    return courses.start_export(course_id, actor=actor)
+    return exports.start_export(course_id, actor=actor, course_sync=courses.sync_finished_runs)

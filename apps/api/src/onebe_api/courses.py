@@ -61,7 +61,6 @@ from onebe_api.models import (
     AssessmentItemRow,
     CourseRow,
     CourseVersionRow,
-    ExportJobRow,
     LessonRow,
     MediaAssetRow,
     RunRow,
@@ -440,6 +439,10 @@ class CourseService:
                 [{"path": "game", "message": f"Unknown or disabled game pack: {game_id}"}],
             )
         return pack
+
+    def sync_finished_runs(self, course_id: str) -> None:
+        """Public helper ensuring finished workflow runs are materialized before state checks."""
+        self._sync_finished_runs(course_id)
 
     def _sync_finished_runs(self, course_id: str) -> None:
         """Idempotently materialize any terminal runs not yet synced to course rows."""
@@ -2428,61 +2431,6 @@ class CourseService:
             )
             session.commit()
         return self.get_course(course_id)
-
-    def start_export(self, course_id: str, *, actor: User) -> dict[str, Any]:
-        self._sync_finished_runs(course_id)
-        now = utcnow()
-        with self._factory() as session:
-            course = session.execute(
-                select(CourseRow).where(CourseRow.id == course_id).with_for_update()
-            ).scalar_one_or_none()
-            if course is None:
-                raise CourseNotFoundError(course_id)
-            self._require_no_active_run(session, course_id)
-            if course.status != "approved":
-                raise CourseStateError(
-                    "Course must be approved by a Domain Reviewer before export (PRD §8)."
-                )
-            job = ExportJobRow(
-                id=new_id("exp"),
-                course_id=course.id,
-                course_version=course.version,
-                status="queued",
-                requested_by=actor.id,
-                download_url=None,
-                expires_at=None,
-                created_at=now,
-                updated_at=now,
-            )
-            session.add(job)
-            session.add(
-                build_entry(
-                    action="export.requested",
-                    target_kind="export",
-                    target_id=job.id,
-                    actor_id=actor.id,
-                    actor_email=actor.email,
-                    details={"course_id": course.id, "course_version": course.version},
-                )
-            )
-            session.commit()
-            return {"id": job.id, "course_id": job.course_id, "status": job.status}
-
-    def get_export(self, export_id: str) -> dict[str, Any]:
-        with self._factory() as session:
-            job = session.get(ExportJobRow, export_id)
-            if job is None:
-                raise ExportNotFoundError(export_id)
-            out: dict[str, Any] = {
-                "id": job.id,
-                "course_id": job.course_id,
-                "status": job.status,
-            }
-            if job.download_url:
-                out["download_url"] = job.download_url
-            if job.expires_at is not None:
-                out["expires_at"] = _iso_utc(job.expires_at)
-            return out
 
 
 def get_course_service(request: Request) -> CourseService:
