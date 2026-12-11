@@ -2,7 +2,7 @@
 
 ONEBE uses PostgreSQL 16 as its single operational data store (ADR 0003), managed through SQLAlchemy 2.0 ORM models (`apps/api/src/onebe_api/models.py`) and versioned Alembic migrations (`apps/api/alembic/versions/`).
 
-When `ONEBE_DATABASE_URL` is unset (unit tests and zero-setup local runs), the API starts against an ephemeral in-memory SQLite database created from the same SQLAlchemy metadata. Every JSONB column uses `JSON().with_variant(JSONB(), "postgresql")`.
+When `ONEBE_DATABASE_URL` is unset (unit tests and zero-setup local runs), the API starts against an ephemeral in-memory SQLite database created from the same SQLAlchemy metadata. Every JSON document column uses `JSON().with_variant(JSONB(), "postgresql")`.
 
 ## Migration commands
 
@@ -17,7 +17,7 @@ uv run --directory apps/api python -m onebe_api.cli downgrade --target -1
 uv run --directory apps/api python -m onebe_api.cli seed-admin --email admin@example.com --name "GG Life Admin"
 ```
 
-Every migration is verified in CI (`apps/api/tests/test_db_integration.py`) against a real PostgreSQL 16 database by running `upgrade head` → `downgrade base` → `upgrade head`.
+Every migration is verified in CI (`apps/api/tests/test_db_integration.py`) against a real PostgreSQL 16 database by running `upgrade head` -> `downgrade base` -> `upgrade head`, and `alembic.autogenerate.compare_metadata` is tested to confirm zero schema drift between `0001_initial_schema.py` and `models.py`.
 
 ## Tables (`0001_initial_schema`)
 
@@ -26,9 +26,9 @@ Allow-listed internal users, their roles, and their bound Google OIDC subject (`
 
 | Column | Type | Constraints | Notes |
 | --- | --- | --- | --- |
-| `id` | `varchar(80)` | PK | Prefixed id (`usr_...`) |
-| `email` | `varchar(320)` | UNIQUE, NOT NULL, indexed | Stored lowercase |
-| `google_sub` | `varchar(255)` | UNIQUE, NULLABLE, indexed | Bound on first verified Google sign-in; stable identifier |
+| `id` | `varchar(72)` | PK | Prefixed ULID (`usr_...`) |
+| `email` | `varchar(320)` | NOT NULL, unique index `ix_users_email` | Stored lowercase |
+| `google_sub` | `varchar(255)` | NULLABLE, unique constraint `uq_users_google_sub` | Bound on first verified Google sign-in; stable identifier |
 | `display_name` | `varchar(120)` | NOT NULL | User-facing name |
 | `roles` | `jsonb` | NOT NULL | Non-empty list of roles (`admin`, `designer`, `reviewer`, `viewer`) |
 | `active` | `boolean` | NOT NULL, default `true` | Deactivating revokes all active sessions |
@@ -36,125 +36,145 @@ Allow-listed internal users, their roles, and their bound Google OIDC subject (`
 | `updated_at` | `timestamptz` | NOT NULL | UTC last update timestamp |
 | `last_login_at` | `timestamptz` | NULLABLE | Updated on sign-in |
 
+Indexes & constraints: unique index `ix_users_email (email)`, unique constraint `uq_users_google_sub (google_sub)`.
+
 ### 2. `sessions`
 Server-side opaque sessions (`ADR 0008`).
 
 | Column | Type | Constraints | Notes |
 | --- | --- | --- | --- |
 | `token_hash` | `varchar(64)` | PK | SHA-256 hex digest of the opaque `onebe_session` cookie token |
-| `user_id` | `varchar(80)` | FK → `users.id` (`ON DELETE CASCADE`), indexed | Owner account |
+| `user_id` | `varchar(72)` | FK -> `users.id` (`ON DELETE CASCADE`), NOT NULL | Owner account |
 | `created_at` | `timestamptz` | NOT NULL | Session creation time |
 | `last_seen_at` | `timestamptz` | NOT NULL | Idle expiry reference |
-| `expires_at` | `timestamptz` | NOT NULL, indexed | Absolute expiry deadline |
+| `expires_at` | `timestamptz` | NOT NULL | Absolute expiry deadline |
+
+Indexes: `ix_sessions_user_id (user_id)`, `ix_sessions_expires_at (expires_at)`.
 
 ### 3. `audit_logs`
 Append-only security and workflow audit trail (`PRD §12`, `E03-S03`).
 
 | Column | Type | Constraints | Notes |
 | --- | --- | --- | --- |
-| `id` | `varchar(80)` | PK | Prefixed id (`aud_...`) |
-| `actor_id` | `varchar(80)` | FK → `users.id` (`ON DELETE SET NULL`), NULLABLE, indexed | Acting user (null for CLI/unauthenticated refusals) |
+| `id` | `varchar(72)` | PK | Prefixed ULID (`aud_...`) |
+| `actor_id` | `varchar(72)` | FK -> `users.id` (`ON DELETE SET NULL`), NULLABLE | Acting user (null for CLI or unauthenticated refusals) |
 | `actor_email` | `varchar(320)` | NULLABLE | Preserved snapshot even if actor is later edited |
-| `action` | `varchar(80)` | NOT NULL, indexed | E.g. `auth.sign_in`, `auth.sign_in_refused`, `auth.sign_out`, `auth.email_changed`, `user.invited`, `user.updated`, `user.admin_seeded` |
-| `target_kind` | `varchar(40)` | NOT NULL | E.g. `user`, `course`, `run`, `game_pack` |
-| `target_id` | `varchar(80)` | NULLABLE | Affected entity id |
+| `action` | `varchar(80)` | NOT NULL | E.g. `auth.sign_in`, `auth.sign_in_refused`, `auth.sign_out`, `auth.email_changed`, `auth.email_change_skipped`, `user.invited`, `user.updated`, `user.admin_seeded` |
+| `target_kind` | `varchar(48)` | NOT NULL | E.g. `user`, `course`, `run`, `game_pack` |
+| `target_id` | `varchar(120)` | NULLABLE | Affected entity id |
 | `details` | `jsonb` | NOT NULL | Structured non-secret context |
-| `created_at` | `timestamptz` | NOT NULL, indexed | UTC event timestamp |
+| `created_at` | `timestamptz` | NOT NULL | UTC event timestamp |
+
+Indexes: `ix_audit_logs_actor_id (actor_id)`, `ix_audit_logs_action (action)`, `ix_audit_logs_created_at (created_at)`.
 
 ### 4. `courses`
-Course records, inputs, approved plan, current generated frame, and optimistic concurrency version (`E03-S05`, `E05`).
+Course records, validated seven inputs, editable plan, generated course document, QA report, and optimistic concurrency version (`E03-S05`, `E05`).
 
 | Column | Type | Constraints | Notes |
 | --- | --- | --- | --- |
-| `id` | `varchar(80)` | PK | Prefixed id (`crs_...`) |
-| `game_pack_id` | `varchar(40)` | NOT NULL, indexed | E.g. `bgmi`, `free_fire`, `valorant` |
-| `game_patch_version` | `varchar(80)` | NOT NULL | Captured from the Game Pack at creation |
-| `topic` | `varchar(140)` | NOT NULL | Course topic from wizard |
-| `title` | `varchar(200)` | NULLABLE | Generated title once planned/framed |
-| `status` | `varchar(40)` | NOT NULL, indexed | Lifecycle status (`draft`, `planned`, `generating`, `generated`, `in_review`, `approved`, `rejected`, `exported`) |
-| `inputs` | `jsonb` | NOT NULL | Validated 7-input contract (`course-inputs.schema.json`) |
-| `plan` | `jsonb` | NULLABLE | Validated editable `CoursePlan` (`course-plan.schema.json`) |
-| `frame` | `jsonb` | NULLABLE | Course overview, modules, objectives, bibliography |
-| `qa_report` | `jsonb` | NULLABLE | Latest deterministic QA report (`qa-report.schema.json`) |
+| `id` | `varchar(72)` | PK | Prefixed ULID (`crs_...`) |
+| `game` | `varchar(64)` | NOT NULL | Game pack slug (e.g. `bgmi`, `free-fire`, `valorant`) |
+| `game_patch_version` | `varchar(64)` | NOT NULL | Captured from the Game Pack at creation |
+| `topic` | `varchar(240)` | NOT NULL | Course topic from wizard |
+| `title` | `varchar(240)` | NULLABLE | Generated title once framed |
+| `status` | `varchar(32)` | NOT NULL | Contract lifecycle status (`draft`, `planning`, `generating`, `in_review`, `changes_requested`, `approved`, `exported`, `failed`) |
 | `version` | `integer` | NOT NULL, default `1` | Monotonic optimistic-concurrency version |
-| `created_by` | `varchar(80)` | FK → `users.id` (`ON DELETE RESTRICT`), NOT NULL | Creator user id |
+| `input_doc` | `jsonb` | NOT NULL | Validated 7-input contract (`course-input.schema.json`) |
+| `plan_doc` | `jsonb` | NULLABLE | Validated editable `CoursePlan` (`course-plan.schema.json`) |
+| `course_doc` | `jsonb` | NULLABLE | Full validated `course.schema.json` document (frame, modules, meta) |
+| `qa_report_doc` | `jsonb` | NULLABLE | Latest deterministic QA report (`qa-report.schema.json`) |
+| `created_by` | `varchar(72)` | FK -> `users.id` (`ON DELETE SET NULL`), NULLABLE | Creator user id |
 | `created_at` | `timestamptz` | NOT NULL | UTC creation timestamp |
-| `updated_at` | `timestamptz` | NOT NULL, indexed | UTC last update timestamp |
+| `updated_at` | `timestamptz` | NOT NULL | UTC last update timestamp |
+
+Indexes: `ix_courses_game (game)`, `ix_courses_status (status)`, `ix_courses_updated_at (updated_at)`.
 
 ### 5. `course_versions`
 Immutable snapshots taken on plan edits, generation runs, manual edits, and review transitions (`E03-S05`, `E09-S04`).
 
 | Column | Type | Constraints | Notes |
 | --- | --- | --- | --- |
-| `id` | `varchar(80)` | PK | Prefixed id (`ver_...`) |
-| `course_id` | `varchar(80)` | FK → `courses.id` (`ON DELETE CASCADE`), NOT NULL | Parent course |
-| `version` | `integer` | NOT NULL | Unique together with `course_id` |
-| `reason` | `varchar(120)` | NOT NULL | Why this snapshot was taken |
+| `id` | `integer` | PK, autoincrement | Surrogate version row id |
+| `course_id` | `varchar(72)` | FK -> `courses.id` (`ON DELETE CASCADE`), NOT NULL | Parent course |
+| `version` | `integer` | NOT NULL | Course version number |
 | `snapshot` | `jsonb` | NOT NULL | Full serialized course state |
-| `created_by` | `varchar(80)` | FK → `users.id` (`ON DELETE SET NULL`), NULLABLE | Author or system |
+| `actor_id` | `varchar(72)` | FK -> `users.id` (`ON DELETE SET NULL`), NULLABLE | Author or null for system |
+| `reason` | `varchar(120)` | NOT NULL | Why this snapshot was taken |
 | `created_at` | `timestamptz` | NOT NULL | UTC timestamp |
+
+Indexes & constraints: `ix_course_versions_course_id (course_id)`, unique constraint `uq_course_versions_num (course_id, version)`.
 
 ### 6. `lessons`
 Generated and edited lessons belonging to a course (`lesson.schema.json`).
 
 | Column | Type | Constraints | Notes |
 | --- | --- | --- | --- |
-| `id` | `varchar(80)` | PK | Prefixed id (`les_...`) |
-| `course_id` | `varchar(80)` | FK → `courses.id` (`ON DELETE CASCADE`), NOT NULL, indexed | Parent course |
-| `module_id` | `varchar(80)` | NOT NULL, indexed | Owning module id |
-| `order_index` | `integer` | NOT NULL | Display ordering within module |
-| `title` | `varchar(200)` | NOT NULL | Lesson title |
-| `payload` | `jsonb` | NOT NULL | Full validated `lesson.schema.json` document |
+| `id` | `varchar(72)` | PK | Prefixed ULID (`les_...`) |
+| `course_id` | `varchar(72)` | FK -> `courses.id` (`ON DELETE CASCADE`), NOT NULL | Parent course |
+| `module_id` | `varchar(72)` | NOT NULL | Owning module id |
+| `order_index` | `integer` | NOT NULL, default `0` | Display ordering within module |
 | `version` | `integer` | NOT NULL, default `1` | Optimistic-concurrency version |
-| `created_at` | `timestamptz` | NOT NULL | UTC timestamp |
+| `doc` | `jsonb` | NOT NULL | Full validated `lesson.schema.json` document |
 | `updated_at` | `timestamptz` | NOT NULL | UTC timestamp |
+
+Indexes: `ix_lessons_course_id (course_id)`, `ix_lessons_course_order (course_id, module_id, order_index)`.
 
 ### 7. `assessment_items`
 Quizzes and assignments linked to modules, lessons, and learning objectives (`assessment-item.schema.json`).
 
 | Column | Type | Constraints | Notes |
 | --- | --- | --- | --- |
-| `id` | `varchar(80)` | PK | Prefixed id (`itm_...`) |
-| `course_id` | `varchar(80)` | FK → `courses.id` (`ON DELETE CASCADE`), NOT NULL, indexed | Parent course |
-| `module_id` | `varchar(80)` | NOT NULL, indexed | Owning module id |
-| `lesson_id` | `varchar(80)` | NULLABLE | Optional owning lesson id |
-| `item_type` | `varchar(32)` | NOT NULL | `mcq`, `short_answer`, `assignment`, `scenario` |
-| `payload` | `jsonb` | NOT NULL | Full validated `assessment-item.schema.json` document |
+| `id` | `varchar(72)` | PK | Prefixed ULID (`itm_...`) |
+| `course_id` | `varchar(72)` | FK -> `courses.id` (`ON DELETE CASCADE`), NOT NULL | Parent course |
+| `module_id` | `varchar(72)` | NOT NULL | Owning module id |
+| `lesson_id` | `varchar(72)` | NULLABLE | Optional owning lesson id |
+| `order_index` | `integer` | NOT NULL, default `0` | Display ordering within module |
 | `version` | `integer` | NOT NULL, default `1` | Optimistic-concurrency version |
-| `created_at` | `timestamptz` | NOT NULL | UTC timestamp |
+| `doc` | `jsonb` | NOT NULL | Full validated `assessment-item.schema.json` document |
 | `updated_at` | `timestamptz` | NOT NULL | UTC timestamp |
+
+Indexes: `ix_assessment_items_course_id (course_id)`, `ix_assessment_course_order (course_id, module_id, order_index)`.
 
 ### 8. `runs`
 Durable generation, planning, and regeneration workflow runs (`ADR 0004`, `E06-S01`).
 
 | Column | Type | Constraints | Notes |
 | --- | --- | --- | --- |
-| `id` | `varchar(80)` | PK | Prefixed id (`run_...`) |
-| `course_id` | `varchar(80)` | FK → `courses.id` (`ON DELETE CASCADE`), NOT NULL, indexed | Target course |
+| `id` | `varchar(72)` | PK | Prefixed ULID (`run_...`) |
+| `course_id` | `varchar(72)` | FK -> `courses.id` (`ON DELETE CASCADE`), NOT NULL | Target course |
 | `kind` | `varchar(32)` | NOT NULL | `plan`, `full`, `regeneration` |
-| `status` | `varchar(32)` | NOT NULL, indexed | `queued`, `running`, `succeeded`, `failed`, `cancelled` |
-| `triggered_by` | `varchar(80)` | FK → `users.id` (`ON DELETE SET NULL`), NULLABLE | Initiating user |
+| `status` | `varchar(32)` | NOT NULL | `queued`, `running`, `succeeded`, `failed`, `cancelled` |
+| `started_by` | `varchar(72)` | FK -> `users.id` (`ON DELETE SET NULL`), NULLABLE | Initiating user |
+| `target_kind` | `varchar(32)` | NULLABLE | Regeneration target kind (e.g. `lesson`, `module`, `assessment_item`) |
+| `target_id` | `varchar(72)` | NULLABLE | Regeneration target id |
+| `instructions` | `text` | NULLABLE | Optional regeneration instructions |
 | `telemetry` | `jsonb` | NOT NULL | Aggregated `tokens_in`, `tokens_out`, `gpu_seconds`, `render_seconds`, `wall_seconds`, `estimated_cost_usd` |
-| `error` | `text` | NULLABLE | Terminal failure summary if failed |
-| `created_at` | `timestamptz` | NOT NULL, indexed | UTC timestamp |
-| `updated_at` | `timestamptz` | NOT NULL | UTC timestamp |
+| `created_at` | `timestamptz` | NOT NULL | UTC creation timestamp |
+| `started_at` | `timestamptz` | NULLABLE | UTC execution start timestamp |
+| `finished_at` | `timestamptz` | NULLABLE | UTC completion timestamp |
+
+Indexes: `ix_runs_course_id (course_id)`, `ix_runs_status (status)`, `ix_runs_created_at (created_at)`.
 
 ### 9. `run_steps`
 Persisted DAG steps inside a run, enabling retries, lease recovery, and crash resume without repeating succeeded work (`ADR 0004`, `E06-S01`, `E06-S04`, `E06-S05`).
 
 | Column | Type | Constraints | Notes |
 | --- | --- | --- | --- |
-| `id` | `varchar(80)` | PK | Prefixed id (`stp_...`) |
-| `run_id` | `varchar(80)` | FK → `runs.id` (`ON DELETE CASCADE`), NOT NULL, indexed | Parent run |
-| `step_key` | `varchar(80)` | NOT NULL | Unique per `run_id` |
-| `agent` | `varchar(40)` | NOT NULL | Runtime agent name |
-| `order_index` | `integer` | NOT NULL | Execution order |
+| `id` | `integer` | PK, autoincrement | Surrogate step row id |
+| `run_id` | `varchar(72)` | FK -> `runs.id` (`ON DELETE CASCADE`), NOT NULL | Parent run |
+| `step_key` | `varchar(120)` | NOT NULL | Unique step key within `run_id` |
+| `agent` | `varchar(48)` | NOT NULL | Runtime agent name |
+| `order_index` | `integer` | NOT NULL, default `0` | Execution order |
 | `depends_on` | `jsonb` | NOT NULL | List of upstream `step_key` values |
 | `status` | `varchar(32)` | NOT NULL | `pending`, `running`, `succeeded`, `failed`, `skipped` |
-| `attempts` | `integer` | NOT NULL, default `0` | Retry counter |
-| `lease_expires_at` | `timestamptz` | NULLABLE | Lease timeout for crashed workers |
-| `output` | `jsonb` | NULLABLE | Schema-validated step output |
-| `telemetry` | `jsonb` | NOT NULL | Step-level token, latency, and cost metrics |
+| `attempts` | `integer` | NOT NULL, default `0` | Attempt counter |
+| `max_attempts` | `integer` | NOT NULL, default `3` | Retry limit |
+| `input_hash` | `varchar(64)` | NULLABLE | Deterministic hash of step inputs |
+| `output_doc` | `jsonb` | NULLABLE | Schema-validated step output |
 | `error` | `text` | NULLABLE | Last failure message |
+| `telemetry` | `jsonb` | NOT NULL | Step-level token, latency, and cost metrics |
+| `lease_expires_at` | `timestamptz` | NULLABLE | Lease timeout for crashed workers |
 | `started_at` | `timestamptz` | NULLABLE | UTC start time |
 | `finished_at` | `timestamptz` | NULLABLE | UTC finish time |
+
+Indexes & constraints: `ix_run_steps_run_id (run_id)`, `ix_run_steps_status (status)`, unique constraint `uq_run_steps_key (run_id, step_key)`.

@@ -4,9 +4,10 @@ info:
   version: 0.2.0-draft
   summary: Internal API for the GG Life course generation tool.
   description: |
-    **Draft (Phase 1).** First version of the ONEBE HTTP API. Endpoints beyond `/health` and the
-    auth session are not implemented yet. They are drafted here so workstreams can build against
-    one contract. Request and response bodies reuse the JSON Schemas in `./schemas/`.
+    **Draft (Phase 3.1).** ONEBE HTTP API contract (`0.2.0-draft`). System, authentication
+    (dev sign-in and Google OIDC with PKCE), user allow-list management, and audit log endpoints
+    are implemented; remaining course, generation, review and export endpoints are implemented
+    incrementally across Phase 3–5. Request and response bodies reuse the JSON Schemas in `./schemas/`.
 
     Conventions:
     - JSON bodies, snake_case fields, ISO 8601 UTC timestamps.
@@ -136,6 +137,11 @@ paths:
         "302":
           description: Redirect to Google OIDC authorization endpoint.
         "404": { $ref: "#/components/responses/NotFound" }
+        "503":
+          description: Google sign-in is not configured or OIDC discovery is unreachable.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
   /api/v1/auth/google/callback:
     get:
       tags: [auth]
@@ -157,6 +163,11 @@ paths:
           description: Redirect to the application or refusal screen.
         "400": { $ref: "#/components/responses/ValidationError" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "503":
+          description: Google sign-in is not configured.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
   /api/v1/users:
     get:
       tags: [admin]
@@ -232,6 +243,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AuditLogPage" }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v1/game-packs:

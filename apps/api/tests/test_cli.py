@@ -5,9 +5,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.runtime.migration import MigrationContext
 
 from onebe_api import cli
 from onebe_api.db import get_engine
+from onebe_api.models import Base
 
 
 def test_cli_migrate_seed_admin_and_downgrade(
@@ -22,6 +25,17 @@ def test_cli_migrate_seed_admin_and_downgrade(
 
     assert cli.main(["migrate"]) == 0
     assert "migrated to head" in capsys.readouterr().out
+
+    # Confirm Alembic migration matches SQLAlchemy models with zero metadata drift.
+    with get_engine(db_url).connect() as conn:
+        ctx = MigrationContext.configure(conn)
+        assert compare_metadata(ctx, Base.metadata) == []
+
+    # Invalid email or blank name is rejected by seed-admin.
+    with pytest.raises(ValueError, match="valid email"):
+        cli.seed_admin_command(email="not-an-email", name="Admin")
+    with pytest.raises(ValueError, match="display_name"):
+        cli.seed_admin_command(email="valid@gglife.in", name="   ")
 
     assert cli.main(["seed-admin", "--email", "Lead@GGLife.in", "--name", "Lead Admin"]) == 0
     first_out = capsys.readouterr().out

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 
 from fastapi import HTTPException, Request, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from onebe_api.audit import AuditService
@@ -13,9 +15,19 @@ from onebe_api.models import UserRow, new_id, utcnow
 from onebe_api.oidc import OIDCIdentity
 from onebe_api.security import Role, SessionBackend, User
 
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
 
 def normalize_email(email: str) -> str:
     return email.strip().lower()
+
+
+def validate_email_address(email: str) -> str:
+    cleaned = normalize_email(email)
+    if len(cleaned) > 320 or not _EMAIL_RE.match(cleaned):
+        msg = "Must be a valid email address"
+        raise ValueError(msg)
+    return cleaned
 
 
 def _email_domain(email: str) -> str:
@@ -74,7 +86,10 @@ class UserService:
 
     def seed_admin(self, *, email: str, display_name: str) -> UserRow:
         """Idempotently seed or promote the first Admin account (ADR 0008 CLI)."""
-        norm = normalize_email(email)
+        norm = validate_email_address(email)
+        clean_name = display_name.strip()
+        if not clean_name or len(clean_name) > 120:
+            raise ValueError("display_name must be 1 to 120 non-whitespace characters")
         if not self._check_domain(norm):
             raise ValueError(f"Email domain for {norm} is not in ONEBE_ALLOWED_EMAIL_DOMAINS")
         now = utcnow()
@@ -85,7 +100,7 @@ class UserService:
                     id=new_id("usr"),
                     email=norm,
                     google_sub=None,
-                    display_name=display_name.strip(),
+                    display_name=clean_name,
                     roles=[Role.ADMIN.value],
                     active=True,
                     created_at=now,
@@ -98,7 +113,7 @@ class UserService:
                 roles = set(row.roles)
                 roles.add(Role.ADMIN.value)
                 row.roles = [r.value for r in Role if r.value in roles]
-                row.display_name = display_name.strip()
+                row.display_name = clean_name
                 row.active = True
                 row.updated_at = now
                 action = "user.admin_updated"
@@ -151,7 +166,13 @@ class UserService:
                 last_login_at=None,
             )
             db.add(row)
-            db.commit()
+            try:
+                db.commit()
+            except IntegrityError as exc:
+                db.rollback()
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT, "A user with this email is already listed"
+                ) from exc
             db.refresh(row)
         self._audit.record(
             action="user.invited",
@@ -278,6 +299,7 @@ class UserService:
 
         now = utcnow()
         email_changed: tuple[str, str, str] | None = None
+        email_collision: tuple[str, str, str] | None = None
         with self._factory() as db:
             # Match on stable Google sub first (ADR 0008: emails can change or be reassigned).
             row = db.scalar(select(UserRow).where(UserRow.google_sub == identity.sub))
@@ -296,6 +318,8 @@ class UserService:
                         if collision is None:
                             email_changed = (row.id, row.email, email)
                             row.email = email
+                        else:
+                            email_collision = (row.id, row.email, email)
                     row.last_login_at = now
                     row.updated_at = now
                     db.commit()
@@ -345,6 +369,20 @@ class UserService:
                 actor_id=uid,
                 actor_email=new_email,
                 details={"old_email": old_email, "new_email": new_email},
+            )
+        elif email_collision is not None:
+            uid, old_email, attempted_email = email_collision
+            self._audit.record(
+                action="auth.email_change_skipped",
+                target_kind="user",
+                target_id=uid,
+                actor_id=uid,
+                actor_email=old_email,
+                details={
+                    "old_email": old_email,
+                    "attempted_email": attempted_email,
+                    "reason": "email_collision",
+                },
             )
 
         self._audit.record(

@@ -33,10 +33,9 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("last_login_at", sa.DateTime(timezone=True), nullable=True),
-        sa.UniqueConstraint("email", name="uq_users_email"),
         sa.UniqueConstraint("google_sub", name="uq_users_google_sub"),
     )
-    op.create_index("ix_users_email", "users", ["email"], unique=False)
+    op.create_index("ix_users_email", "users", ["email"], unique=True)
 
     op.create_table(
         "sessions",

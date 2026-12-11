@@ -83,6 +83,33 @@ def _set_session_cookies(response: Response, *, session_id: str, settings: Setti
     )
 
 
+def _clear_oidc_cookie(response: Response, settings: Settings) -> None:
+    response.delete_cookie(
+        OIDC_STATE_COOKIE,
+        path=OIDC_COOKIE_PATH,
+        httponly=True,
+        secure=settings.secure_cookies,
+        samesite="lax",
+    )
+
+
+def _clear_session_cookies(response: Response, settings: Settings) -> None:
+    response.delete_cookie(
+        SESSION_COOKIE,
+        path="/",
+        httponly=True,
+        secure=settings.secure_cookies,
+        samesite="lax",
+    )
+    response.delete_cookie(
+        CSRF_COOKIE,
+        path="/",
+        httponly=False,
+        secure=settings.secure_cookies,
+        samesite="lax",
+    )
+
+
 def _get_oidc_client(request: Request) -> OIDCClientProtocol:
     client: OIDCClientProtocol | None = getattr(request.app.state, "oidc_client", None)
     if client is None:
@@ -135,7 +162,7 @@ def google_start(
     redirect = RedirectResponse(url=auth_url, status_code=status.HTTP_302_FOUND)
     redirect.set_cookie(
         OIDC_STATE_COOKIE,
-        sign_state_cookie(oidc_state, settings.session_secret),
+        sign_state_cookie(oidc_state, settings.signing_secret),
         httponly=True,
         secure=settings.secure_cookies,
         samesite="lax",
@@ -161,16 +188,27 @@ def google_callback(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
 
     if error:
-        audit.record(
-            action="auth.sign_in_refused",
-            target_kind="user",
-            details={"reason": "oauth_error", "error": error},
-        )
+        # Only audit-log provider errors tied to a genuine signed OIDC state cookie so
+        # unauthenticated requests cannot flood audit_logs with arbitrary payloads.
+        raw_cookie = request.cookies.get(OIDC_STATE_COOKIE)
+        if raw_cookie:
+            try:
+                verified = verify_state_cookie(raw_cookie, settings.signing_secret)
+            except OIDCError:
+                verified = None
+            if verified is not None and (
+                state is None or hmac.compare_digest(verified.state, state)
+            ):
+                audit.record(
+                    action="auth.sign_in_refused",
+                    target_kind="user",
+                    details={"reason": "oauth_error", "error": error.strip()[:100]},
+                )
         denied = RedirectResponse(
             url=f"{settings.web_origin}/sign-in?error=oauth_denied",
             status_code=status.HTTP_302_FOUND,
         )
-        denied.delete_cookie(OIDC_STATE_COOKIE, path=OIDC_COOKIE_PATH)
+        _clear_oidc_cookie(denied, settings)
         return denied
 
     if not code or not code.strip() or not state or not state.strip():
@@ -181,7 +219,7 @@ def google_callback(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Missing OIDC state cookie")
 
     try:
-        oidc_state = verify_state_cookie(raw_cookie, settings.session_secret)
+        oidc_state = verify_state_cookie(raw_cookie, settings.signing_secret)
     except OIDCError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
@@ -200,7 +238,7 @@ def google_callback(
             url=f"{settings.web_origin}/account-not-allowed",
             status_code=status.HTTP_302_FOUND,
         )
-        refused.delete_cookie(OIDC_STATE_COOKIE, path=OIDC_COOKIE_PATH)
+        _clear_oidc_cookie(refused, settings)
         return refused
 
     previous = request.cookies.get(SESSION_COOKIE)
@@ -211,7 +249,7 @@ def google_callback(
         url=f"{settings.web_origin}/",
         status_code=status.HTTP_302_FOUND,
     )
-    redirect.delete_cookie(OIDC_STATE_COOKIE, path=OIDC_COOKIE_PATH)
+    _clear_oidc_cookie(redirect, settings)
     _set_session_cookies(redirect, session_id=session_id, settings=settings)
     return redirect
 
@@ -225,6 +263,7 @@ def logout(
     request: Request,
     response: Response,
     user: Annotated[User, Depends(require_roles(*ALL_ROLES))],
+    settings: Annotated[Settings, Depends(get_settings)],
     store: Annotated[SessionBackend, Depends(get_session_store)],
     audit: Annotated[AuditService, Depends(get_audit_service)],
 ) -> None:
@@ -238,5 +277,4 @@ def logout(
         actor_id=user.id,
         actor_email=user.email,
     )
-    response.delete_cookie(SESSION_COOKIE, path="/")
-    response.delete_cookie(CSRF_COOKIE, path="/")
+    _clear_session_cookies(response, settings)

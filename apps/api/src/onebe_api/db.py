@@ -25,13 +25,14 @@ def _enable_sqlite_fks(dbapi_conn: object, _record: object) -> None:
 
 
 def build_engine(url: str) -> Engine:
-    """Create a SQLAlchemy engine for PostgreSQL or an in-memory SQLite test database."""
+    """Create a SQLAlchemy engine for PostgreSQL or a SQLite test database."""
     if url.startswith("sqlite"):
-        engine = create_engine(
-            url,
-            connect_args={"check_same_thread": False},
-            poolclass=StaticPool,
-        )
+        if ":memory:" in url:
+            engine = create_engine(
+                url, connect_args={"check_same_thread": False}, poolclass=StaticPool
+            )
+        else:
+            engine = create_engine(url, connect_args={"check_same_thread": False})
         event.listen(engine, "connect", _enable_sqlite_fks)
         return engine
     return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=0)

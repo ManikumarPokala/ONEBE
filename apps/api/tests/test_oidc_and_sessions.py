@@ -10,9 +10,10 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
-from authlib.jose import JsonWebKey, JsonWebToken
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
 from fastapi.testclient import TestClient
+from joserfc import jwk, jwt
+from pydantic import ValidationError
 from sqlalchemy import select
 
 from onebe_api.config import AuthMode, Environment, Settings
@@ -36,8 +37,8 @@ from onebe_api.users import UserService
 
 
 def _generate_rsa_jwk() -> tuple[Any, dict[str, Any]]:
-    key = JsonWebKey.generate_key("RSA", 2048, is_private=True)
-    pub = key.as_dict(is_private=False)
+    key = jwk.RSAKey.generate_key(2048, private=True)
+    pub = key.as_dict(private=False)
     pub["kid"] = "test-kid-1"
     pub["use"] = "sig"
     pub["alg"] = "RS256"
@@ -45,9 +46,7 @@ def _generate_rsa_jwk() -> tuple[Any, dict[str, Any]]:
 
 
 def _make_id_token(key: Any, claims: dict[str, Any]) -> str:
-    jwt = JsonWebToken(["RS256"])
-    raw = jwt.encode({"alg": "RS256", "kid": "test-kid-1"}, claims, key)
-    return raw.decode("ascii") if isinstance(raw, bytes) else str(raw)
+    return jwt.encode({"alg": "RS256", "kid": "test-kid-1"}, claims, key)
 
 
 def _google_settings(**overrides: Any) -> Settings:
@@ -256,6 +255,34 @@ def test_verify_id_token_checks_signature_and_claims() -> None:
             wrong_sig, jwks=jwks, client_id="client-123", expected_nonce="nonce-abc", now=now
         )
 
+    # Multi-audience requires matching azp (OIDC Core §3.1.3.7)
+    multi_no_azp = _make_id_token(key, {**base_claims, "aud": ["other-client", "client-123"]})
+    with pytest.raises(OIDCError, match="authorized party"):
+        verify_id_token(
+            multi_no_azp, jwks=jwks, client_id="client-123", expected_nonce="nonce-abc", now=now
+        )
+    multi_ok = _make_id_token(
+        key, {**base_claims, "aud": ["other-client", "client-123"], "azp": "client-123"}
+    )
+    assert (
+        verify_id_token(
+            multi_ok, jwks=jwks, client_id="client-123", expected_nonce="nonce-abc", now=now
+        ).sub
+        == "google-sub-42"
+    )
+
+    # Future nbf and boolean exp are rejected
+    future_nbf = _make_id_token(key, {**base_claims, "nbf": now + 600})
+    with pytest.raises(OIDCError, match="not yet valid"):
+        verify_id_token(
+            future_nbf, jwks=jwks, client_id="client-123", expected_nonce="nonce-abc", now=now
+        )
+    bool_exp = _make_id_token(key, {**base_claims, "exp": True})
+    with pytest.raises(OIDCError, match="expired"):
+        verify_id_token(
+            bool_exp, jwks=jwks, client_id="client-123", expected_nonce="nonce-abc", now=now
+        )
+
 
 def test_google_oidc_client_pkce_and_token_exchange() -> None:
     key, jwks = _generate_rsa_jwk()
@@ -417,10 +444,24 @@ def test_google_callback_refuses_unlisted_unverified_and_domain_mismatch() -> No
             assert resp.headers["location"] == "http://localhost:5173/account-not-allowed"
             assert client.get("/api/v1/auth/session").status_code == 401
 
-        # OAuth error query param redirects to sign-in with error.
+        # Unauthenticated OAuth error without valid state cookie must NOT write to audit_logs.
+        client.cookies.clear()
+        unauth_err = client.get(
+            "/api/v1/auth/google/callback",
+            params={"error": "x" * 500},
+            follow_redirects=False,
+        )
+        assert unauth_err.status_code == 302
+        assert unauth_err.headers["location"] == "http://localhost:5173/sign-in?error=oauth_denied"
+        rows_before, _ = app.state.audit.list_entries(action="auth.sign_in_refused")
+        assert all(r.details.get("reason") != "oauth_error" for r in rows_before)
+
+        # Authenticated OAuth error with genuine state cookie IS audit-logged (and bounded).
+        client.get("/api/v1/auth/google/start", follow_redirects=False)
+        assert stub.last_state is not None
         err = client.get(
             "/api/v1/auth/google/callback",
-            params={"error": "access_denied"},
+            params={"error": "access_denied", "state": stub.last_state.state},
             follow_redirects=False,
         )
         assert err.status_code == 302
@@ -497,3 +538,96 @@ def test_google_refuses_inactive_user_and_sub_mismatch() -> None:
         )
         is None
     )
+
+
+def test_session_secret_validation_and_deployed_requirement() -> None:
+    # Empty or short explicit secret is rejected everywhere.
+    for bad in ("", "too-short", " " * 40):
+        with pytest.raises(ValidationError, match="ONEBE_SESSION_SECRET"):
+            Settings(
+                env=Environment.TEST, auth_mode=AuthMode.DEV, session_secret=bad, _env_file=None
+            )
+
+    # Deployed environment with Google OIDC configured requires an explicit secret.
+    with pytest.raises(ValidationError, match="ONEBE_SESSION_SECRET"):
+        Settings(
+            env=Environment.PRODUCTION,
+            auth_mode=AuthMode.GOOGLE,
+            google_client_id="cid",
+            google_client_secret="csec",
+            google_redirect_uri="https://onebe.example/api/v1/auth/google/callback",
+            _env_file=None,
+        )
+
+    # With an explicit 32+ char secret, deployed Google OIDC succeeds.
+    ok = Settings(
+        env=Environment.PRODUCTION,
+        auth_mode=AuthMode.GOOGLE,
+        google_client_id="cid",
+        google_client_secret="csec",
+        google_redirect_uri="https://onebe.example/api/v1/auth/google/callback",
+        session_secret="a" * 32,
+        _env_file=None,
+    )
+    assert ok.signing_secret == "a" * 32
+
+
+def test_google_oidc_client_wraps_network_and_json_errors() -> None:
+    def boom(_request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("upstream down")
+
+    client = GoogleOIDCClient(
+        client_id="cid",
+        client_secret="csec",
+        redirect_uri="http://localhost:8000/api/v1/auth/google/callback",
+        discovery_url="https://accounts.google.com/.well-known/openid-configuration",
+        http_client=httpx.Client(transport=httpx.MockTransport(boom)),
+    )
+    with pytest.raises(OIDCError, match="metadata request failed"):
+        client.build_authorization_url(new_oidc_state())
+
+    def bad_json(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, text="<html>not json</html>")
+
+    client2 = GoogleOIDCClient(
+        client_id="cid",
+        client_secret="csec",
+        redirect_uri="http://localhost:8000/api/v1/auth/google/callback",
+        discovery_url="https://accounts.google.com/.well-known/openid-configuration",
+        http_client=httpx.Client(transport=httpx.MockTransport(bad_json)),
+    )
+    with pytest.raises(OIDCError, match="not valid JSON"):
+        client2.build_authorization_url(new_oidc_state())
+
+
+def test_email_change_collision_writes_audit_log() -> None:
+    settings = _google_settings()
+    app = create_app(settings)
+    users: UserService = app.state.users
+    admin = users.seed_admin(email="admin@gglife.in", display_name="Admin")
+    actor = User(
+        id=admin.id,
+        email=admin.email,
+        display_name=admin.display_name,
+        roles=frozenset({Role.ADMIN}),
+    )
+    users.invite_user(
+        email="taken@gglife.in", display_name="Taken", roles=[Role.VIEWER], actor=actor
+    )
+    assert (
+        users.authenticate_google(
+            OIDCIdentity(
+                sub="sub-admin", email="admin@gglife.in", email_verified=True, name="Admin"
+            )
+        )
+        is not None
+    )
+    # Same sub tries to rename to another existing user's email -> skipped & audited.
+    again = users.authenticate_google(
+        OIDCIdentity(sub="sub-admin", email="taken@gglife.in", email_verified=True, name="Admin")
+    )
+    assert again is not None
+    assert again.email == "admin@gglife.in"
+    entries, _ = app.state.audit.list_entries(action="auth.email_change_skipped")
+    assert len(entries) == 1
+    assert entries[0].details["attempted_email"] == "taken@gglife.in"

@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import re
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from onebe_api.audit import AuditService, get_audit_service
+from onebe_api.audit import AuditService, InvalidCursorError, get_audit_service
 from onebe_api.csrf import verify_csrf
 from onebe_api.models import AuditLogRow, UserRow
 from onebe_api.security import (
@@ -19,11 +18,9 @@ from onebe_api.security import (
     get_session_store,
     require_roles,
 )
-from onebe_api.users import UserService, get_user_service
+from onebe_api.users import UserService, get_user_service, validate_email_address
 
 router = APIRouter(prefix="/api/v1", tags=["admin"])
-
-_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def _utc(dt: datetime | None) -> datetime | None:
@@ -79,11 +76,7 @@ class UserInviteIn(BaseModel):
     @field_validator("email")
     @classmethod
     def _valid_email(cls, value: str) -> str:
-        cleaned = value.strip().lower()
-        if not _EMAIL_RE.match(cleaned):
-            msg = "Must be a valid email address"
-            raise ValueError(msg)
-        return cleaned
+        return validate_email_address(value)
 
     @field_validator("roles")
     @classmethod
@@ -200,7 +193,10 @@ def list_audit_logs(
     action: Annotated[str | None, Query(pattern=r"\S")] = None,
     cursor: Annotated[str | None, Query(pattern=r"\S")] = None,
 ) -> AuditLogPageOut:
-    rows, next_cursor = audit.list_entries(limit=limit, action=action, cursor=cursor)
+    try:
+        rows, next_cursor = audit.list_entries(limit=limit, action=action, cursor=cursor)
+    except InvalidCursorError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     return AuditLogPageOut(
         items=[AuditLogEntryOut.from_row(r) for r in rows],
         next_cursor=next_cursor,

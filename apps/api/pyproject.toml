@@ -11,8 +11,9 @@ dependencies = [
   "sqlalchemy>=2.1",
   "psycopg[binary]>=3.3",
   "alembic>=1.14",
-  "authlib>=1.6",
+  "authlib>=1.6,<2",
   "httpx>=0.28",
+  "joserfc>=1.0",
 ]
 
 [dependency-groups]

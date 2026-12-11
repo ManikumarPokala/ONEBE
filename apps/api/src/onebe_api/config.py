@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from pydantic import Field, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -47,8 +47,9 @@ class Settings(BaseSettings):
     auto_migrate: bool = False
     session_idle_seconds: int = Field(default=12 * 3600, gt=0)
     session_absolute_seconds: int = Field(default=7 * 24 * 3600, gt=0)
-    # HMAC key for short-lived OIDC PKCE state cookies. Must be provided via Secret Manager in GCP.
-    session_secret: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
+    # HMAC key for short-lived OIDC PKCE state cookies. Required via Secret Manager when deployed
+    # with Google OIDC configured, so state cookies work across Cloud Run replicas.
+    session_secret: str | None = None
     # Google OIDC settings (ADR 0008); required when auth_mode=google handles sign-in.
     google_client_id: str | None = None
     google_client_secret: str | None = None
@@ -57,11 +58,29 @@ class Settings(BaseSettings):
     # Optional comma-separated domain allow-filter: narrows who may be listed, never grants access.
     allowed_email_domains: str = ""
 
+    _ephemeral_secret: str = PrivateAttr(default_factory=lambda: secrets.token_urlsafe(32))
+
     @model_validator(mode="after")
     def _dev_auth_only_locally(self) -> Settings:
         """ADR 0008: the app refuses to start with dev sign-in outside local and test."""
         if self.auth_mode is AuthMode.DEV and self.env not in {Environment.LOCAL, Environment.TEST}:
             msg = f"ONEBE_AUTH_MODE=dev is not allowed when ONEBE_ENV={self.env.value}"
+            raise ValueError(msg)
+        return self
+
+    @model_validator(mode="after")
+    def _validate_session_secret(self) -> Settings:
+        """Reject weak/blank secrets and require an explicit secret for deployed Google OIDC."""
+        if self.session_secret is not None:
+            stripped = self.session_secret.strip()
+            if len(stripped) < 32 or stripped != self.session_secret:
+                msg = "ONEBE_SESSION_SECRET must be at least 32 non-whitespace characters"
+                raise ValueError(msg)
+        elif self.is_deployed and self.google_oidc_configured:
+            msg = (
+                "ONEBE_SESSION_SECRET must be set explicitly in deployed environments when "
+                "Google OIDC is configured"
+            )
             raise ValueError(msg)
         return self
 
@@ -89,6 +108,16 @@ class Settings(BaseSettings):
     @property
     def secure_cookies(self) -> bool:
         return self.env not in {Environment.LOCAL, Environment.TEST}
+
+    @property
+    def google_oidc_configured(self) -> bool:
+        return bool(
+            self.google_client_id and self.google_client_secret and self.google_redirect_uri
+        )
+
+    @property
+    def signing_secret(self) -> str:
+        return self.session_secret if self.session_secret is not None else self._ephemeral_secret
 
     @property
     def allowed_domain_set(self) -> frozenset[str]:

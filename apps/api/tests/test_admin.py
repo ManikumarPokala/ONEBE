@@ -180,6 +180,13 @@ def test_audit_logs_pagination_and_action_filter(client: TestClient) -> None:
     seen_ids = [item["id"] for item in body1["items"] + body2["items"]]
     assert len(set(seen_ids)) == 4
 
+    # Unknown cursor returns 400 rather than silently resetting to page 1.
+    bad_cursor = client.get(
+        "/api/v1/audit-logs", params={"cursor": "aud_01JF0000000000000000000099"}
+    )
+    assert bad_cursor.status_code == 400
+    _validator("Problem").validate(bad_cursor.json())
+
 
 def test_invite_enforces_allowed_email_domains() -> None:
     settings = Settings(

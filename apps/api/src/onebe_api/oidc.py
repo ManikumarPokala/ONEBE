@@ -1,4 +1,4 @@
-"""Google OIDC authorisation-code flow with PKCE via Authlib (ADR 0008, E03-S01)."""
+"""Google OIDC authorisation-code flow with PKCE via Authlib and joserfc (ADR 0008, E03-S01)."""
 
 from __future__ import annotations
 
@@ -9,12 +9,14 @@ import json
 import secrets
 import time
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 from urllib.parse import urlencode
 
 import httpx
-from authlib.jose import JoseError, JsonWebToken
 from authlib.oauth2.rfc7636 import create_s256_code_challenge
+from joserfc import jwk, jwt
+from joserfc.errors import JoseError
+from joserfc.jwk import KeySetSerialization
 
 OIDC_STATE_COOKIE = "onebe_oidc_state"
 OIDC_STATE_TTL_SECONDS = 600
@@ -99,7 +101,7 @@ def verify_state_cookie(
     if not isinstance(data, dict):
         raise OIDCError("Invalid OIDC state payload")
     iat = data.get("iat")
-    if not isinstance(iat, int) or abs(int(time.time()) - iat) > max_age:
+    if isinstance(iat, bool) or not isinstance(iat, int) or abs(int(time.time()) - iat) > max_age:
         raise OIDCError("OIDC state expired")
     state = data.get("state")
     verifier = data.get("code_verifier")
@@ -117,24 +119,36 @@ def verify_id_token(
     expected_nonce: str,
     now: int | None = None,
 ) -> OIDCIdentity:
-    """Verify a Google OIDC id_token (signature, iss, aud, exp, nonce, email_verified)."""
-    jwt = JsonWebToken(["RS256"])
+    """Verify a Google OIDC id_token (RS256 signature, iss, aud/azp, exp, nbf, nonce)."""
     try:
-        claims = jwt.decode(id_token, jwks)
-    except JoseError as exc:
+        key_set = jwk.KeySet.import_key_set(cast(KeySetSerialization, jwks))
+        decoded = jwt.decode(id_token, key_set, algorithms=["RS256"])
+    except (JoseError, ValueError, TypeError) as exc:
         raise OIDCError(f"Invalid id_token signature: {exc}") from exc
 
+    claims = decoded.claims
     current = int(time.time()) if now is None else now
     iss = claims.get("iss")
     if iss not in GOOGLE_ISSUERS:
         raise OIDCError("Unexpected token issuer")
     aud = claims.get("aud")
-    aud_ok = aud == client_id or (isinstance(aud, list) and client_id in aud)
-    if not aud_ok:
+    if isinstance(aud, list):
+        if client_id not in aud:
+            raise OIDCError("Unexpected token audience")
+        if len(aud) > 1 and claims.get("azp") != client_id:
+            raise OIDCError("Unexpected authorized party")
+    elif aud != client_id:
         raise OIDCError("Unexpected token audience")
+
     exp = claims.get("exp")
-    if not isinstance(exp, int | float) or int(exp) <= current:
+    if isinstance(exp, bool) or not isinstance(exp, int | float) or int(exp) <= current:
         raise OIDCError("Token has expired")
+
+    if "nbf" in claims:
+        nbf = claims["nbf"]
+        if isinstance(nbf, bool) or not isinstance(nbf, int | float) or int(nbf) > current:
+            raise OIDCError("Token is not yet valid")
+
     if claims.get("nonce") != expected_nonce:
         raise OIDCError("Token nonce mismatch")
 
@@ -155,7 +169,7 @@ def verify_id_token(
 
 
 class GoogleOIDCClient:
-    """Google OIDC PKCE client backed by Authlib and httpx."""
+    """Google OIDC PKCE client backed by Authlib, joserfc and httpx."""
 
     def __init__(
         self,
@@ -174,27 +188,39 @@ class GoogleOIDCClient:
         self._metadata: dict[str, Any] | None = None
 
     def _get_json(self, url: str) -> dict[str, Any]:
-        if self._http is not None:
-            resp = self._http.get(url, timeout=10.0)
-        else:
-            with httpx.Client(timeout=10.0) as client:
-                resp = client.get(url)
+        try:
+            if self._http is not None:
+                resp = self._http.get(url, timeout=10.0)
+            else:
+                with httpx.Client(timeout=10.0) as client:
+                    resp = client.get(url)
+        except httpx.HTTPError as exc:
+            raise OIDCError(f"OIDC metadata request failed: {exc}") from exc
         if resp.status_code != 200:
             raise OIDCError(f"OIDC metadata request failed ({resp.status_code})")
-        data = resp.json()
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            raise OIDCError("OIDC metadata response was not valid JSON") from exc
         if not isinstance(data, dict):
             raise OIDCError("OIDC metadata response must be a JSON object")
         return data
 
     def _post_form(self, url: str, data: dict[str, str]) -> dict[str, Any]:
-        if self._http is not None:
-            resp = self._http.post(url, data=data, timeout=10.0)
-        else:
-            with httpx.Client(timeout=10.0) as client:
-                resp = client.post(url, data=data)
+        try:
+            if self._http is not None:
+                resp = self._http.post(url, data=data, timeout=10.0)
+            else:
+                with httpx.Client(timeout=10.0) as client:
+                    resp = client.post(url, data=data)
+        except httpx.HTTPError as exc:
+            raise OIDCError(f"OIDC token exchange failed: {exc}") from exc
         if resp.status_code != 200:
             raise OIDCError(f"OIDC token exchange failed ({resp.status_code})")
-        payload = resp.json()
+        try:
+            payload = resp.json()
+        except ValueError as exc:
+            raise OIDCError("OIDC token response was not valid JSON") from exc
         if not isinstance(payload, dict):
             raise OIDCError("OIDC token response must be a JSON object")
         return payload

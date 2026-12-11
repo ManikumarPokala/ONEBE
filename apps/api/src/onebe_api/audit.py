@@ -11,6 +11,10 @@ from sqlalchemy.orm import Session, sessionmaker
 from onebe_api.models import AuditLogRow, new_id, utcnow
 
 
+class InvalidCursorError(ValueError):
+    """Raised when a pagination cursor does not reference a known audit record."""
+
+
 class AuditService:
     """Writes immutable audit records and supports Admin inspection."""
 
@@ -56,14 +60,12 @@ class AuditService:
                 stmt = stmt.where(AuditLogRow.action == action)
             if cursor:
                 anchor = db.get(AuditLogRow, cursor)
-                if anchor is not None:
-                    stmt = stmt.where(
-                        (AuditLogRow.created_at < anchor.created_at)
-                        | (
-                            (AuditLogRow.created_at == anchor.created_at)
-                            & (AuditLogRow.id < anchor.id)
-                        )
-                    )
+                if anchor is None:
+                    raise InvalidCursorError("Unknown audit log cursor")
+                stmt = stmt.where(
+                    (AuditLogRow.created_at < anchor.created_at)
+                    | ((AuditLogRow.created_at == anchor.created_at) & (AuditLogRow.id < anchor.id))
+                )
             rows = list(db.scalars(stmt.limit(limit + 1)).all())
         if len(rows) > limit:
             return rows[:limit], rows[limit - 1].id
