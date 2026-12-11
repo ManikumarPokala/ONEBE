@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -14,6 +15,7 @@ from onebe_api.db import create_sqlite_schema, make_session_factory
 from onebe_api.engine import (
     AgentOutput,
     CourseNotFoundError,
+    InlineDispatcher,
     InvalidGraphError,
     Outcome,
     PermanentAgentError,
@@ -734,3 +736,32 @@ def test_run_views_expose_contract_fields(factory: sessionmaker[Session], clock:
     }
     with pytest.raises(KeyError):
         _view(factory, run_id).step("nope")
+
+
+def test_early_retry_claim_reenqueues_for_remaining_delay(
+    factory: sessionmaker[Session], clock: FakeClock
+) -> None:
+    """An early retry job (clock skew vs available_at) re-enqueues itself instead of dropping."""
+    agents = make_agents()
+    agents["research"].script = [RuntimeError("transient")]
+    engine = build_engine(factory, agents, clock, backoff_base_seconds=5)
+    run_id, *_ = _start(factory, engine)
+
+    # Execute orchestrator, then research attempt 1 (schedules retry 5s later).
+    dispatcher = engine.dispatcher
+    assert isinstance(dispatcher, InlineDispatcher)
+    dispatcher.drain(engine.executor.execute)
+    research_id = _view(factory, run_id).step("research").id
+
+    # Claim slightly before available_at (clock skew): returns NOT_READY and re-enqueues.
+    clock.advance(2)
+    before_count = len(dispatcher.pending())
+    assert engine.execute_step(research_id) is Outcome.NOT_READY
+    assert len(dispatcher.pending()) == before_count + 1
+    assert any(due == clock() + timedelta(seconds=3) for due, _ in dispatcher.pending())
+
+    # Advancing past remaining 3s completes the run.
+    clock.advance(3)
+    drain(engine)
+    assert _view(factory, run_id).status is RunStatus.SUCCEEDED
+    assert _view(factory, run_id).step("research").attempts == 2

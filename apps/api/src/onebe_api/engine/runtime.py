@@ -75,6 +75,8 @@ class EngineRuntime:
             if delay is None:
                 break
             time.sleep(min(delay + 0.05, self.engine.settings.backoff_max_seconds + 1.0))
+            if self.due_jobs() == 0:
+                self.engine.sweep()
         return rounds
 
 
