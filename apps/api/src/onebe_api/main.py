@@ -8,9 +8,19 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from onebe_api import __version__, errors
-from onebe_api.config import Settings, get_settings
-from onebe_api.routes import auth, system
-from onebe_api.security import SessionStore
+from onebe_api.audit import AuditService
+from onebe_api.config import AuthMode, Settings, get_settings
+from onebe_api.db import (
+    build_engine,
+    create_sqlite_schema,
+    get_engine,
+    make_session_factory,
+    upgrade_head,
+)
+from onebe_api.oidc import GoogleOIDCClient
+from onebe_api.routes import admin, auth, system
+from onebe_api.security import DatabaseSessionStore
+from onebe_api.users import UserService
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -26,9 +36,48 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if docs else None,
     )
     app.state.settings = settings
-    app.state.sessions = SessionStore(
-        settings.session_idle_seconds, settings.session_absolute_seconds
+
+    if settings.database_url:
+        if settings.auto_migrate:
+            upgrade_head(settings.database_url)
+        engine = get_engine(settings.database_url)
+        ephemeral_sqlite = False
+    else:
+        # Isolated ephemeral SQLite store for unit tests and zero-setup local dev.
+        engine = build_engine("sqlite+pysqlite:///:memory:")
+        create_sqlite_schema(engine)
+        ephemeral_sqlite = True
+
+    session_factory = make_session_factory(engine)
+    audit_service = AuditService(session_factory)
+    user_service = UserService(
+        session_factory, audit_service, allowed_domains=settings.allowed_domain_set
     )
+    session_store = DatabaseSessionStore(
+        session_factory,
+        settings.session_idle_seconds,
+        settings.session_absolute_seconds,
+    )
+
+    if ephemeral_sqlite and settings.auth_mode is AuthMode.DEV:
+        user_service.ensure_dev_users(auth.DEV_USERS)
+
+    app.state.engine = engine
+    app.state.session_factory = session_factory
+    app.state.audit = audit_service
+    app.state.users = user_service
+    app.state.sessions = session_store
+
+    if settings.google_client_id and settings.google_client_secret and settings.google_redirect_uri:
+        app.state.oidc_client = GoogleOIDCClient(
+            client_id=settings.google_client_id,
+            client_secret=settings.google_client_secret,
+            redirect_uri=settings.google_redirect_uri,
+            discovery_url=settings.google_discovery_url,
+        )
+    else:
+        app.state.oidc_client = None
+
     app.dependency_overrides[get_settings] = lambda: settings
     app.add_middleware(
         CORSMiddleware,
@@ -40,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     errors.install(app)
     app.include_router(system.router)
     app.include_router(auth.router)
+    app.include_router(admin.router)
     return app
 
 

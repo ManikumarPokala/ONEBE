@@ -13,7 +13,10 @@ RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim AS runtime
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin onebe
+WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
+COPY alembic.ini ./alembic.ini
+COPY alembic ./alembic
 ENV PATH=/opt/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER onebe
 EXPOSE 8000

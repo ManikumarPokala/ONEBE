@@ -10,6 +10,10 @@ dependencies = [
   "pydantic-settings>=2.16",
   "sqlalchemy>=2.1",
   "psycopg[binary]>=3.3",
+  "alembic>=1.14",
+  "authlib>=1.6,<2",
+  "httpx>=0.28",
+  "joserfc>=1.0",
 ]
 
 [dependency-groups]
@@ -52,6 +56,10 @@ python_version = "3.12"
 strict = true
 mypy_path = "src"
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["authlib.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

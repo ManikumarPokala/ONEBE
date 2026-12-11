@@ -296,7 +296,9 @@ def test_clients_cannot_set_claim_verification(
 def _unconstrained_strings(node: object, path: str = "$") -> list[str]:
     found: list[str] = []
     if isinstance(node, dict):
-        if node.get("type") == "string" and not {"pattern", "enum", "const", "format", "$ref"} & node.keys():
+        node_type = node.get("type")
+        is_string = node_type == "string" or (isinstance(node_type, list) and "string" in node_type)
+        if is_string and not {"pattern", "enum", "const", "format", "$ref"} & node.keys():
             found.append(path)
         for key, value in node.items():
             found += _unconstrained_strings(value, f"{path}/{key}")

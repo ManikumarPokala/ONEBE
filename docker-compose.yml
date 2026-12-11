@@ -28,6 +28,7 @@ services:
       ONEBE_LOG_LEVEL: INFO
       ONEBE_WEB_ORIGIN: http://localhost:5173
       ONEBE_DATABASE_URL: postgresql+psycopg://onebe:${ONEBE_LOCAL_DB_PASSWORD:-onebe-local-only}@postgres:5432/onebe
+      ONEBE_AUTO_MIGRATE: "true"
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

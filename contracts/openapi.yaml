@@ -1,12 +1,13 @@
 openapi: 3.1.0
 info:
   title: ONEBE API
-  version: 0.1.1-draft
+  version: 0.2.0-draft
   summary: Internal API for the GG Life course generation tool.
   description: |
-    **Draft (Phase 1).** First version of the ONEBE HTTP API. Endpoints beyond `/health` and the
-    auth session are not implemented yet. They are drafted here so workstreams can build against
-    one contract. Request and response bodies reuse the JSON Schemas in `./schemas/`.
+    **Draft (Phase 3.1).** ONEBE HTTP API contract (`0.2.0-draft`). System, authentication
+    (dev sign-in and Google OIDC with PKCE), user allow-list management, and audit log endpoints
+    are implemented; remaining course, generation, review and export endpoints are implemented
+    incrementally across Phase 3–5. Request and response bodies reuse the JSON Schemas in `./schemas/`.
 
     Conventions:
     - JSON bodies, snake_case fields, ISO 8601 UTC timestamps.
@@ -31,6 +32,7 @@ servers:
 tags:
   - name: system
   - name: auth
+  - name: admin
   - name: game-packs
   - name: courses
   - name: generation
@@ -119,6 +121,129 @@ paths:
       x-onebe-roles: [admin, designer, reviewer, viewer]
       responses:
         "204": { description: Signed out. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/auth/google/start:
+    get:
+      tags: [auth]
+      operationId: googleStart
+      summary: Begin Google OIDC sign-in with PKCE (ADR 0008)
+      description: |
+        Exists only when `ONEBE_AUTH_MODE=google`. Generates PKCE `code_verifier`/`code_challenge`
+        and a random `state`, stores them in a short-lived HttpOnly cookie, and redirects to Google.
+      security: []
+      x-onebe-public: true
+      responses:
+        "302":
+          description: Redirect to Google OIDC authorization endpoint.
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503":
+          description: Google sign-in is not configured or OIDC discovery is unreachable.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /api/v1/auth/google/callback:
+    get:
+      tags: [auth]
+      operationId: googleCallback
+      summary: Complete Google OIDC sign-in, verify id_token and check allow-list (ADR 0008)
+      description: |
+        Validates `state` and PKCE `code_verifier`, exchanges `code`, verifies `id_token`
+        (`iss`, `aud`, `exp`, `email_verified=true`), matches or binds `google_sub` against
+        the allow-list, writes an audit record, rotates the session cookie, and redirects to
+        the web app (or `/account-not-allowed` when refused).
+      security: []
+      x-onebe-public: true
+      parameters:
+        - { name: code, in: query, schema: { type: string, pattern: "\\S" } }
+        - { name: state, in: query, schema: { type: string, pattern: "\\S" } }
+        - { name: error, in: query, schema: { type: string, pattern: "\\S" } }
+      responses:
+        "302":
+          description: Redirect to the application or refusal screen.
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503":
+          description: Google sign-in is not configured.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+  /api/v1/users:
+    get:
+      tags: [admin]
+      operationId: listUsers
+      summary: List allow-listed users and their roles
+      x-onebe-roles: [admin]
+      responses:
+        "200":
+          description: Allow-listed users.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/UserRecord" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [admin]
+      operationId: inviteUser
+      summary: Add an allow-listed user by Google email and roles (audit-logged)
+      x-onebe-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserInvite" }
+      responses:
+        "201":
+          description: User invited.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserRecord" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/users/{user_id}:
+    parameters:
+      - { name: user_id, in: path, required: true, schema: { $ref: "./schemas/common.schema.json#/$defs/userId" } }
+    put:
+      tags: [admin]
+      operationId: updateUser
+      summary: Update a user's roles, display name or active status (audit-logged)
+      x-onebe-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserUpdate" }
+      responses:
+        "200":
+          description: User updated.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserRecord" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/audit-logs:
+    get:
+      tags: [admin]
+      operationId: listAuditLogs
+      summary: View recent security and workflow audit log records (PRD §12, E03-S03)
+      x-onebe-roles: [admin]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: action, in: query, schema: { type: string, pattern: "\\S" } }
+        - { name: cursor, in: query, schema: { type: string, pattern: "\\S" } }
+      responses:
+        "200":
+          description: Page of audit records, newest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditLogPage" }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
   /api/v1/game-packs:
@@ -763,6 +888,78 @@ components:
           type: array
           minItems: 1
           items: { $ref: "#/components/schemas/Role" }
+    UserRecord:
+      type: object
+      additionalProperties: false
+      required: [id, email, display_name, roles, active, google_bound, created_at]
+      properties:
+        id: { $ref: "./schemas/common.schema.json#/$defs/userId" }
+        email: { type: string, format: email }
+        display_name: { type: string, pattern: "\\S" }
+        roles:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/Role" }
+        active: { type: boolean }
+        google_bound: { type: boolean }
+        created_at: { $ref: "./schemas/common.schema.json#/$defs/timestamp" }
+        last_login_at:
+          type: [string, "null"]
+          format: date-time
+    UserInvite:
+      type: object
+      additionalProperties: false
+      required: [email, display_name, roles]
+      properties:
+        email: { type: string, format: email }
+        display_name: { type: string, minLength: 1, maxLength: 120, pattern: "\\S" }
+        roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Role" }
+    UserUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name: { type: string, minLength: 1, maxLength: 120, pattern: "\\S" }
+        roles:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/Role" }
+        active: { type: boolean }
+    AuditLogEntry:
+      type: object
+      additionalProperties: false
+      required: [id, action, target_kind, created_at]
+      properties:
+        id: { $ref: "./schemas/common.schema.json#/$defs/id" }
+        actor_id:
+          type: [string, "null"]
+          pattern: "^usr_[0-9A-HJKMNP-TV-Z]{26}$"
+        actor_email:
+          type: [string, "null"]
+          pattern: "\\S"
+        action: { type: string, pattern: "\\S" }
+        target_kind: { type: string, pattern: "\\S" }
+        target_id:
+          type: [string, "null"]
+          pattern: "\\S"
+        details:
+          type: object
+        created_at: { $ref: "./schemas/common.schema.json#/$defs/timestamp" }
+    AuditLogPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AuditLogEntry" }
+        next_cursor:
+          type: [string, "null"]
+          pattern: "\\S"
     GamePackSummary:
       type: object
       additionalProperties: false
@@ -781,6 +978,7 @@ components:
         title:
           description: Generated course title, null until the frame exists.
           type: [string, "null"]
+          pattern: "\\S"
         topic: { type: string, pattern: "\\S" }
         game: { $ref: "./schemas/common.schema.json#/$defs/gamePackId" }
         status: { $ref: "./schemas/course.schema.json#/properties/status" }
@@ -793,7 +991,9 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/CourseSummary" }
-        next_cursor: { type: [string, "null"] }
+        next_cursor:
+          type: [string, "null"]
+          pattern: "\\S"
     Run:
       type: object
       additionalProperties: false

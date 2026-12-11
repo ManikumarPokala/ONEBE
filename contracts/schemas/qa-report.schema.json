@@ -184,7 +184,8 @@
               "number",
               "string",
               "boolean"
-            ]
+            ],
+            "pattern": "\\S"
           }
         }
       }
