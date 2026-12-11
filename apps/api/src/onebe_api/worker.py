@@ -11,6 +11,7 @@ import argparse
 import logging
 import sys
 
+from onebe_api.admin_settings import AdminSettingsService
 from onebe_api.agents import build_phase3_registry, build_phase3_schemas
 from onebe_api.config import Settings
 from onebe_api.courses import build_process_model_client
@@ -69,6 +70,10 @@ def run(
         packs_dir = resolve_game_packs_dir(cfg.game_packs_dir)
         pack_registry = GamePackRegistry.from_dir(packs_dir, schemas_dir=schemas_dir)
         session_factory = make_session_factory(get_engine(cfg.database_url))
+        admin_settings_service = AdminSettingsService(
+            session_factory, settings=cfg, game_packs=pack_registry
+        )
+        pack_registry.set_enabled_overrides_loader(admin_settings_service.get_game_pack_overrides)
         registry = build_phase3_registry(
             session_factory=session_factory,
             game_packs=pack_registry,

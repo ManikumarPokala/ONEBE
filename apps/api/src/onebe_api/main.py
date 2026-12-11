@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from onebe_api import __version__, errors
+from onebe_api.admin_settings import AdminSettingsService
 from onebe_api.agents import MediaProductionAgent, build_phase3_registry, build_phase3_schemas
 from onebe_api.audit import AuditService
 from onebe_api.config import AuthMode, Settings, get_settings
@@ -39,6 +40,7 @@ from onebe_api.oidc import GoogleOIDCClient
 from onebe_api.routes import admin, auth, courses, exports, game_packs, media, runs, system
 from onebe_api.schemas import resolve_schemas_dir
 from onebe_api.security import DatabaseSessionStore
+from onebe_api.security_headers import SecurityHeadersMiddleware
 from onebe_api.storage import LocalFilesystemStorage
 from onebe_api.users import UserService
 
@@ -96,6 +98,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     schemas_dir = resolve_schemas_dir(settings.contracts_schemas_dir)
     packs_dir = resolve_game_packs_dir(settings.game_packs_dir)
     pack_registry = GamePackRegistry.from_dir(packs_dir, schemas_dir=schemas_dir)
+    admin_settings_service = AdminSettingsService(
+        session_factory, settings=settings, game_packs=pack_registry
+    )
+    pack_registry.set_enabled_overrides_loader(admin_settings_service.get_game_pack_overrides)
     model_client = build_process_model_client(settings, pack_registry)
     phase3_registry = build_phase3_registry(
         session_factory=session_factory,
@@ -185,6 +191,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.storage = object_storage
     app.state.media_service = media_service
     app.state.exports = export_service
+    app.state.admin_settings = admin_settings_service
 
     if settings.google_client_id and settings.google_client_secret and settings.google_redirect_uri:
         app.state.oidc_client = GoogleOIDCClient(
@@ -197,6 +204,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.oidc_client = None
 
     app.dependency_overrides[get_settings] = lambda: settings
+    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[settings.web_origin],

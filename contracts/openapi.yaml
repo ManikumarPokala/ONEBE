@@ -1,17 +1,17 @@
 openapi: 3.1.0
 info:
   title: ONEBE API
-  version: 0.7.0-draft
+  version: 0.8.0-draft
   summary: Internal API for the GG Life course generation tool.
   description: |
-    **Draft (Phase 6.1).** ONEBE HTTP API contract (`0.7.0-draft`). System, authentication,
-    user allow-list, audit logs, game packs, courses, plan review, durable generation runs
-    (start, poll, resume, history), curriculum/lesson/assessment/scene editing with optimistic
-    concurrency, targeted regeneration (`course`, `module`, `lesson`, `assessment_item`, `scene`),
-    media production & asset library (`/courses/{id}/media`, `/assets`), version history & compare,
-    QA & Domain Reviewer workflow, and verifiable course export ZIP packaging, history (`/courses/{id}/exports`),
-    and download (`/exports/{id}/download`) are implemented. Request and response bodies reuse
-    the JSON Schemas in `./schemas/`.
+    **Draft (Phase 6.2).** ONEBE HTTP API contract (`0.8.0-draft`). System, authentication,
+    user allow-list, audit logs, game packs (with Admin enable/disable overrides), Admin model
+    config and monthly cost telemetry (`/settings/models`, `/settings/cost`), courses, plan review,
+    durable generation runs (start, poll, resume, history), curriculum/lesson/assessment/scene
+    editing with optimistic concurrency, targeted regeneration, media production & asset library,
+    version history & compare, QA & Domain Reviewer workflow, and verifiable course export ZIP
+    packaging, history (`/courses/{id}/exports`), and download (`/exports/{id}/download`) are
+    implemented. Request and response bodies reuse the JSON Schemas in `./schemas/`.
 
     Conventions:
     - JSON bodies, snake_case fields, ISO 8601 UTC timestamps.
@@ -251,6 +251,56 @@ paths:
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/settings/models:
+    get:
+      tags: [admin]
+      operationId: getModelSettings
+      summary: Current model server configuration and open-weight models in use (E20-S03)
+      x-onebe-roles: [admin]
+      responses:
+        "200":
+          description: Effective model settings and active open-weight models.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelSettings" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    put:
+      tags: [admin]
+      operationId: updateModelSettings
+      summary: Update model server configuration and monthly budget parameters (audit-logged)
+      x-onebe-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelSettingsUpdate" }
+      responses:
+        "200":
+          description: Updated model settings.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ModelSettings" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/settings/cost:
+    get:
+      tags: [admin]
+      operationId: getCostSummary
+      summary: Monthly course generation cost, GPU-seconds, and courses per pack summary (E20-S03)
+      x-onebe-roles: [admin]
+      parameters:
+        - { name: month, in: query, schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200":
+          description: Aggregated monthly cost summary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CostSummary" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /api/v1/game-packs:
     get:
       tags: [game-packs]
@@ -293,6 +343,26 @@ paths:
               schema: { $ref: "./schemas/game-pack.schema.json" }
         "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [game-packs]
+      operationId: setGamePackEnabled
+      summary: Enable or disable a game pack (Admin only, audit-logged, E20-S02)
+      x-onebe-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GamePackToggle" }
+      responses:
+        "200":
+          description: Updated game pack summary.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GamePackSummary" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/courses:
     get:
@@ -1273,6 +1343,100 @@ components:
         name: { type: string, pattern: "\\S" }
         patch_version: { $ref: "./schemas/common.schema.json#/$defs/patchVersion" }
         enabled: { type: boolean }
+    GamePackToggle:
+      type: object
+      additionalProperties: false
+      required: [enabled]
+      properties:
+        enabled: { type: boolean }
+    ModelInUse:
+      type: object
+      additionalProperties: false
+      required: [role, name, model_id, licence]
+      properties:
+        role: { type: string, pattern: "\\S" }
+        name: { type: string, pattern: "\\S" }
+        model_id: { type: string, pattern: "\\S" }
+        licence: { type: string, pattern: "\\S" }
+    ModelSettingsUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - model_api_style
+        - monthly_budget_usd
+        - platform_monthly_usd
+        - gpu_rate_usd_per_hour
+      properties:
+        model_api_style: { type: string, enum: [openai, ollama, fake] }
+        model_base_url:
+          type: [string, "null"]
+          format: uri
+        model_id:
+          type: [string, "null"]
+          maxLength: 200
+          pattern: "\\S"
+        monthly_budget_usd: { type: number, minimum: 1, maximum: 100000 }
+        platform_monthly_usd: { type: number, minimum: 0, maximum: 10000 }
+        gpu_rate_usd_per_hour: { type: number, minimum: 0, maximum: 100 }
+    ModelSettings:
+      type: object
+      additionalProperties: false
+      required:
+        - model_api_style
+        - monthly_budget_usd
+        - platform_monthly_usd
+        - gpu_rate_usd_per_hour
+        - models_in_use
+      properties:
+        model_api_style: { type: string, enum: [openai, ollama, fake] }
+        model_base_url:
+          type: [string, "null"]
+          format: uri
+        model_id:
+          type: [string, "null"]
+          maxLength: 200
+          pattern: "\\S"
+        monthly_budget_usd: { type: number, minimum: 1, maximum: 100000 }
+        platform_monthly_usd: { type: number, minimum: 0, maximum: 10000 }
+        gpu_rate_usd_per_hour: { type: number, minimum: 0, maximum: 100 }
+        models_in_use:
+          type: array
+          items: { $ref: "#/components/schemas/ModelInUse" }
+    CourseCostRow:
+      type: object
+      additionalProperties: false
+      required: [course_id, course, runs, gpu_seconds, tokens_in, tokens_out, est_cost_usd]
+      properties:
+        course_id: { $ref: "./schemas/common.schema.json#/$defs/id" }
+        course: { type: string, pattern: "\\S" }
+        runs: { type: integer, minimum: 0 }
+        gpu_seconds: { type: number, minimum: 0 }
+        tokens_in: { type: integer, minimum: 0 }
+        tokens_out: { type: integer, minimum: 0 }
+        est_cost_usd: { type: number, minimum: 0 }
+    CostSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - month
+        - budget_usd
+        - platform_usd
+        - course_total_usd
+        - total_usd
+        - rows
+        - courses_per_pack
+      properties:
+        month: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" }
+        budget_usd: { type: number, minimum: 0 }
+        platform_usd: { type: number, minimum: 0 }
+        course_total_usd: { type: number, minimum: 0 }
+        total_usd: { type: number, minimum: 0 }
+        rows:
+          type: array
+          items: { $ref: "#/components/schemas/CourseCostRow" }
+        courses_per_pack:
+          type: object
+          additionalProperties: { type: integer, minimum: 0 }
     CourseSummary:
       type: object
       additionalProperties: false

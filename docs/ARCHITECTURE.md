@@ -61,7 +61,7 @@ Each game is one JSON file in `game_packs/` (`<id>.json`), validated against `co
 3. Record the current patch from the publisher's official patch notes (or its own store listing) with `patch_status: "verified"`, `patch_source` and `patch_checked_at`. If no official source confirms it, set `patch_version` and `patch_status` to `"unverified"`. Never invent a version.
 4. Add knowledge-base entries. Mark an entry `verified` only when it says what its source says, quoted or closely paraphrased, and the source is an official publisher page or a named person in a GG Life role (`named_expert` with `name` and `role`). Everything else is `unverified` with a `review_note`. GG Life pages back only `scope` entries (`reference_url`). A GG Life Domain Reviewer signs off coaching content (BLOCKERS Q-3).
 5. List real map and location names with a source and check date per list, and mark ordinary-word names in `generic_terms`.
-6. Run `cd contracts && uv run pytest` and the API tests. The `enabled` field decides whether designers see the pack. Today it is a file change that goes live with the next deploy; enabling and disabling from Settings is planned (E20-S02).
+6. Run `cd contracts && uv run pytest` and the API tests. The `enabled` field decides whether designers see the pack by default, and Admins can toggle packs dynamically via `PUT /api/v1/game-packs/{pack_id}` persisted in `game_pack_overrides` (`E20-S02`) without changing the underlying game-pack JSON files.
 
 ## Principles
 1. **Code first, models last** (Rule 1). Only lesson and assessment writing (LLM) and narration (TTS) use models.

@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from onebe_api.audit import AuditService
+from onebe_api.audit import AuditService, build_entry
 from onebe_api.models import UserRow, new_id, utcnow
 from onebe_api.oidc import OIDCIdentity
 from onebe_api.security import Role, SessionBackend, User
@@ -117,15 +117,18 @@ class UserService:
                 row.active = True
                 row.updated_at = now
                 action = "user.admin_updated"
+            db.flush()
+            db.add(
+                build_entry(
+                    action=action,
+                    target_kind="user",
+                    target_id=row.id,
+                    actor_email=norm,
+                    details={"email": norm, "roles": list(row.roles)},
+                )
+            )
             db.commit()
             db.refresh(row)
-        self._audit.record(
-            action=action,
-            target_kind="user",
-            target_id=row.id,
-            actor_email=norm,
-            details={"email": norm, "roles": list(row.roles)},
-        )
         return row
 
     def list_users(self) -> list[UserRow]:
@@ -167,6 +170,17 @@ class UserService:
             )
             db.add(row)
             try:
+                db.flush()
+                db.add(
+                    build_entry(
+                        action="user.invited",
+                        target_kind="user",
+                        target_id=row.id,
+                        actor_id=actor.id,
+                        actor_email=actor.email,
+                        details={"email": row.email, "roles": ordered_roles},
+                    )
+                )
                 db.commit()
             except IntegrityError as exc:
                 db.rollback()
@@ -174,14 +188,6 @@ class UserService:
                     status.HTTP_409_CONFLICT, "A user with this email is already listed"
                 ) from exc
             db.refresh(row)
-        self._audit.record(
-            action="user.invited",
-            target_kind="user",
-            target_id=row.id,
-            actor_id=actor.id,
-            actor_email=actor.email,
-            details={"email": row.email, "roles": ordered_roles},
-        )
         return row
 
     def update_user(
@@ -232,18 +238,20 @@ class UserService:
                 changes["active"] = active
                 deactivated = not active
             row.updated_at = utcnow()
+            db.add(
+                build_entry(
+                    action="user.updated",
+                    target_kind="user",
+                    target_id=row.id,
+                    actor_id=actor.id,
+                    actor_email=actor.email,
+                    details=changes,
+                )
+            )
             db.commit()
             db.refresh(row)
         if deactivated:
             sessions.revoke_user(user_id)
-        self._audit.record(
-            action="user.updated",
-            target_kind="user",
-            target_id=row.id,
-            actor_id=actor.id,
-            actor_email=actor.email,
-            details=changes,
-        )
         return row
 
     def record_dev_login(self, user: User) -> None:
@@ -267,15 +275,18 @@ class UserService:
             else:
                 row.last_login_at = now
                 row.updated_at = now
+            db.flush()
+            db.add(
+                build_entry(
+                    action="auth.sign_in",
+                    target_kind="user",
+                    target_id=user.id,
+                    actor_id=user.id,
+                    actor_email=user.email,
+                    details={"method": "dev"},
+                )
+            )
             db.commit()
-        self._audit.record(
-            action="auth.sign_in",
-            target_kind="user",
-            target_id=user.id,
-            actor_id=user.id,
-            actor_email=user.email,
-            details={"method": "dev"},
-        )
 
     def authenticate_google(self, identity: OIDCIdentity) -> User | None:
         """Verify allow-list membership, bind/match google_sub, and audit-log outcome (ADR 0008)."""
@@ -322,6 +333,44 @@ class UserService:
                             email_collision = (row.id, row.email, email)
                     row.last_login_at = now
                     row.updated_at = now
+                    if email_changed is not None:
+                        uid, old_email, new_email = email_changed
+                        db.add(
+                            build_entry(
+                                action="auth.email_changed",
+                                target_kind="user",
+                                target_id=uid,
+                                actor_id=uid,
+                                actor_email=new_email,
+                                details={"old_email": old_email, "new_email": new_email},
+                            )
+                        )
+                    elif email_collision is not None:
+                        uid, old_email, attempted_email = email_collision
+                        db.add(
+                            build_entry(
+                                action="auth.email_change_skipped",
+                                target_kind="user",
+                                target_id=uid,
+                                actor_id=uid,
+                                actor_email=old_email,
+                                details={
+                                    "old_email": old_email,
+                                    "attempted_email": attempted_email,
+                                    "reason": "email_collision",
+                                },
+                            )
+                        )
+                    db.add(
+                        build_entry(
+                            action="auth.sign_in",
+                            target_kind="user",
+                            target_id=row.id,
+                            actor_id=row.id,
+                            actor_email=row.email,
+                            details={"method": "google"},
+                        )
+                    )
                     db.commit()
                     db.refresh(row)
                     user = row_to_user(row)
@@ -344,6 +393,16 @@ class UserService:
                     by_email.google_sub = identity.sub
                     by_email.last_login_at = now
                     by_email.updated_at = now
+                    db.add(
+                        build_entry(
+                            action="auth.sign_in",
+                            target_kind="user",
+                            target_id=by_email.id,
+                            actor_id=by_email.id,
+                            actor_email=by_email.email,
+                            details={"method": "google"},
+                        )
+                    )
                     db.commit()
                     db.refresh(by_email)
                     user = row_to_user(by_email)
@@ -360,39 +419,6 @@ class UserService:
             )
             return None
 
-        if email_changed is not None:
-            uid, old_email, new_email = email_changed
-            self._audit.record(
-                action="auth.email_changed",
-                target_kind="user",
-                target_id=uid,
-                actor_id=uid,
-                actor_email=new_email,
-                details={"old_email": old_email, "new_email": new_email},
-            )
-        elif email_collision is not None:
-            uid, old_email, attempted_email = email_collision
-            self._audit.record(
-                action="auth.email_change_skipped",
-                target_kind="user",
-                target_id=uid,
-                actor_id=uid,
-                actor_email=old_email,
-                details={
-                    "old_email": old_email,
-                    "attempted_email": attempted_email,
-                    "reason": "email_collision",
-                },
-            )
-
-        self._audit.record(
-            action="auth.sign_in",
-            target_kind="user",
-            target_id=user.id,
-            actor_id=user.id,
-            actor_email=user.email,
-            details={"method": "google"},
-        )
         return user
 
 

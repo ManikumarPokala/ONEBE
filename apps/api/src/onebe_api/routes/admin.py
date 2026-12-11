@@ -8,7 +8,9 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from onebe_api.admin_settings import AdminSettingsService, get_admin_settings_service
 from onebe_api.audit import AuditService, InvalidCursorError, get_audit_service
+from onebe_api.config import ModelApiStyle
 from onebe_api.csrf import verify_csrf
 from onebe_api.models import AuditLogRow, UserRow
 from onebe_api.security import (
@@ -183,6 +185,55 @@ def update_user(
         sessions=sessions,
     )
     return UserRecordOut.from_row(row)
+
+
+class ModelSettingsUpdateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    model_api_style: ModelApiStyle
+    model_base_url: str | None = None
+    model_id: str | None = Field(default=None, max_length=200)
+    monthly_budget_usd: float = Field(ge=1.0, le=100_000.0)
+    platform_monthly_usd: float = Field(ge=0.0, le=10_000.0)
+    gpu_rate_usd_per_hour: float = Field(ge=0.0, le=100.0)
+
+
+@router.get("/settings/models", response_model=dict[str, Any])
+def get_model_settings(
+    _: Annotated[User, Depends(require_roles(Role.ADMIN))],
+    admin_settings: Annotated[AdminSettingsService, Depends(get_admin_settings_service)],
+) -> dict[str, Any]:
+    return admin_settings.get_model_settings()
+
+
+@router.put(
+    "/settings/models",
+    response_model=dict[str, Any],
+    dependencies=[Depends(verify_csrf)],
+)
+def update_model_settings(
+    body: ModelSettingsUpdateIn,
+    actor: Annotated[User, Depends(require_roles(Role.ADMIN))],
+    admin_settings: Annotated[AdminSettingsService, Depends(get_admin_settings_service)],
+) -> dict[str, Any]:
+    return admin_settings.update_model_settings(
+        model_api_style=body.model_api_style,
+        model_base_url=body.model_base_url,
+        model_id=body.model_id,
+        monthly_budget_usd=body.monthly_budget_usd,
+        platform_monthly_usd=body.platform_monthly_usd,
+        gpu_rate_usd_per_hour=body.gpu_rate_usd_per_hour,
+        actor=actor,
+    )
+
+
+@router.get("/settings/cost", response_model=dict[str, Any])
+def get_cost_summary(
+    _: Annotated[User, Depends(require_roles(Role.ADMIN))],
+    admin_settings: Annotated[AdminSettingsService, Depends(get_admin_settings_service)],
+    month: Annotated[str | None, Query(pattern=r"\S")] = None,
+) -> dict[str, Any]:
+    return admin_settings.get_cost_summary(month=month)
 
 
 @router.get("/audit-logs", response_model=AuditLogPageOut)
