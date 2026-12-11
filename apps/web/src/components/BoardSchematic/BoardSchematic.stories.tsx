@@ -13,7 +13,7 @@ const map: SchematicMap = {
   markers: [
     { id: "squad", at: [0.9, 0.42], role: "ally", label: "Your squad" },
     { id: "enemy_a", at: [0.53, 0.34], role: "enemy" },
-    { id: "enemy_b", at: [0.6, 0.44], role: "enemy", label: "Fight" },
+    { id: "enemy_b", at: [0.64, 0.52], role: "enemy", label: "Fight" },
     { id: "target", at: [0.24, 0.5], role: "objective" },
   ],
   paths: [

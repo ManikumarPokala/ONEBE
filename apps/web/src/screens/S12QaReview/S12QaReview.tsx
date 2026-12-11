@@ -187,7 +187,7 @@ export function S12QaReview({
               <Skeleton key={n} shape="block" height="var(--onebe-space-64)" />
             ))}
           </div>
-          <Skeleton shape="block" height="calc(var(--onebe-space-80) * 3)" />
+          <Skeleton shape="block" height="calc(var(--onebe-space-80) + var(--onebe-space-80) + var(--onebe-space-80))" />
         </Loading>
       </div>
     );
@@ -326,7 +326,7 @@ export function S12QaReview({
                 onChange={(event) => onCommentChange?.(event.target.value)}
               />
               <div className="screen-actions screen-actions--split">
-                <Button variant="danger" onClick={() => onDecide?.("rejected")}>
+                <Button variant="secondary" onClick={() => onDecide?.("rejected")}>
                   Reject
                 </Button>
                 <span className="screen-actions">
@@ -362,7 +362,8 @@ export function S12QaReview({
                   <span>
                     <span className="screen-small">{objectiveText.get(row.objective_id) ?? row.objective_id}</span>
                     <span className="screen-caption">
-                      {row.lesson_ids.length} lessons · {row.assessment_item_ids.length} assessment items
+                      {row.lesson_ids.length} {row.lesson_ids.length === 1 ? "lesson" : "lessons"} · {row.assessment_item_ids.length}{" "}
+                      {row.assessment_item_ids.length === 1 ? "assessment item" : "assessment items"}
                       {!row.covered && " · not assessed"}
                     </span>
                   </span>

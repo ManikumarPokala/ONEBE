@@ -123,7 +123,7 @@ export function S08LessonEditor({
             <Skeleton shape="heading" width="45%" />
             {[92, 88, 95, 60, 0, 90, 85, 70].map((w, i) => (w ? <Skeleton key={i} shape="text" width={`${String(w)}%`} /> : <span key={i} />))}
           </div>
-          <Skeleton shape="block" height="calc(var(--onebe-space-80) * 2)" />
+          <Skeleton shape="block" height="calc(var(--onebe-space-80) + var(--onebe-space-80))" />
         </Loading>
       </div>
     );

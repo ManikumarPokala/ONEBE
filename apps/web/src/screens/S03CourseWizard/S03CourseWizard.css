@@ -90,7 +90,7 @@
   position: absolute;
   top: var(--onebe-space-20);
   bottom: var(--onebe-space-2);
-  left: calc(var(--onebe-space-4) + var(--onebe-space-2) - var(--onebe-space-2) / 2);
+  left: calc(var(--onebe-space-4) + var(--onebe-border-width-default));
   border-left: var(--onebe-space-2) dotted var(--onebe-color-border-default);
   content: "";
 }

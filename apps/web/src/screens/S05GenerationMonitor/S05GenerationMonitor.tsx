@@ -70,7 +70,7 @@ export function S05GenerationMonitor({ user, state, run, runNumber, courseTitle,
               </div>
             ))}
           </div>
-          <Skeleton shape="block" height="calc(var(--onebe-space-80) * 3)" />
+          <Skeleton shape="block" height="calc(var(--onebe-space-80) + var(--onebe-space-80) + var(--onebe-space-80))" />
         </Loading>
       </div>
     );

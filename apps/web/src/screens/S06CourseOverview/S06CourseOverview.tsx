@@ -212,10 +212,10 @@ export function S06CourseOverview(props: S06CourseOverviewProps) {
         <div className="screen-columns" aria-hidden="true">
           <div className="screen-stack">
             <Skeleton shape="block" />
-            <Skeleton shape="block" height="calc(var(--onebe-space-80) * 3)" />
+            <Skeleton shape="block" height="calc(var(--onebe-space-80) + var(--onebe-space-80) + var(--onebe-space-80))" />
           </div>
           <div className="screen-stack">
-            <Skeleton shape="block" height="calc(var(--onebe-space-80) * 1.5)" />
+            <Skeleton shape="block" height="calc(var(--onebe-space-80) + var(--onebe-space-40))" />
             <Skeleton shape="block" />
           </div>
         </div>

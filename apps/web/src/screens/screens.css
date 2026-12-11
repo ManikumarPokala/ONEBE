@@ -186,7 +186,7 @@
 
 .screen-rows__main {
   display: grid;
-  flex: 1 1 calc(var(--onebe-layout-form-width) * 0.75);
+  flex: 1 1 calc(var(--onebe-layout-nav-width) + var(--onebe-space-32));
   gap: var(--onebe-space-2);
   min-width: 0;
 }
@@ -339,7 +339,7 @@
   }
 
   .screen-board__route {
-    max-width: calc(var(--onebe-layout-illustration-max) * 0.6);
+    max-width: var(--onebe-layout-form-width);
   }
 }
 
@@ -374,7 +374,7 @@
 }
 
 .screen-filters > * {
-  min-width: calc(var(--onebe-space-80) * 2);
+  min-width: calc(var(--onebe-space-80) + var(--onebe-space-80));
 }
 
 /* A section title with its filters or actions on the right. */

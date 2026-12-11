@@ -36,7 +36,7 @@ export function PageHeader({ breadcrumb, title, status, meta, aside, actions, cl
           </div>
           {meta && <p className="onebe-page-header__meta">{meta}</p>}
         </div>
-        {(aside ?? actions) && (
+        {(Boolean(aside) || Boolean(actions)) && (
           <div className="onebe-page-header__end">
             {aside && <div className="onebe-page-header__aside">{aside}</div>}
             {actions && <div className="onebe-page-header__actions">{actions}</div>}

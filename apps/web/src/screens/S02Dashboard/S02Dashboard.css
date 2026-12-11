@@ -39,9 +39,9 @@
 
 .dashboard-filters {
   display: grid;
-  grid-template-columns: repeat(2, minmax(calc(var(--onebe-space-80) * 1.75), 1fr)) minmax(calc(var(--onebe-space-80) * 3), 1.6fr);
+  grid-template-columns: repeat(2, minmax(calc(var(--onebe-space-80) + var(--onebe-space-64)), 1fr)) minmax(var(--onebe-layout-nav-width), 1.6fr);
   gap: var(--onebe-space-12);
-  flex: 0 1 calc(var(--onebe-layout-panel-width) * 1.5);
+  flex: 0 1 calc(var(--onebe-layout-panel-width) + var(--onebe-layout-nav-width));
 }
 
 .dashboard-course {

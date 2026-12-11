@@ -272,4 +272,17 @@ test.describe("Top bar", () => {
     await expect(drawer).toContainText("Admin, Domain Reviewer, Course Designer");
     await expect(drawer.getByRole("button", { name: "Sign out" })).toBeVisible();
   });
+
+  for (const width of [820, 768] as const) {
+    test(`keeps the account name legible with an active RunIndicator at ${String(width)} px`, async ({ page }) => {
+      await openStory(page, story("screens-s02-dashboard--designer-tablet", [`vw-${String(width)}`]));
+      const bar = page.locator(".onebe-topbar");
+      expect((await bar.boundingBox())?.height).toBe(64);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow).toBe(0);
+      const nameBox = await page.locator(".onebe-topbar__name").boundingBox();
+      expect(nameBox?.width ?? 0).toBeGreaterThanOrEqual(60);
+      await expect(page.getByRole("link", { name: /Generating.*Step 5 of 9/ })).toBeVisible();
+    });
+  }
 });

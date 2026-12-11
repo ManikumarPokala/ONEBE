@@ -89,7 +89,7 @@ export function S11AssetLibrary({
       key: "kind",
       header: "Type",
       sortValue: (asset) => KIND_LABELS[asset.kind],
-      width: "calc(var(--onebe-space-80) * 1.5)",
+      width: "calc(var(--onebe-space-80) + var(--onebe-space-40))",
       cell: (asset) => (
         <span className="assets-kind">
           <Icon icon={KIND_ICONS[asset.kind]} size="sm" />
@@ -131,13 +131,13 @@ export function S11AssetLibrary({
       key: "updated",
       header: "Updated",
       sortValue: (asset) => asset.updated_at,
-      width: "calc(var(--onebe-space-80) * 1.25)",
+      width: "calc(var(--onebe-space-80) + var(--onebe-space-20))",
       cell: (asset) => <span className="screen-small screen-muted">{formatDay(asset.updated_at)}</span>,
     },
     {
       key: "preview",
       header: "Preview",
-      width: "calc(var(--onebe-space-80) * 1.25)",
+      width: "calc(var(--onebe-space-80) + var(--onebe-space-20))",
       cell: (asset) => (
         <LinkButton to={`/courses/${asset.course_id}/preview`} variant="quiet" icon={icons.preview}>
           Preview

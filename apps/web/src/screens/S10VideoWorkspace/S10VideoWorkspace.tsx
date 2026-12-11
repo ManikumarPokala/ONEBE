@@ -129,7 +129,7 @@ export function S10VideoWorkspace({
               <Skeleton key={n} shape="block" height="var(--onebe-space-48)" />
             ))}
           </div>
-          <Skeleton shape="block" height="calc(var(--onebe-space-80) * 4)" />
+          <Skeleton shape="block" height="calc(var(--onebe-layout-form-width) - var(--onebe-space-40))" />
         </Loading>
       </div>
     );

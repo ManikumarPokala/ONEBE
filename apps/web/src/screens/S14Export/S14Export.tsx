@@ -80,8 +80,8 @@ export function S14Export({ user, state, course, job, starting = false, onStartE
       <div className="screen">
         {header}
         <Loading label="Loading the export" className="screen-columns">
-          <Skeleton shape="block" height="calc(var(--onebe-space-80) * 3)" />
-          <Skeleton shape="block" height="calc(var(--onebe-space-80) * 1.5)" />
+          <Skeleton shape="block" height="calc(var(--onebe-space-80) + var(--onebe-space-80) + var(--onebe-space-80))" />
+          <Skeleton shape="block" height="calc(var(--onebe-space-80) + var(--onebe-space-40))" />
         </Loading>
       </div>
     );
@@ -118,7 +118,7 @@ export function S14Export({ user, state, course, job, starting = false, onStartE
     <div className="screen">
       {header}
       <div className="screen-columns">
-        <Panel title="Package contents" description="Follows the export package in the product requirements (PRD §5).">
+        <Panel title="Package contents" description="Everything included in the exported ZIP.">
           <ul className="screen-plain-list export-contents">
             {contents.map((item) => (
               <li key={item.id}>

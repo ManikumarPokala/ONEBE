@@ -134,7 +134,7 @@ export function S02Dashboard({
       header: "Updated",
       sortValue: (course) => course.updated_at,
       cell: (course) => <span className="screen-small screen-muted">{formatAgo(course.updated_at, now)}</span>,
-      width: "calc(var(--onebe-space-80) * 1.5)",
+      width: "calc(var(--onebe-space-80) + var(--onebe-space-40))",
     },
   ];
 
@@ -191,7 +191,7 @@ export function S02Dashboard({
       {state === "loading" && (
         <Loading label="Loading what needs your attention">
           <Skeleton shape="heading" width="24%" />
-          <Skeleton shape="block" height="calc(var(--onebe-space-80) * 1.5)" />
+          <Skeleton shape="block" height="calc(var(--onebe-space-80) + var(--onebe-space-40))" />
         </Loading>
       )}
 

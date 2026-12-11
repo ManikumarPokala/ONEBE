@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { AppShell, Button, icons, RunIndicator, type CourseStatus } from "../../components";
+import { AppShell, icons, RunIndicator, type CourseStatus } from "../../components";
 import { roleLabels } from "../format";
 import { courseNav, globalNav } from "./navigation";
 import type { User } from "../types";
@@ -63,18 +63,8 @@ export function ScreenFrame({ user, course, activeRun, onNewCourse, onSignOut, c
       nav={globalNav(user)}
       courseNav={course ? { title: course.title, sections: courseNav(course) } : undefined}
       account={{ name: user.display_name, roles: roleLabels(user.roles) }}
-      primaryAction={
-        activeRun || designer ? (
-          <>
-            {activeRun && <RunIndicator {...activeRun} />}
-            {designer && (
-              <Button variant="primary" icon={icons.newCourse} onClick={onNewCourse}>
-                New course
-              </Button>
-            )}
-          </>
-        ) : undefined
-      }
+      status={activeRun ? <RunIndicator {...activeRun} /> : undefined}
+      primaryAction={designer ? { label: "New course", icon: icons.newCourse, onClick: onNewCourse } : undefined}
       onSignOut={onSignOut ?? (() => undefined)}
     >
       {children}

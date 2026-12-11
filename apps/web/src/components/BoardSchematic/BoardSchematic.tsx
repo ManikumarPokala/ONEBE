@@ -76,7 +76,7 @@ export function BoardSchematic({ map, description, className }: BoardSchematicPr
       aria-labelledby={titleId}
       focusable="false"
     >
-      <title id={titleId}>{description}</title>
+      <title id={titleId}>{map.title ? `${map.title}. ${description}` : description}</title>
       <defs>
         <pattern id={hatchDanger} width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <line x1="0" y1="0" x2="0" y2="10" className="onebe-schematic__hatch-danger" />

@@ -109,10 +109,10 @@ export function S13CoursePreview({ user, state, course, lesson, sources, items, 
       <div className="screen">
         {header}
         <Loading label="Loading the preview" className="screen-columns screen-columns--rail">
-          <Skeleton shape="block" height="calc(var(--onebe-space-80) * 4)" />
+          <Skeleton shape="block" height="calc(var(--onebe-layout-form-width) - var(--onebe-space-40))" />
           <div className="preview-page">
             <Skeleton shape="heading" width="50%" />
-            <Skeleton shape="block" height="calc(var(--onebe-space-80) * 3)" />
+            <Skeleton shape="block" height="calc(var(--onebe-space-80) + var(--onebe-space-80) + var(--onebe-space-80))" />
             {[94, 90, 96, 72].map((w) => (
               <Skeleton key={w} shape="text" width={`${String(w)}%`} />
             ))}

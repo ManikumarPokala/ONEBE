@@ -58,7 +58,7 @@ export function S19ReviewList({ state, queue, gameName, now, onRetry }: S19Revie
     {
       key: "open",
       header: "Review",
-      width: "calc(var(--onebe-space-80) * 1.75)",
+      width: "calc(var(--onebe-space-80) + var(--onebe-space-64))",
       cell: (row) => (
         <LinkButton to={`/courses/${row.course.id}/review`} variant="secondary">
           Start review

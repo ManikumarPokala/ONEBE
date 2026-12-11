@@ -12,6 +12,7 @@ import {
   PageHeader,
   Panel,
   Select,
+  Skeleton,
   Table,
   Tabs,
   TextField,
@@ -104,6 +105,7 @@ export function S16Settings(props: S16SettingsProps) {
 }
 
 function UsersTab({ state, now, team = [], audit = [], invite, onInvite, onInviteChange, onInviteSend, onInviteCancel, onRetry }: S16SettingsProps) {
+  const rolesErrorId = useId();
   const columns: TableColumn<TeamMember>[] = [
     {
       key: "name",
@@ -251,10 +253,10 @@ function UsersTab({ state, now, team = [], audit = [], invite, onInvite, onInvit
               error={invite.errors?.email}
               onChange={(event) => onInviteChange?.({ ...invite, email: event.target.value })}
             />
-            <fieldset className="settings-roles" aria-describedby={invite.errors?.roles ? "invite-roles-error" : undefined}>
+            <fieldset className="settings-roles" aria-describedby={invite.errors?.roles ? rolesErrorId : undefined}>
               <legend className="screen-subhead">Roles</legend>
               {invite.errors?.roles && (
-                <p id="invite-roles-error" className="settings-error">
+                <p id={rolesErrorId} className="settings-error">
                   <Icon icon={icons.error} size="sm" />
                   {invite.errors.roles}
                 </p>
@@ -303,7 +305,7 @@ function PacksTab({ state, packs = [], coursesPerPack = {}, onTogglePack, onRetr
     {
       key: "action",
       header: "Action",
-      width: "calc(var(--onebe-space-80) * 1.5)",
+      width: "calc(var(--onebe-space-80) + var(--onebe-space-40))",
       cell: (p) => (
         <Button variant="secondary" onClick={() => onTogglePack?.(p.id, !p.enabled)}>
           {p.enabled ? "Disable" : "Enable"}
@@ -379,8 +381,14 @@ function CostTab({ state, cost, models = [], onRetry }: S16SettingsProps) {
               GPUs scale to zero when idle.
             </p>
           </div>
+        ) : state === "loading" ? (
+          <div className="settings-budget" role="status" aria-busy="true">
+            <span className="onebe-visually-hidden">Loading this month&apos;s cost</span>
+            <Skeleton shape="block" height="var(--onebe-space-12)" />
+            <Skeleton shape="text" width="60%" />
+          </div>
         ) : (
-          <p className="screen-small screen-muted">{state === "loading" ? "Loading this month's cost." : "Cost is shown once the course list loads."}</p>
+          <p className="screen-small screen-muted">Cost is shown once the course list loads.</p>
         )}
       </Panel>
 

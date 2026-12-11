@@ -296,6 +296,25 @@ a.onebe-nav__item[aria-current="page"] svg {
     display: inline-flex;
   }
 
+  /* When a status pill (RunIndicator) shares the tablet top bar, tighten spacing and collapse
+     Sign out to its labelled icon button so the account name stays legible down to 768 px. */
+  .onebe-topbar--has-status .onebe-topbar__end {
+    gap: var(--onebe-space-12);
+  }
+
+  .onebe-topbar--has-status .onebe-topbar__account {
+    gap: var(--onebe-space-12);
+    padding-left: var(--onebe-space-12);
+  }
+
+  .onebe-topbar--has-status .onebe-topbar__account .onebe-topbar__wide {
+    display: none;
+  }
+
+  .onebe-topbar--has-status .onebe-topbar__account .onebe-topbar__compact {
+    display: inline-flex;
+  }
+
   .onebe-shell__body {
     grid-template-columns: minmax(0, 1fr);
   }
