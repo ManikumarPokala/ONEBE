@@ -1,0 +1,71 @@
+/* Status badge (DESIGN_SYSTEM.md section 3): pill, small text weight 600, tinted background.
+   Every text and background pair below is one of the pairs build.py checks at 4.5:1. */
+.onebe-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--onebe-space-8);
+  min-height: var(--onebe-layout-target-min);
+  padding: 0 var(--onebe-space-12) 0 var(--onebe-space-8);
+  border: var(--onebe-border-width-default) solid transparent;
+  border-radius: var(--onebe-radius-pill);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+  font-weight: var(--onebe-font-weight-semibold);
+  white-space: nowrap;
+}
+
+/* A small mark in the text colour: a ring while work is open, a dot once settled. */
+.onebe-status-badge__shape {
+  width: var(--onebe-space-8);
+  height: var(--onebe-space-8);
+  border: var(--onebe-space-2) solid currentcolor;
+  border-radius: var(--onebe-radius-pill);
+}
+
+.onebe-status-badge--approved .onebe-status-badge__shape,
+.onebe-status-badge--exported .onebe-status-badge__shape,
+.onebe-status-badge--failed .onebe-status-badge__shape {
+  background: currentcolor;
+}
+
+.onebe-status-badge--draft {
+  background: var(--onebe-color-bg-app);
+  border-color: var(--onebe-color-border-subtle);
+  color: var(--onebe-color-text-muted);
+}
+
+.onebe-status-badge--planning {
+  background: var(--onebe-color-bg-info);
+  color: var(--onebe-color-text-info);
+}
+
+.onebe-status-badge--generating {
+  background: var(--onebe-color-bg-selected);
+  color: var(--onebe-color-text-link);
+}
+
+.onebe-status-badge--in_review {
+  background: var(--onebe-color-bg-surface);
+  border-color: var(--onebe-color-border-default);
+  color: var(--onebe-color-text-default);
+}
+
+.onebe-status-badge--changes_requested {
+  background: var(--onebe-color-bg-warning);
+  color: var(--onebe-color-text-warning);
+}
+
+.onebe-status-badge--approved {
+  background: var(--onebe-color-bg-success);
+  color: var(--onebe-color-text-success);
+}
+
+.onebe-status-badge--exported {
+  background: var(--onebe-color-bg-inverse);
+  color: var(--onebe-color-text-inverse);
+}
+
+.onebe-status-badge--failed {
+  background: var(--onebe-color-bg-danger);
+  color: var(--onebe-color-text-danger);
+}

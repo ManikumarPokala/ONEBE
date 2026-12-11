@@ -207,7 +207,8 @@ export const tokens = {
     "duration": {
       "fast": "120ms",
       "base": "200ms",
-      "route": "400ms"
+      "route": "400ms",
+      "spinner": "800ms"
     },
     "easing": {
       "standard": [
@@ -242,6 +243,8 @@ export const tokens = {
     "form-width": "360px",
     "panel-width": "440px",
     "illustration-max": "560px",
+    "catalogue-tile-min": "240px",
+    "textarea-min-height": "96px",
     "board-grid": "40px",
     "logo-height": {
       "lockup": "28px",

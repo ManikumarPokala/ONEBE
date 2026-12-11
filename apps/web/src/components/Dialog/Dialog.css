@@ -1,0 +1,65 @@
+/* Dialog (DESIGN_SYSTEM.md section 3): title, body, actions with the primary on the right. */
+.onebe-dialog {
+  width: min(var(--onebe-layout-panel-width), calc(100vw - var(--onebe-space-32)));
+  max-height: calc(100vh - var(--onebe-space-64));
+  padding: var(--onebe-space-24);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-surface);
+  box-shadow: var(--onebe-shadow-overlay);
+  color: var(--onebe-color-text-default);
+  overflow: auto;
+}
+
+.onebe-dialog--md {
+  width: min(var(--onebe-layout-measure), calc(100vw - var(--onebe-space-32)));
+}
+
+.onebe-dialog[open] {
+  display: grid;
+  gap: var(--onebe-space-16);
+  animation: onebe-dialog-in var(--onebe-motion-duration-base) var(--onebe-motion-easing-standard);
+}
+
+.onebe-dialog::backdrop {
+  background: color-mix(in srgb, var(--onebe-color-bg-inverse) 48%, transparent);
+}
+
+.onebe-dialog:focus-visible {
+  outline: var(--onebe-border-width-focus) solid var(--onebe-color-border-focus);
+  outline-offset: var(--onebe-space-2);
+}
+
+.onebe-dialog__title {
+  font-size: var(--onebe-font-style-heading-3-font-size);
+  line-height: var(--onebe-font-style-heading-3-line-height);
+  font-weight: var(--onebe-font-style-heading-3-font-weight);
+  font-stretch: var(--onebe-font-style-heading-3-font-stretch);
+}
+
+.onebe-dialog__description {
+  color: var(--onebe-color-text-muted);
+  max-width: var(--onebe-layout-measure);
+}
+
+.onebe-dialog__body {
+  display: grid;
+  gap: var(--onebe-space-16);
+}
+
+.onebe-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--onebe-space-12);
+  justify-content: flex-end;
+  margin-top: var(--onebe-space-8);
+  padding-top: var(--onebe-space-16);
+  border-top: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
+@keyframes onebe-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--onebe-space-8));
+  }
+}

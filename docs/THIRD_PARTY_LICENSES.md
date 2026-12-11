@@ -114,6 +114,7 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | eslint, typescript-eslint, eslint-plugin-jsx-a11y, eslint-plugin-react-hooks, eslint-plugin-react-refresh, globals | 10.16.0, 8.75.0, 6.10.2, 7.1.1, 0.5.8, 17.15.0 | MIT | Lint, including accessibility rules |
 | vitest, jsdom, @testing-library/react, user-event, jest-dom | 5.1.2, 31.1.0, 16.3.3, 14.6.15, 8.0.0 | MIT | Unit tests |
 | @playwright/test | 1.65.2 | Apache-2.0 | End-to-end tests. Browser binaries are downloaded in CI, never committed or shipped. |
+| storybook, @storybook/react-vite | 11.0.4 | MIT ([github.com/storybookjs/storybook](https://github.com/storybookjs/storybook)) | Component catalogue (dev only, ADR 0013). Brings in @storybook/react, @storybook/builder-vite and @storybook/global (MIT), esbuild 0.28 (MIT), oxc-parser / oxc-resolver (MIT), the wasm runtime packages @emnapi/core, @emnapi/runtime, @emnapi/wasi-threads, @napi-rs/wasm-runtime, @tybys/wasm-util and @oxc-resolver/binding-wasm32-wasi (all MIT), and tslib 2.9.1 (0BSD, a public-domain-equivalent licence that allows commercial use). Telemetry is turned off. Not part of the app bundle. |
 | @axe-core/playwright, axe-core | 4.14.1 | **MPL-2.0** | Accessibility checks in e2e, used unmodified (dev only) |
 | lightningcss (transitive, via Vite) | 1.33.0 | **MPL-2.0** | CSS processing at build time, used unmodified |
 | caniuse-lite (transitive) | 1.0.30001832 | CC-BY-4.0 | Browser-support data read at build time, not shipped. Gate exception. |
@@ -142,7 +143,7 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | Procrastinate | MIT | Postgres job queue | 0004 |
 | React Icons | MIT wrapper. Per-set licences. | Gaps only, and only from MIT or Apache sets (Tabler, Phosphor, Heroicons, Radix). **Never** Typicons (CC-BY-SA), Simple Icons (brand logos) or Game Icons. | 0002 |
 | Radix UI primitives | MIT | Accessible components (Phase 2) | 0002 |
-| Storybook | MIT | Component catalogue (Phase 2). Vitest is installed: section 1. | 0002 |
+| Storybook | MIT (tslib dependency 0BSD) | Component catalogue (Phase 2). Vitest is installed: section 1. | 0002 |
 | vLLM | Apache-2.0 | Model server | 0005 |
 | llama.cpp / Ollama | MIT | Optional local model runner | 0005 |
 | Kokoro (`kokoro`, `misaki`) | Apache-2.0 | TTS. Model licence in MODEL_EVALUATION. | 0006 |

@@ -2,7 +2,8 @@
    (styles/tokens.css, generated from design/tokens/tokens.json); see docs/DESIGN_SYSTEM.md §1.
    Allowed literals: 0, 1px hairlines, percentages, fr and angle units in grid and gradient syntax,
    unitless SVG dash values (paths use pathLength="1"), viewport units, and media-query breakpoints,
-   which CSS custom properties cannot express (they mirror layout.breakpoint.*). */
+   which CSS custom properties cannot express (they mirror layout.breakpoint.*).
+   Component styles live beside each component in src/components/. */
 @import "@fontsource-variable/archivo/wdth.css";
 @import "./styles/tokens.css";
 
@@ -45,94 +46,7 @@ a {
   outline-offset: var(--onebe-space-2);
 }
 
-/* ---- Buttons ---------------------------------------------------------------------------- */
-.button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--onebe-space-8);
-  min-height: var(--onebe-layout-control-height);
-  padding: 0 var(--onebe-space-16);
-  border: var(--onebe-border-width-default) solid transparent;
-  border-radius: var(--onebe-radius-md);
-  font: inherit;
-  font-weight: var(--onebe-font-weight-semibold);
-  white-space: nowrap;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color var(--onebe-motion-duration-fast) var(--onebe-motion-easing-standard);
-}
-
-.button:disabled {
-  cursor: not-allowed;
-  opacity: var(--onebe-opacity-disabled);
-}
-
-.button[aria-busy="true"] {
-  cursor: progress;
-}
-
-.button--primary {
-  background: var(--onebe-color-action-primary);
-  color: var(--onebe-color-action-on-primary);
-}
-
-.button--primary:hover:not(:disabled) {
-  background: var(--onebe-color-action-primary-hover);
-}
-
-.button--secondary {
-  background: var(--onebe-color-bg-surface);
-  border-color: var(--onebe-color-border-default);
-  color: var(--onebe-color-text-default);
-}
-
-.button--secondary:hover:not(:disabled) {
-  background: var(--onebe-color-bg-selected);
-}
-
-/* ---- Form fields ------------------------------------------------------------------------ */
-.field {
-  display: grid;
-  gap: var(--onebe-space-4);
-}
-
-.field label {
-  font-weight: var(--onebe-font-weight-semibold);
-}
-
-.field select,
-.field input {
-  min-height: var(--onebe-layout-control-height);
-  padding: 0 var(--onebe-space-12);
-  border: var(--onebe-border-width-default) solid var(--onebe-color-border-default);
-  border-radius: var(--onebe-radius-sm);
-  background: var(--onebe-color-bg-surface);
-  color: var(--onebe-color-text-default);
-  font: inherit;
-}
-
 /* ---- Messages --------------------------------------------------------------------------- */
-.alert {
-  display: flex;
-  gap: var(--onebe-space-8);
-  align-items: flex-start;
-  padding: var(--onebe-space-12) var(--onebe-space-16);
-  border-radius: var(--onebe-radius-md);
-  font-size: var(--onebe-font-style-small-font-size);
-  line-height: var(--onebe-font-style-small-line-height);
-}
-
-.alert svg {
-  flex: none;
-  margin-top: var(--onebe-space-2);
-}
-
-.alert--danger {
-  background: var(--onebe-color-bg-danger);
-  color: var(--onebe-color-text-danger);
-}
-
 .status {
   display: grid;
   place-items: center;
@@ -252,70 +166,10 @@ a {
   }
 }
 
-/* ---- App shell -------------------------------------------------------------------------- */
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: var(--onebe-z-nav);
-  background: var(--onebe-color-bg-surface);
-  border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
-}
-
-/* Same width and padding as .page, so the logo lines up with the page content. */
-.topbar__inner {
-  display: flex;
-  align-items: center;
-  gap: var(--onebe-space-16);
-  max-width: var(--onebe-layout-content-max);
-  min-height: var(--onebe-layout-topbar-height);
-  margin: 0 auto;
-  padding: 0 var(--onebe-space-24);
-}
-
-.topbar__home {
-  display: inline-flex;
-  flex: none;
-  border-radius: var(--onebe-radius-sm);
-}
-
-.topbar__home img {
-  display: block;
-  height: var(--onebe-layout-logo-height-lockup);
-  width: auto;
-}
-
-.topbar__account {
-  display: flex;
-  align-items: center;
-  gap: var(--onebe-space-16);
-  min-width: 0;
-  margin-left: auto;
-}
-
-.topbar__user {
-  display: grid;
-  min-width: 0;
-  text-align: right;
-  font-size: var(--onebe-font-style-small-font-size);
-  line-height: var(--onebe-font-style-small-line-height);
-}
-
-.topbar__user span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.topbar__user span:last-child {
-  color: var(--onebe-color-text-muted);
-}
-
+/* ---- Page content inside the app shell ---------------------------------------------------- */
 .page {
   display: grid;
   gap: var(--onebe-space-24);
-  max-width: var(--onebe-layout-content-max);
-  margin: 0 auto;
-  padding: var(--onebe-space-32) var(--onebe-space-24);
 }
 
 .page h1 {
@@ -323,28 +177,6 @@ a {
   line-height: var(--onebe-font-style-heading-1-line-height);
   font-weight: var(--onebe-font-style-heading-1-font-weight);
   font-stretch: var(--onebe-font-style-heading-1-font-stretch);
-}
-
-/* Phones: the mark replaces the lockup, and the padding tightens, so the name, roles and
-   Sign out fit on one row down to 320 px (WCAG 1.4.10). */
-@media (max-width: 479px) {
-  .topbar__inner,
-  .page {
-    padding-left: var(--onebe-space-16);
-    padding-right: var(--onebe-space-16);
-  }
-
-  .topbar__inner {
-    gap: var(--onebe-space-8);
-  }
-
-  .topbar__account {
-    gap: var(--onebe-space-8);
-  }
-
-  .topbar__home img {
-    height: var(--onebe-layout-logo-height-mark);
-  }
 }
 
 /* ---- Not found (S21) -------------------------------------------------------------------- */

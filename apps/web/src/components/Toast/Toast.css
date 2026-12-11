@@ -1,0 +1,69 @@
+/* Toast (DESIGN_SYSTEM.md section 3): overlay shadow, bottom right. */
+.onebe-toast-viewport {
+  position: fixed;
+  right: var(--onebe-space-24);
+  bottom: var(--onebe-space-24);
+  z-index: var(--onebe-z-toast);
+  width: min(var(--onebe-layout-panel-width), calc(100vw - var(--onebe-space-48)));
+  pointer-events: none;
+}
+
+.onebe-toast-list {
+  display: grid;
+  gap: var(--onebe-space-12);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onebe-toast {
+  display: flex;
+  gap: var(--onebe-space-12);
+  align-items: center;
+  padding: var(--onebe-space-8) var(--onebe-space-8) var(--onebe-space-8) var(--onebe-space-16);
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-left: var(--onebe-space-4) solid currentcolor;
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-surface);
+  box-shadow: var(--onebe-shadow-overlay);
+  pointer-events: auto;
+  animation: onebe-toast-in var(--onebe-motion-duration-base) var(--onebe-motion-easing-standard);
+}
+
+.onebe-toast--success {
+  color: var(--onebe-color-text-success);
+}
+
+.onebe-toast--info {
+  color: var(--onebe-color-text-info);
+}
+
+.onebe-toast--warning {
+  color: var(--onebe-color-text-warning);
+}
+
+.onebe-toast--danger {
+  color: var(--onebe-color-text-danger);
+}
+
+.onebe-toast__icon {
+  flex: none;
+}
+
+.onebe-toast__message {
+  flex: 1;
+  min-width: 0;
+  color: var(--onebe-color-text-default);
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.onebe-toast__action {
+  flex: none;
+}
+
+@keyframes onebe-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--onebe-space-8));
+  }
+}

@@ -1,0 +1,100 @@
+/* Tooltip (DESIGN_SYSTEM.md section 3, icon button). */
+.onebe-tooltip-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.onebe-tooltip {
+  --onebe-tooltip-gap: var(--onebe-space-8);
+
+  position: absolute;
+  z-index: var(--onebe-z-overlay);
+  width: max-content;
+  max-width: var(--onebe-layout-nav-width);
+  padding: var(--onebe-space-4) var(--onebe-space-8);
+  border-radius: var(--onebe-radius-sm);
+  background: var(--onebe-color-bg-inverse);
+  box-shadow: var(--onebe-shadow-overlay);
+  color: var(--onebe-color-text-inverse);
+  font-size: var(--onebe-font-style-caption-font-size);
+  line-height: var(--onebe-font-style-caption-line-height);
+  font-weight: var(--onebe-font-style-caption-font-weight);
+  white-space: normal;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--onebe-motion-duration-fast) var(--onebe-motion-easing-standard);
+}
+
+.onebe-tooltip[data-visible] {
+  pointer-events: auto;
+  visibility: visible;
+  opacity: 1;
+}
+
+/* Hover bridge: an invisible strip over the gap, so the pointer can move from the control onto
+   the tooltip without leaving the anchor (WCAG 1.4.13, hoverable). */
+.onebe-tooltip::before {
+  position: absolute;
+  content: "";
+}
+
+/* Centred on the control, moved sideways by --onebe-tooltip-shift (set by Tooltip.tsx) to stay
+   space.8 inside the viewport. */
+.onebe-tooltip--bottom,
+.onebe-tooltip--top {
+  left: 50%;
+  translate: calc(-50% + var(--onebe-tooltip-shift)) 0;
+}
+
+.onebe-tooltip--bottom {
+  top: calc(100% + var(--onebe-tooltip-gap));
+}
+
+.onebe-tooltip--top {
+  bottom: calc(100% + var(--onebe-tooltip-gap));
+}
+
+.onebe-tooltip--bottom::before,
+.onebe-tooltip--top::before {
+  right: 0;
+  left: 0;
+  height: var(--onebe-tooltip-gap);
+}
+
+.onebe-tooltip--bottom::before {
+  bottom: 100%;
+}
+
+.onebe-tooltip--top::before {
+  top: 100%;
+}
+
+.onebe-tooltip--right,
+.onebe-tooltip--left {
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.onebe-tooltip--right {
+  left: calc(100% + var(--onebe-tooltip-gap));
+}
+
+.onebe-tooltip--left {
+  right: calc(100% + var(--onebe-tooltip-gap));
+}
+
+.onebe-tooltip--right::before,
+.onebe-tooltip--left::before {
+  top: 0;
+  bottom: 0;
+  width: var(--onebe-tooltip-gap);
+}
+
+.onebe-tooltip--right::before {
+  right: 100%;
+}
+
+.onebe-tooltip--left::before {
+  left: 100%;
+}

@@ -1,0 +1,50 @@
+.onebe-icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--onebe-layout-control-height);
+  height: var(--onebe-layout-control-height);
+  padding: 0;
+  border: var(--onebe-border-width-default) solid transparent;
+  border-radius: var(--onebe-radius-md);
+  background: transparent;
+  color: var(--onebe-color-text-default);
+  cursor: pointer;
+  transition: background-color var(--onebe-motion-duration-fast) var(--onebe-motion-easing-standard);
+}
+
+.onebe-icon-button--secondary {
+  background: var(--onebe-color-bg-surface);
+  border-color: var(--onebe-color-border-default);
+}
+
+.onebe-icon-button--primary {
+  background: var(--onebe-color-action-primary);
+  color: var(--onebe-color-action-on-primary);
+}
+
+.onebe-icon-button:hover:not(:disabled, [aria-busy="true"]) {
+  background: var(--onebe-color-bg-selected);
+  color: var(--onebe-color-action-primary-hover);
+}
+
+.onebe-icon-button--primary:hover:not(:disabled, [aria-busy="true"]) {
+  background: var(--onebe-color-action-primary-hover);
+  color: var(--onebe-color-action-on-primary);
+}
+
+.onebe-icon-button:active:not(:disabled, [aria-busy="true"]) {
+  transform: translateY(1px);
+  border-color: var(--onebe-color-action-primary-hover);
+}
+
+.onebe-icon-button:disabled {
+  cursor: not-allowed;
+  opacity: var(--onebe-opacity-disabled);
+}
+
+/* Pending: still focusable, so it keeps its focus ring; the spinner is the cue. */
+.onebe-icon-button[aria-busy="true"] {
+  cursor: progress;
+  opacity: var(--onebe-opacity-disabled);
+}

@@ -1,0 +1,11 @@
+/* Spinner for pending buttons and icon buttons (DESIGN_SYSTEM.md section 3). */
+.onebe-spinner {
+  flex: none;
+  animation: onebe-spin var(--onebe-motion-duration-spinner) linear infinite;
+}
+
+@keyframes onebe-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

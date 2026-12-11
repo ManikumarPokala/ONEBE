@@ -1,0 +1,56 @@
+/* Tabs (DESIGN_SYSTEM.md section 3): underline style, route colour for the active tab. */
+.onebe-tabs__list {
+  display: flex;
+  gap: var(--onebe-space-4);
+  flex-wrap: wrap;
+  border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
+.onebe-tabs__tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--onebe-space-8);
+  min-height: var(--onebe-layout-control-height);
+  margin-bottom: calc(var(--onebe-border-width-default) * -1);
+  padding: 0 var(--onebe-space-12);
+  border: 0;
+  border-bottom: var(--onebe-border-width-focus) solid transparent;
+  border-radius: var(--onebe-radius-sm) var(--onebe-radius-sm) 0 0;
+  background: transparent;
+  color: var(--onebe-color-text-muted);
+  font: inherit;
+  font-weight: var(--onebe-font-weight-semibold);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.onebe-tabs__tab:hover:not(:disabled) {
+  background: var(--onebe-color-bg-app);
+  color: var(--onebe-color-text-default);
+  border-bottom-color: var(--onebe-color-border-subtle);
+}
+
+.onebe-tabs__tab--selected,
+.onebe-tabs__tab--selected:hover:not(:disabled) {
+  color: var(--onebe-color-text-link);
+  border-bottom-color: var(--onebe-color-action-primary);
+}
+
+.onebe-tabs__tab:active:not(:disabled) {
+  background: var(--onebe-color-bg-selected);
+  color: var(--onebe-color-action-primary-hover);
+}
+
+.onebe-tabs__tab:disabled {
+  cursor: not-allowed;
+  opacity: var(--onebe-opacity-disabled);
+}
+
+.onebe-tabs__panel {
+  padding-top: var(--onebe-space-24);
+}
+
+.onebe-tabs__panel:focus-visible {
+  outline-offset: var(--onebe-space-4);
+}

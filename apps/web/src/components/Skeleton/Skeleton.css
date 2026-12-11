@@ -1,0 +1,31 @@
+/* Skeleton (DESIGN_SYSTEM.md section 3): grid-coloured blocks, no animation. */
+.onebe-skeleton {
+  display: block;
+  max-width: 100%;
+  background: var(--onebe-color-diagram-grid);
+  border-radius: var(--onebe-radius-sm);
+}
+
+.onebe-skeleton--text {
+  width: 100%;
+  height: var(--onebe-space-12);
+  margin: var(--onebe-space-4) 0;
+}
+
+.onebe-skeleton--heading {
+  width: 40%;
+  height: var(--onebe-space-20);
+  margin: var(--onebe-space-4) 0;
+}
+
+.onebe-skeleton--block {
+  width: 100%;
+  height: var(--onebe-space-80);
+  border-radius: var(--onebe-radius-md);
+}
+
+.onebe-skeleton--circle {
+  width: var(--onebe-icon-size-md);
+  height: var(--onebe-icon-size-md);
+  border-radius: var(--onebe-radius-pill);
+}

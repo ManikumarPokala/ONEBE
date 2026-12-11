@@ -1,10 +1,13 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, LogIn } from "lucide-react";
 import { useState, type SubmitEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 
 import { api, ROLE_LABELS, type Role } from "../api";
 import lockup from "../assets/onebe-lockup.svg";
+import { Alert } from "../components/Alert/Alert";
+import { Button } from "../components/Button/Button";
+import { Select } from "../components/Field/Select";
+import { icons } from "../components/icons";
 import { SESSION_KEY, useSession } from "../session";
 
 const ROLES = (Object.keys(ROLE_LABELS) as Role[]).map((value) => ({ value, label: ROLE_LABELS[value] }));
@@ -50,36 +53,22 @@ export function SignIn() {
             <h1>Sign in to ONEBE</h1>
             <p className="hint">Local development sign-in. Google sign-in replaces this outside local and test.</p>
           </header>
-          <div className="field">
-            <label htmlFor="role">Role</label>
-            <select
-              id="role"
-              value={role}
-              onChange={(e) => {
-                setRole(e.target.value as Role);
-              }}
-            >
-              {ROLES.map((r) => (
-                <option key={r.value} value={r.value}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button
-            className="button button--primary"
-            type="submit"
-            disabled={signIn.isPending}
-            aria-busy={signIn.isPending}
-          >
-            <LogIn size={20} strokeWidth={2} aria-hidden="true" />
-            {signIn.isPending ? "Signing in…" : "Sign in"}
-          </button>
+          <Select
+            id="role"
+            label="Role"
+            options={ROLES}
+            value={role}
+            onChange={(e) => {
+              setRole(e.target.value as Role);
+            }}
+          />
+          <Button type="submit" variant="primary" icon={icons.signIn} pending={signIn.isPending} pendingLabel="Signing in…">
+            Sign in
+          </Button>
           {signIn.isError && (
-            <p role="alert" className="alert alert--danger">
-              <CircleAlert size={16} strokeWidth={2} aria-hidden="true" />
+            <Alert tone="danger" announce>
               Sign-in failed: {signIn.error.message}
-            </p>
+            </Alert>
           )}
         </form>
       </section>

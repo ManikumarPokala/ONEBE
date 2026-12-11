@@ -41,7 +41,7 @@ def test_type_scale_and_motion_come_from_tokens() -> None:
     assert (display.size, display.line_height, display.weight, display.width) == (40, 48, 700, 112)
     assert t.video_type("body").size == 16 * VIDEO_TYPE_SCALE
     assert t.print_type("body").size == 16 * PRINT_TYPE_SCALE
-    assert t.durations == {"fast": 0.12, "base": 0.2, "route": 0.4}
+    assert t.durations == {"fast": 0.12, "base": 0.2, "route": 0.4, "spinner": 0.8}
     assert t.easing == (0.2, 0.0, 0.0, 1.0)
     assert t.font_family == "Archivo"
 

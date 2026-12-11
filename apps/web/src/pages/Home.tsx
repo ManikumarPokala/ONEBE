@@ -1,11 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CircleAlert, LogOut } from "lucide-react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 
 import { api, ApiError, ROLE_LABELS, type User } from "../api";
-import lockup from "../assets/onebe-lockup.svg";
-import mark from "../assets/onebe-mark.svg";
+import { Alert } from "../components/Alert/Alert";
+import { AppShell } from "../components/AppShell/AppShell";
+import type { NavItem } from "../components/AppShell/navTypes";
+import { icons } from "../components/icons";
 import { SESSION_KEY } from "../session";
+
+// Only screens that exist are linked: the other global items (UI_UX_GUIDELINES §2.1) join this
+// list in the PR that builds their screen, so the navigation never leads to a dead end.
+const NAV: NavItem[] = [{ to: "/", label: "Courses", icon: icons.courses, end: true }];
 
 export function Home({ user }: { user: User }) {
   const queryClient = useQueryClient();
@@ -25,45 +30,22 @@ export function Home({ user }: { user: User }) {
   });
 
   return (
-    <div className="shell">
-      <header className="topbar">
-        <div className="topbar__inner">
-          <Link to="/" className="topbar__home" aria-label="ONEBE home">
-            <picture>
-              {/* Below the compact breakpoint (layout.breakpoint.compact) the mark replaces the lockup. */}
-              <source media="(max-width: 479px)" srcSet={mark} />
-              <img src={lockup} alt="" />
-            </picture>
-          </Link>
-          <div className="topbar__account">
-            <span className="user topbar__user">
-              <span>{user.display_name}</span>
-              <span>{user.roles.map((role) => ROLE_LABELS[role]).join(", ")}</span>
-            </span>
-            <button
-              type="button"
-              className="button button--secondary"
-              onClick={() => {
-                signOut.mutate();
-              }}
-              disabled={signOut.isPending}
-              aria-busy={signOut.isPending}
-            >
-              <LogOut size={20} strokeWidth={2} aria-hidden="true" />
-              Sign out
-            </button>
-          </div>
-        </div>
-      </header>
-      <main className="page">
-        <h1>Home</h1>
+    <AppShell
+      nav={NAV}
+      account={{ name: user.display_name, roles: user.roles.map((role) => ROLE_LABELS[role]) }}
+      onSignOut={() => {
+        signOut.mutate();
+      }}
+      signOutPending={signOut.isPending}
+    >
+      <div className="page">
+        <h1>Courses</h1>
         {signOut.isError && (
-          <p role="alert" className="alert alert--danger">
-            <CircleAlert size={16} strokeWidth={2} aria-hidden="true" />
+          <Alert tone="danger" announce>
             Sign-out failed: {signOut.error.message}
-          </p>
+          </Alert>
         )}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }

@@ -1,0 +1,70 @@
+/* Alert (DESIGN_SYSTEM.md section 3). Each tint pairs only with its own text colour. */
+.onebe-alert {
+  display: flex;
+  gap: var(--onebe-space-12);
+  align-items: flex-start;
+  padding: var(--onebe-space-12) var(--onebe-space-16);
+  border: var(--onebe-border-width-default) solid currentcolor;
+  border-left-width: var(--onebe-space-4);
+  border-radius: var(--onebe-radius-md);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+}
+
+.onebe-alert__icon {
+  flex: none;
+}
+
+.onebe-alert__body {
+  display: grid;
+  flex: 1;
+  gap: var(--onebe-space-2);
+  min-width: 0;
+  max-width: var(--onebe-layout-measure);
+  padding-top: var(--onebe-space-0);
+}
+
+.onebe-alert__title {
+  font-weight: var(--onebe-font-style-heading-3-font-weight);
+}
+
+.onebe-alert__message {
+  padding-top: var(--onebe-space-0);
+}
+
+.onebe-alert__action {
+  flex: none;
+  margin: calc(var(--onebe-space-8) * -1) calc(var(--onebe-space-8) * -1) calc(var(--onebe-space-8) * -1) auto;
+}
+
+.onebe-alert__action .onebe-button--quiet,
+.onebe-alert__action .onebe-button--quiet:hover {
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: var(--onebe-space-4);
+}
+
+.onebe-alert__action .onebe-button--quiet:hover {
+  text-decoration-thickness: var(--onebe-space-2);
+}
+
+.onebe-alert--info {
+  background: var(--onebe-color-bg-info);
+  color: var(--onebe-color-text-info);
+}
+
+.onebe-alert--success {
+  background: var(--onebe-color-bg-success);
+  color: var(--onebe-color-text-success);
+}
+
+.onebe-alert--warning {
+  background: var(--onebe-color-bg-warning);
+  color: var(--onebe-color-text-warning);
+}
+
+.onebe-alert--danger {
+  background: var(--onebe-color-bg-danger);
+  color: var(--onebe-color-text-danger);
+}

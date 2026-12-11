@@ -64,14 +64,16 @@ describe("ONEBE skeleton journey", () => {
     await user.selectOptions(await screen.findByLabelText("Role"), "reviewer");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByRole("heading", { name: "Home" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Courses" })).toBeInTheDocument();
     expect(screen.getByText("Dev Designer")).toBeInTheDocument();
     expect(screen.getByText("Domain Reviewer")).toBeInTheDocument();
     const loginCall = fetchMock.mock.calls[1];
     expect(loginCall?.[0]).toBe("/api/v1/auth/dev-login");
     expect(loginCall?.[1]?.body).toBe(JSON.stringify({ role: "reviewer" }));
 
-    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    // The top bar renders a labelled and an icon-only Sign out and CSS shows one of them; jsdom
+    // loads no CSS, so both are present here. The first is the labelled one.
+    await user.click(screen.getAllByRole("button", { name: "Sign out" })[0] as HTMLElement);
     expect(await screen.findByRole("heading", { name: "Sign in to ONEBE" })).toBeInTheDocument();
     const logoutCall = fetchMock.mock.calls[2];
     expect(logoutCall?.[0]).toBe("/api/v1/auth/logout");
@@ -85,7 +87,7 @@ describe("ONEBE skeleton journey", () => {
       .mockResolvedValueOnce(unauthorized()); // logout: session unknown after an API restart
     renderAt("/");
 
-    await user.click(await screen.findByRole("button", { name: "Sign out" }));
+    await user.click((await screen.findAllByRole("button", { name: "Sign out" }))[0] as HTMLElement);
     expect(await screen.findByRole("heading", { name: "Sign in to ONEBE" })).toBeInTheDocument();
   });
 

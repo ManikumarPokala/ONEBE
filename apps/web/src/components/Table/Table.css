@@ -1,0 +1,102 @@
+/* Table (DESIGN_SYSTEM.md section 3): header on a subtle background, 12 px cell padding, tabular numbers. */
+.onebe-table-frame {
+  overflow-x: auto;
+  border: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-surface);
+}
+
+.onebe-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.onebe-table__caption {
+  padding: var(--onebe-space-16) var(--onebe-space-16) var(--onebe-space-12);
+  border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  font-size: var(--onebe-font-style-heading-3-font-size);
+  line-height: var(--onebe-font-style-heading-3-line-height);
+  font-weight: var(--onebe-font-style-heading-3-font-weight);
+  text-align: left;
+}
+
+.onebe-table th,
+.onebe-table td {
+  padding: var(--onebe-space-12) var(--onebe-space-16);
+  border-bottom: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.onebe-table th {
+  background: var(--onebe-color-bg-app);
+  color: var(--onebe-color-text-muted);
+  font-size: var(--onebe-font-style-small-font-size);
+  line-height: var(--onebe-font-style-small-line-height);
+  font-weight: var(--onebe-font-weight-semibold);
+  white-space: nowrap;
+}
+
+.onebe-table th[aria-sort] {
+  padding: var(--onebe-space-4) var(--onebe-space-8);
+}
+
+.onebe-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.onebe-table tbody tr:not(.onebe-table__loading-row):hover td:not(.onebe-table__message) {
+  background: var(--onebe-color-bg-app);
+}
+
+.onebe-table .onebe-table__numeric {
+  text-align: right;
+}
+
+.onebe-table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--onebe-space-4);
+  min-height: var(--onebe-space-32);
+  padding: 0 var(--onebe-space-8);
+  border: 0;
+  border-radius: var(--onebe-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.onebe-table__numeric .onebe-table__sort {
+  flex-direction: row-reverse;
+}
+
+.onebe-table__sort:hover {
+  background: var(--onebe-color-bg-selected);
+  color: var(--onebe-color-text-default);
+}
+
+.onebe-table__sort:active {
+  background: var(--onebe-color-bg-selected);
+  color: var(--onebe-color-action-primary-hover);
+  transform: translateY(1px);
+}
+
+.onebe-table th[aria-sort="ascending"],
+.onebe-table th[aria-sort="descending"] {
+  color: var(--onebe-color-text-default);
+}
+
+.onebe-table__sort-icon {
+  opacity: var(--onebe-opacity-disabled);
+}
+
+.onebe-table__sort-icon--active {
+  color: var(--onebe-color-text-link);
+  opacity: 1;
+}
+
+.onebe-table td.onebe-table__message {
+  padding: var(--onebe-space-16);
+}
