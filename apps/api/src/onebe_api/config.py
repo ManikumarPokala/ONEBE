@@ -57,6 +57,9 @@ class Settings(BaseSettings):
     google_discovery_url: str = "https://accounts.google.com/.well-known/openid-configuration"
     # Optional comma-separated domain allow-filter: narrows who may be listed, never grants access.
     allowed_email_domains: str = ""
+    # Optional overrides for game packs and JSON schema directories (auto-discovered by default).
+    game_packs_dir: str | None = None
+    contracts_schemas_dir: str | None = None
 
     _ephemeral_secret: str = PrivateAttr(default_factory=lambda: secrets.token_urlsafe(32))
 

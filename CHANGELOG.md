@@ -7,6 +7,10 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
+- Phase 3.2 (Game Packs and source-tagged knowledge bases; E04-S01–E04-S03):
+  - Added `contracts/schemas/game-pack.schema.json` (contracts `0.3.0` / `0.3.0-draft`), enforcing config, patch version, source-tagged knowledge base (`verified` entries require `source` and `verified_at`; unsourced entries must be `unverified`), pronunciation lexicon (IPA), and `real_map_and_location_names` (GAME_IP_POLICY guardrail 3).
+  - Added `game_packs/bgmi.json`, `game_packs/free-fire.json`, and `game_packs/valorant.json` with verified foundational mechanics, explicitly marked unverified patch-meta entries, IPA lexicons, real map/location lists, and non-affiliation trademark notices (GAME_IP_POLICY guardrail 2).
+  - Added dynamic directory-backed `GamePackRegistry` (`apps/api/src/onebe_api/game_packs.py`), shared runtime schema validator (`apps/api/src/onebe_api/schemas.py`), and `GET /api/v1/game-packs` + `GET /api/v1/game-packs/{pack_id}` endpoints. Adding a new game pack JSON requires zero code changes.
 - Phase 3.1 (database schema, migrations, Google OIDC auth, allow-list user management, and audit log; E03-S01–E03-S03, E03-S05):
   - SQLAlchemy 2.0 schema (`apps/api/src/onebe_api/models.py`) and initial Alembic migration (`0001_initial_schema.py`) covering `users`, `sessions`, `audit_logs`, `courses`, `course_versions`, `lessons`, `assessment_items`, `runs`, and `run_steps`; documented in `docs/DATABASE_SCHEMA.md` and verified upgrade/downgrade/upgrade against PostgreSQL 16.
   - Database-backed server-side sessions (`DatabaseSessionStore`, SHA-256 hashed tokens, active-user check, idle and absolute expiry, revocation on deactivation).

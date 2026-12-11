@@ -1,0 +1,318 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Game pack",
+  "description": "Self-contained game configuration, source-tagged knowledge base, patch version, pronunciation lexicon, and real map/location names (PRD §2, §8; E04-S01; GAME_IP_POLICY guardrail 3).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "edition",
+    "publisher",
+    "trademark_notice",
+    "patch_version",
+    "enabled",
+    "regions",
+    "modes",
+    "defaults",
+    "knowledge_base",
+    "pronunciation_lexicon",
+    "real_map_and_location_names"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "common.schema.json#/$defs/gamePackId"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "\\S"
+    },
+    "edition": {
+      "description": "Exact edition taught (required by GAME_IP_POLICY for titles with regional editions such as Free Fire India).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "\\S"
+    },
+    "publisher": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "\\S"
+    },
+    "trademark_notice": {
+      "description": "Non-affiliation and trademark notice carried onto course pages, slides, video end cards, and PDFs (GAME_IP_POLICY guardrail 2, E17-S04).",
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 500,
+      "pattern": "\\S"
+    },
+    "patch_version": {
+      "$ref": "common.schema.json#/$defs/patchVersion"
+    },
+    "patch_notes": {
+      "type": "string",
+      "maxLength": 500,
+      "pattern": "\\S"
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "regions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 80,
+        "pattern": "\\S"
+      }
+    },
+    "modes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 80,
+        "pattern": "\\S"
+      }
+    },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "module_count",
+        "lessons_per_module",
+        "target_video_minutes"
+      ],
+      "properties": {
+        "module_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "lessons_per_module": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "target_video_minutes": {
+          "type": "number",
+          "minimum": 2,
+          "maximum": 5
+        }
+      }
+    },
+    "knowledge_base": {
+      "description": "Source-tagged game facts. Verified entries must carry a source (official URL or named GG Life expert) and a verified_at date; entries without a source must be marked unverified (E04-S03).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "items": {
+        "$ref": "#/$defs/knowledgeEntry"
+      }
+    },
+    "pronunciation_lexicon": {
+      "description": "Game-specific pronunciation dictionary for TTS narration (E04-S01, E12-S02).",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 300,
+      "items": {
+        "$ref": "#/$defs/lexiconEntry"
+      }
+    },
+    "real_map_and_location_names": {
+      "description": "Real map and callout/location names used by the automated map-layout QA check to flag diagrams that mirror real game maps (GAME_IP_POLICY guardrail 3).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maps",
+        "locations"
+      ],
+      "properties": {
+        "maps": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80,
+            "pattern": "\\S"
+          }
+        },
+        "locations": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 80,
+            "pattern": "\\S"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "knowledgeSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "label"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "official_url",
+            "named_expert"
+          ]
+        },
+        "label": {
+          "$ref": "common.schema.json#/$defs/shortText"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "official_url"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "url"
+        ]
+      }
+    },
+    "knowledgeEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "category",
+        "title",
+        "fact",
+        "tags",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{2,79}$"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "mechanics",
+            "weapons",
+            "maps",
+            "economy",
+            "roles",
+            "strategy",
+            "meta",
+            "rules"
+          ]
+        },
+        "title": {
+          "$ref": "common.schema.json#/$defs/shortText"
+        },
+        "fact": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "tags": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 50,
+            "pattern": "\\S"
+          }
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "verified",
+            "unverified"
+          ]
+        },
+        "source": {
+          "$ref": "#/$defs/knowledgeSource"
+        },
+        "verified_at": {
+          "type": "string",
+          "format": "date"
+        },
+        "review_note": {
+          "$ref": "common.schema.json#/$defs/shortText"
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "verified"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "then": {
+        "required": [
+          "source",
+          "verified_at"
+        ]
+      }
+    },
+    "lexiconEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "term",
+        "ipa"
+      ],
+      "properties": {
+        "term": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "\\S"
+        },
+        "ipa": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "\\S"
+        },
+        "notes": {
+          "$ref": "common.schema.json#/$defs/shortText"
+        }
+      }
+    }
+  }
+}

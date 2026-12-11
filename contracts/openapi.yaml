@@ -1,13 +1,13 @@
 openapi: 3.1.0
 info:
   title: ONEBE API
-  version: 0.2.0-draft
+  version: 0.3.0-draft
   summary: Internal API for the GG Life course generation tool.
   description: |
-    **Draft (Phase 3.1).** ONEBE HTTP API contract (`0.2.0-draft`). System, authentication
-    (dev sign-in and Google OIDC with PKCE), user allow-list management, and audit log endpoints
-    are implemented; remaining course, generation, review and export endpoints are implemented
-    incrementally across Phase 3–5. Request and response bodies reuse the JSON Schemas in `./schemas/`.
+    **Draft (Phase 3.2).** ONEBE HTTP API contract (`0.3.0-draft`). System, authentication
+    (dev sign-in and Google OIDC with PKCE), user allow-list management, audit logs, and game pack
+    discovery endpoints are implemented; remaining course, generation, review and export endpoints
+    are implemented incrementally across Phase 3–5. Request and response bodies reuse the JSON Schemas in `./schemas/`.
 
     Conventions:
     - JSON bodies, snake_case fields, ISO 8601 UTC timestamps.
@@ -261,6 +261,22 @@ paths:
                 type: array
                 items: { $ref: "#/components/schemas/GamePackSummary" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/game-packs/{pack_id}:
+    parameters:
+      - { name: pack_id, in: path, required: true, schema: { $ref: "./schemas/common.schema.json#/$defs/gamePackId" } }
+    get:
+      tags: [game-packs]
+      operationId: getGamePack
+      summary: Full game pack definition (config, knowledge base, pronunciation lexicon, map names)
+      x-onebe-roles: [admin, designer, reviewer, viewer]
+      responses:
+        "200":
+          description: Game pack definition.
+          content:
+            application/json:
+              schema: { $ref: "./schemas/game-pack.schema.json" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/courses:
     get:
       tags: [courses]

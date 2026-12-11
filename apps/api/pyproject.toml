@@ -14,6 +14,8 @@ dependencies = [
   "authlib>=1.6,<2",
   "httpx>=0.28",
   "joserfc>=1.0",
+  "jsonschema[format-nongpl]>=4.26",
+  "referencing>=0.37",
 ]
 
 [dependency-groups]
@@ -22,8 +24,6 @@ dev = [
   "pytest-cov>=7.0",
   "ruff>=0.17",
   "mypy>=2.4",
-  "jsonschema[format-nongpl]>=4.26",
-  "referencing>=0.37",
   "pyyaml>=6.0",
   "types-pyyaml>=6.0",
   "pip-audit>=2.10",

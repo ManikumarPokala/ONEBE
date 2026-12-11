@@ -1,0 +1,162 @@
+{
+  "id": "bgmi",
+  "name": "BGMI",
+  "edition": "Battlegrounds Mobile India (BGMI)",
+  "publisher": "KRAFTON, Inc.",
+  "trademark_notice": "BGMI and BATTLEGROUNDS MOBILE INDIA are trademarks of KRAFTON, Inc. This course is independent and is not affiliated with, endorsed by, or sponsored by KRAFTON.",
+  "patch_version": "2026-Q4-baseline",
+  "patch_notes": "Baseline pack with verified core mechanics; patch-specific weapon/item balance entries are marked unverified pending GG Life BGMI coach review.",
+  "enabled": true,
+  "regions": ["India", "South Asia"],
+  "modes": ["Classic Squad (TPP)", "Classic Squad (FPP)", "Arena / TDM", "Training Grounds"],
+  "defaults": {
+    "module_count": 4,
+    "lessons_per_module": 3,
+    "target_video_minutes": 3.5
+  },
+  "knowledge_base": [
+    {
+      "id": "bgmi.rules.match_format",
+      "category": "rules",
+      "title": "Battle royale squad structure and shrinking playzone",
+      "fact": "BGMI Classic matches drop squads of up to four players onto a large map where teams scavenge equipment and fight to be the last squad surviving inside a progressively shrinking playzone.",
+      "tags": ["classic", "squad", "playzone", "survival", "battle-royale"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "KRAFTON BGMI Official Portal",
+        "url": "https://www.battlegroundsmobileindia.com/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "bgmi.mechanics.perspectives",
+      "category": "mechanics",
+      "title": "Third-Person (TPP) and First-Person (FPP) camera mechanics",
+      "fact": "BGMI supports Third-Person Perspective (TPP), where players can gather camera information around hard cover without exposing their hitbox, and First-Person Perspective (FPP), where line of sight requires direct peeking.",
+      "tags": ["tpp", "fpp", "camera", "cover", "peeking"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "KRAFTON BGMI Official Portal",
+        "url": "https://www.battlegroundsmobileindia.com/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "bgmi.roles.squad_division",
+      "category": "roles",
+      "title": "Competitive four-player squad responsibilities",
+      "fact": "Competitive BGMI squads commonly organize around four complementary roles: an In-Game Leader (IGL) directing zone rotations, an entry fragger taking initial duels, a support player managing utility and revives, and an assaulter or designated marksman holding angles.",
+      "tags": ["igl", "fragger", "support", "roles", "squad-play"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "GG Life Esports BGMI Pathway Overview",
+        "url": "https://gglife.in/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "bgmi.strategy.rotations",
+      "category": "strategy",
+      "title": "Zone priority and vehicle rotation fundamentals",
+      "fact": "Early center rotations secure defensible compounds with vehicle cover before choke points become contested, while edge play relies on clearing a flank cleanly and timing movement with the blue-zone shrink.",
+      "tags": ["rotations", "zones", "vehicles", "compounds", "macro"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "GG Life Esports BGMI Pathway Overview",
+        "url": "https://gglife.in/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "bgmi.mechanics.utility",
+      "category": "mechanics",
+      "title": "Throwables for resets, pushes, and sightline denial",
+      "fact": "Smoke grenades create temporary cover for revives and open-field crossings, frag grenades force defenders off hard cover when cooked cleanly, and stun or Molotov utility delays enemy pushes through narrow entries.",
+      "tags": ["utility", "smokes", "grenades", "molotov", "throwables"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "KRAFTON BGMI Official Portal",
+        "url": "https://www.battlegroundsmobileindia.com/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "bgmi.mechanics.gyro_controls",
+      "category": "mechanics",
+      "title": "Touch and gyroscope recoil control workflow",
+      "fact": "BGMI mobile controls support multi-finger claw layouts and optional device gyroscope input, enabling players to separate movement, aiming, peeking, and firing while compensating vertical spray recoil.",
+      "tags": ["gyroscope", "claw", "recoil", "controls", "sensitivity"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "KRAFTON BGMI Official Portal",
+        "url": "https://www.battlegroundsmobileindia.com/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "bgmi.meta.live_weapon_stats",
+      "category": "weapons",
+      "title": "Current season weapon damage and recoil tuning",
+      "fact": "Exact per-shot damage, bullet velocity, and attachment recoil multipliers for rifles such as M416, Beryl M762, SCAR-L, and SMGs such as UMP45 vary across seasonal patches and require verification against the live BGMI patch notes.",
+      "tags": ["weapons", "m416", "ump45", "damage", "patch-meta"],
+      "status": "unverified",
+      "review_note": "Awaiting GG Life BGMI Domain Reviewer verification against current live patch notes."
+    },
+    {
+      "id": "bgmi.meta.tournament_points",
+      "category": "meta",
+      "title": "Current tournament placement and finish point table",
+      "fact": "Official Indian BGMI tournament scoring splits (placement points versus elimination points per match) are updated per tournament season and should be verified against the active BGIS/BMPS rulebook.",
+      "tags": ["scoring", "bgis", "esports", "rulebook"],
+      "status": "unverified",
+      "review_note": "Confirm exact current BGIS/BMPS scoring table with GG Life coach before publishing."
+    }
+  ],
+  "pronunciation_lexicon": [
+    { "term": "BGMI", "ipa": "biː dʒiː ɛm aɪ", "notes": "Spelled out letter by letter." },
+    { "term": "KRAFTON", "ipa": "ˈkræftən" },
+    { "term": "Erangel", "ipa": "ɛˈræŋɡəl" },
+    { "term": "Miramar", "ipa": "ˈmɪrəmɑːr" },
+    { "term": "Sanhok", "ipa": "sænˈhɒk" },
+    { "term": "Vikendi", "ipa": "vɪˈkɛndi" },
+    { "term": "Livik", "ipa": "ˈlɪvɪk" },
+    { "term": "Pochinki", "ipa": "poʊˈtʃɪŋki" },
+    { "term": "Georgopol", "ipa": "ˈdʒɔːrdʒəpɒl" },
+    { "term": "IGL", "ipa": "aɪ dʒiː ɛl", "notes": "In-Game Leader." },
+    { "term": "TPP", "ipa": "tiː piː piː", "notes": "Third-Person Perspective." },
+    { "term": "FPP", "ipa": "ɛf piː piː", "notes": "First-Person Perspective." },
+    { "term": "M416", "ipa": "ɛm fɔːr wʌn sɪks" },
+    { "term": "UMP45", "ipa": "juː ɛm piː ˈfɔːrti faɪv" },
+    { "term": "DMR", "ipa": "diː ɛm ɑːr", "notes": "Designated Marksman Rifle." },
+    { "term": "TDM", "ipa": "tiː diː ɛm", "notes": "Team Deathmatch." }
+  ],
+  "real_map_and_location_names": {
+    "maps": ["Erangel", "Miramar", "Sanhok", "Vikendi", "Livik", "Karakin", "Nusa", "Rondo"],
+    "locations": [
+      "Pochinki",
+      "Georgopol",
+      "Sosnovka Military Base",
+      "School",
+      "Rozhok",
+      "Yasnaya Polyana",
+      "Mylta Power",
+      "Novorepnoye",
+      "Pecado",
+      "Hacienda del Patron",
+      "Los Leones",
+      "El Pozo",
+      "San Martin",
+      "Bootcamp",
+      "Paradise Resort",
+      "Ruins",
+      "Midstein",
+      "Power Plant"
+    ]
+  }
+}

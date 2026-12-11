@@ -26,6 +26,7 @@ REQUIRED_SCHEMAS = {
     "course-input",
     "course-plan",
     "course",
+    "game-pack",
     "lesson",
     "assessment-item",
     "storyboard-scene",
@@ -104,6 +105,8 @@ EXPECTED_FAILURES: dict[str, tuple[str, str]] = {
     "course-plan.video-too-long.json": ("maximum", "$.media_plan.target_video_minutes"),
     "course.bad-objective-id.json": ("pattern", "$.frame.objectives[0].id"),
     "course.in-review-without-content.json": ("required", "$"),
+    "game-pack.empty-maps.json": ("minItems", "$.real_map_and_location_names.maps"),
+    "game-pack.verified-without-source.json": ("required", "$.knowledge_base[0]"),
     "lesson.verified-without-source.json": ("required", "$.claims[0].verification"),
     "qa-report.approved-without-reviewer.json": ("required", "$.review"),
     "qa-report.reviewer-not-a-user.json": ("pattern", "$.review.reviewer_id"),
@@ -336,3 +339,18 @@ def test_assessment_item_closed_objects_list_every_body_field() -> None:
     }
     for name, (listed, wanted) in expected.items():
         assert listed == wanted, f"{name}: {listed ^ wanted}"
+
+
+def test_repo_game_packs_validate() -> None:
+    """Every JSON file in repo-root game_packs/ validates against game-pack.schema.json (E04-S02)."""
+    packs_dir = ROOT.parent / "game_packs"
+    files = sorted(packs_dir.glob("*.json"))
+    ids = set()
+    validator = _validator("game-pack")
+    for path in files:
+        doc = _load(path)
+        errors = sorted(validator.iter_errors(doc), key=str)
+        assert not errors, f"{path.name}: " + "\n".join(f"{list(e.absolute_path)}: {e.message}" for e in errors)
+        assert doc["id"] == path.stem, f"{path.name}: id {doc['id']!r} != filename stem {path.stem!r}"
+        ids.add(doc["id"])
+    assert {"bgmi", "free-fire", "valorant"} <= ids

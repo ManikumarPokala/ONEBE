@@ -1,0 +1,150 @@
+{
+  "id": "valorant",
+  "name": "VALORANT",
+  "edition": "VALORANT (PC)",
+  "publisher": "Riot Games, Inc.",
+  "trademark_notice": "VALORANT is a trademark of Riot Games, Inc. This course is independent and is not affiliated with, endorsed by, or sponsored by Riot Games.",
+  "patch_version": "2026-Q4-baseline",
+  "patch_notes": "Baseline pack with verified core tactical rules; patch-specific agent ability costs, map pool rotations, and weapon balance values are marked unverified pending GG Life VALORANT coach review.",
+  "enabled": true,
+  "regions": ["India", "South Asia", "APAC", "EMEA", "Americas"],
+  "modes": ["Competitive (5v5)", "Unrated (5v5)", "Swiftplay", "Deathmatch", "The Range"],
+  "defaults": {
+    "module_count": 4,
+    "lessons_per_module": 3,
+    "target_video_minutes": 4.0
+  },
+  "knowledge_base": [
+    {
+      "id": "val.rules.match_format",
+      "category": "rules",
+      "title": "5v5 Spike plant/defuse tactical round structure",
+      "fact": "Standard VALORANT matches pit two five-player teams (Attackers and Defenders) across 12-round halves, switching sides at halftime; the first team to win 13 rounds (or win by two in overtime) takes the match by planting and detonating the Spike, defusing it, or eliminating the opposing team.",
+      "tags": ["5v5", "spike", "attackers", "defenders", "rounds", "overtime"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Riot Games VALORANT Official Portal",
+        "url": "https://playvalorant.com/en-us/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "val.roles.agent_classes",
+      "category": "roles",
+      "title": "Four core Agent role classes",
+      "fact": "VALORANT organizes its playable Agents into four tactical classes: Duelists (self-sufficient space takers), Initiators (information and setup utility), Controllers (vision-blocking smokes and area denial), and Sentinels (flank watch and site anchor utility).",
+      "tags": ["duelist", "initiator", "controller", "sentinel", "agents", "roles"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Riot Games VALORANT Official Portal",
+        "url": "https://playvalorant.com/en-us/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "val.economy.credits",
+      "category": "economy",
+      "title": "Round-by-round credit economy and team buy synchronization",
+      "fact": "Players earn credits from round wins, escalating loss bonuses, Spike plants, and eliminations to purchase weapons, shields, and abilities; synchronized team buys (full buy, eco, bonus, and force rounds) prevent staggered economy collapse.",
+      "tags": ["economy", "credits", "eco", "full-buy", "bonus-round", "shields"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Riot Games VALORANT Official Portal",
+        "url": "https://playvalorant.com/en-us/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "val.mechanics.gunplay",
+      "category": "mechanics",
+      "title": "Movement inaccuracy, counter-strafing, and crosshair placement",
+      "fact": "Rifles in VALORANT suffer heavy movement inaccuracy while running, so accurate engagements rely on pre-aiming head height at common angles, coming to a full stop before firing, and using disciplined short bursts or taps.",
+      "tags": ["gunplay", "crosshair-placement", "movement", "peeking", "bursts"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Riot Games VALORANT Official Portal",
+        "url": "https://playvalorant.com/en-us/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "val.strategy.trading_and_default",
+      "category": "strategy",
+      "title": "Default map control, refragging, and post-plant spacing",
+      "fact": "High-percentage VALORANT rounds combine default setups to gather defender information, paired spacing so teammates immediately trade eliminations, and crossfire post-plant positions that play off Spike tap timing rather than isolated 1v1 peeks.",
+      "tags": ["default", "trading", "refrag", "post-plant", "crossfire", "macro"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Riot Games VALORANT Official Portal",
+        "url": "https://playvalorant.com/en-us/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "val.meta.active_map_pool",
+      "category": "maps",
+      "title": "Current Act competitive map pool and agent balance",
+      "fact": "The seven-map active Competitive rotation, Agent ability credit prices, and patch-specific rifle/shield adjustments rotate every Episode and Act and must be verified against the active VALORANT patch notes.",
+      "tags": ["map-pool", "patch-meta", "agents", "vandal", "phantom"],
+      "status": "unverified",
+      "review_note": "Awaiting GG Life VALORANT coach verification of current Act map pool and Agent tuning."
+    }
+  ],
+  "pronunciation_lexicon": [
+    { "term": "VALORANT", "ipa": "ˈvælərənt" },
+    { "term": "Vandal", "ipa": "ˈvændəl" },
+    { "term": "Phantom", "ipa": "ˈfæntəm" },
+    { "term": "Operator", "ipa": "ˈɒpəreɪtər" },
+    { "term": "Spike", "ipa": "spaɪk" },
+    { "term": "Ascent", "ipa": "əˈsɛnt" },
+    { "term": "Bind", "ipa": "baɪnd" },
+    { "term": "Haven", "ipa": "ˈheɪvən" },
+    { "term": "Split", "ipa": "splɪt" },
+    { "term": "Lotus", "ipa": "ˈloʊtəs" },
+    { "term": "Sunset", "ipa": "ˈsʌnsɛt" },
+    { "term": "Abyss", "ipa": "əˈbɪs" },
+    { "term": "IGL", "ipa": "aɪ dʒiː ɛl", "notes": "In-Game Leader." },
+    { "term": "Eco", "ipa": "ˈiːkoʊ", "notes": "Economy save round." },
+    { "term": "Thrifty", "ipa": "ˈθrɪfti" },
+    { "term": "Refrag", "ipa": "ˈriːfræɡ" }
+  ],
+  "real_map_and_location_names": {
+    "maps": [
+      "Ascent",
+      "Bind",
+      "Haven",
+      "Split",
+      "Icebox",
+      "Breeze",
+      "Fracture",
+      "Pearl",
+      "Lotus",
+      "Sunset",
+      "Abyss"
+    ],
+    "locations": [
+      "A Main",
+      "B Main",
+      "Mid Market",
+      "Mid Tiles",
+      "A Tree",
+      "B Boathouse",
+      "A Showers",
+      "B Hookah",
+      "A Lamps",
+      "C Long",
+      "A Sewers",
+      "B Garage",
+      "A Ramps",
+      "Mid Mail",
+      "A Heaven",
+      "B Elbow",
+      "Mid Courtyard"
+    ]
+  }
+}

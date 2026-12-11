@@ -1,0 +1,150 @@
+{
+  "id": "free-fire",
+  "name": "Free Fire",
+  "edition": "Garena Free Fire / Free Fire MAX (explicitly name edition taught)",
+  "publisher": "Garena Online Private Limited",
+  "trademark_notice": "Free Fire and Free Fire MAX are trademarks of Garena Online Private Limited. This course is independent and is not affiliated with, endorsed by, or sponsored by Garena.",
+  "patch_version": "2026-Q4-baseline",
+  "patch_notes": "Baseline pack with verified core mechanics; patch-specific character skill cooldowns and weapon balance entries are marked unverified pending GG Life Free Fire coach review.",
+  "enabled": true,
+  "regions": ["India", "South Asia", "Southeast Asia", "LATAM"],
+  "modes": ["Battle Royale Squad (BR)", "Clash Squad (4v4 CS)", "Lone Wolf", "Training Grounds"],
+  "defaults": {
+    "module_count": 4,
+    "lessons_per_module": 3,
+    "target_video_minutes": 3.5
+  },
+  "knowledge_base": [
+    {
+      "id": "ff.rules.modes",
+      "category": "rules",
+      "title": "Core Battle Royale and Clash Squad formats",
+      "fact": "Free Fire features fast-paced Battle Royale matches (50 players competing in squads inside a shrinking safe zone) and Clash Squad, a round-based 4v4 economy mode played across confined map arenas.",
+      "tags": ["battle-royale", "clash-squad", "squad", "safe-zone", "modes"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Garena Free Fire Official Portal",
+        "url": "https://ff.garena.com/en/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "ff.mechanics.gloo_walls",
+      "category": "mechanics",
+      "title": "Gloo Wall deployable cover fundamentals",
+      "fact": "Gloo Walls are deployable defensive barriers unique to Free Fire that let players create instant cover during open rotations, reset mid-duel, block grenade trajectories, or seal doorways during squad pushes.",
+      "tags": ["gloo-wall", "cover", "utility", "duels", "defense"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Garena Free Fire Official Portal",
+        "url": "https://ff.garena.com/en/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "ff.mechanics.character_skills",
+      "category": "mechanics",
+      "title": "Active and passive character skill combinations",
+      "fact": "Free Fire players assemble custom skill combinations pairing one active character ability with passive skills to tailor movement speed, sustain, information gathering, or close-range combat to their squad role.",
+      "tags": ["characters", "skills", "active-skill", "passive-skill", "loadout"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Garena Free Fire Official Portal",
+        "url": "https://ff.garena.com/en/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "ff.roles.squad_coordination",
+      "category": "roles",
+      "title": "Four-player squad role balance",
+      "fact": "Organized Free Fire squads coordinate rusher, support/grenadier, sniper or mid-range anchor, and shot-caller roles so Gloo Wall supply, healing utility, and crossfire angles reinforce each engagement.",
+      "tags": ["rusher", "support", "sniper", "igl", "roles"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "GG Life Esports Free Fire Pathway Overview",
+        "url": "https://gglife.in/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "ff.mechanics.drag_headshot",
+      "category": "mechanics",
+      "title": "Crosshair placement and upward drag aiming",
+      "fact": "Consistent close- and mid-range eliminations in Free Fire depend on pre-aiming chest-to-head height, controlling fire-button drag speed relative to target distance, and resetting bloom between short bursts.",
+      "tags": ["aim", "crosshair", "headshot", "mechanics", "sensitivity"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "GG Life Esports Free Fire Pathway Overview",
+        "url": "https://gglife.in/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "ff.economy.clash_squad",
+      "category": "economy",
+      "title": "Clash Squad round economy and utility purchasing",
+      "fact": "In Clash Squad, players earn cash each round from outcomes and eliminations to buy weapons, armor, and Gloo Walls, making coordinated team buys and saving discipline essential across rounds.",
+      "tags": ["economy", "clash-squad", "buy-phase", "armor", "gloo-wall"],
+      "status": "verified",
+      "source": {
+        "kind": "official_url",
+        "label": "Garena Free Fire Official Portal",
+        "url": "https://ff.garena.com/en/"
+      },
+      "verified_at": "2026-12-11"
+    },
+    {
+      "id": "ff.meta.ob_patch_balance",
+      "category": "meta",
+      "title": "Active OB patch character cooldowns and weapon stats",
+      "fact": "Exact OB-update cooldown timers, HP shield amounts, and weapon armor-penetration numbers for popular setups (such as MP40, M1887, and active skills) change per OB patch and must be verified against the active patch notes.",
+      "tags": ["ob-patch", "mp40", "m1887", "cooldowns", "patch-meta"],
+      "status": "unverified",
+      "review_note": "Awaiting GG Life Free Fire coach confirmation of active OB patch values and target edition."
+    }
+  ],
+  "pronunciation_lexicon": [
+    { "term": "Free Fire", "ipa": "friː ˈfaɪər" },
+    { "term": "Garena", "ipa": "ɡəˈriːnə" },
+    { "term": "Booyah", "ipa": "ˈbuːjɑː" },
+    { "term": "Gloo Wall", "ipa": "ɡluː wɔːl" },
+    { "term": "Bermuda", "ipa": "bɜːrˈmjuːdə" },
+    { "term": "Purgatory", "ipa": "ˈpɜːrɡətɔːri" },
+    { "term": "Kalahari", "ipa": "ˌkɑːləˈhɑːri" },
+    { "term": "NeXTerra", "ipa": "nɛksˈtɛrə" },
+    { "term": "Alok", "ipa": "ɑːˈloʊk" },
+    { "term": "Chrono", "ipa": "ˈkroʊnoʊ" },
+    { "term": "MP40", "ipa": "ɛm piː ˈfɔːrti" },
+    { "term": "M1887", "ipa": "ɛm eɪˈtiːn ˈeɪti ˈsɛvən" },
+    { "term": "BR", "ipa": "biː ɑːr", "notes": "Battle Royale." },
+    { "term": "CS", "ipa": "siː ɛs", "notes": "Clash Squad." },
+    { "term": "IGL", "ipa": "aɪ dʒiː ɛl", "notes": "In-Game Leader." }
+  ],
+  "real_map_and_location_names": {
+    "maps": ["Bermuda", "Bermuda Remastered", "Purgatory", "Kalahari", "Alpine", "NeXTerra"],
+    "locations": [
+      "Peak",
+      "Clock Tower",
+      "Factory",
+      "Bimasakti Strip",
+      "Mill",
+      "Pochinok",
+      "Observatory",
+      "Shipyard",
+      "Brasilia",
+      "Central",
+      "Refinery",
+      "Bayfront",
+      "Militia",
+      "Snowfall",
+      "Intellect Center",
+      "Grav Labs"
+    ]
+  }
+}

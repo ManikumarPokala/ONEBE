@@ -17,8 +17,10 @@ from onebe_api.db import (
     make_session_factory,
     upgrade_head,
 )
+from onebe_api.game_packs import GamePackRegistry, resolve_game_packs_dir
 from onebe_api.oidc import GoogleOIDCClient
-from onebe_api.routes import admin, auth, system
+from onebe_api.routes import admin, auth, game_packs, system
+from onebe_api.schemas import resolve_schemas_dir
 from onebe_api.security import DatabaseSessionStore
 from onebe_api.users import UserService
 
@@ -62,11 +64,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if ephemeral_sqlite and settings.auth_mode is AuthMode.DEV:
         user_service.ensure_dev_users(auth.DEV_USERS)
 
+    schemas_dir = resolve_schemas_dir(settings.contracts_schemas_dir)
+    packs_dir = resolve_game_packs_dir(settings.game_packs_dir)
+
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.audit = audit_service
     app.state.users = user_service
     app.state.sessions = session_store
+    app.state.schemas_dir = schemas_dir
+    app.state.game_packs = GamePackRegistry.from_dir(packs_dir, schemas_dir=schemas_dir)
 
     if settings.google_client_id and settings.google_client_secret and settings.google_redirect_uri:
         app.state.oidc_client = GoogleOIDCClient(
@@ -90,6 +97,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(system.router)
     app.include_router(auth.router)
     app.include_router(admin.router)
+    app.include_router(game_packs.router)
     return app
 
 
