@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import logging
+import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import cast
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from onebe_api import __version__, errors
-from onebe_api.agents import build_phase3_registry, build_phase3_schemas
+from onebe_api.agents import MediaProductionAgent, build_phase3_registry, build_phase3_schemas
 from onebe_api.audit import AuditService
 from onebe_api.config import AuthMode, Settings, get_settings
 from onebe_api.courses import (
@@ -30,10 +33,12 @@ from onebe_api.engine import WorkflowEngine
 from onebe_api.engine.config import EngineSettings
 from onebe_api.engine.runtime import build_runtime
 from onebe_api.game_packs import GamePackRegistry, resolve_game_packs_dir
+from onebe_api.media_service import MediaService
 from onebe_api.oidc import GoogleOIDCClient
-from onebe_api.routes import admin, auth, courses, exports, game_packs, runs, system
+from onebe_api.routes import admin, auth, courses, exports, game_packs, media, runs, system
 from onebe_api.schemas import resolve_schemas_dir
 from onebe_api.security import DatabaseSessionStore
+from onebe_api.storage import LocalFilesystemStorage
 from onebe_api.users import UserService
 
 
@@ -136,17 +141,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         workflow_engine = runtime.engine
         run_runner = None
 
+    if settings.media_storage_dir:
+        storage_root = Path(settings.media_storage_dir)
+    elif ephemeral_sqlite:
+        storage_root = Path(tempfile.mkdtemp(prefix="onebe-media-"))
+    else:
+        candidate = Path(".data/media")
+        try:
+            candidate.mkdir(parents=True, exist_ok=True)
+            storage_root = candidate
+        except OSError:
+            storage_root = Path(tempfile.gettempdir()) / "onebe-media"
+    object_storage = LocalFilesystemStorage(storage_root)
+    media_agent = cast(MediaProductionAgent, phase3_registry.get("media_production"))
+    media_service = MediaService(
+        session_factory=session_factory,
+        game_packs=pack_registry,
+        storage=object_storage,
+        schemas_dir=schemas_dir,
+        media_agent=media_agent,
+    )
+
     course_service = CourseService(
         session_factory=session_factory,
         engine=workflow_engine,
         game_packs=pack_registry,
         schemas_dir=schemas_dir,
         runner=run_runner,
+        on_scene_regeneration=media_service.regenerate_scene,
     )
     course_service_holder.append(course_service)
     app.state.workflow_engine = workflow_engine
     app.state.run_runner = run_runner
     app.state.courses = course_service
+    app.state.storage = object_storage
+    app.state.media_service = media_service
 
     if settings.google_client_id and settings.google_client_secret and settings.google_redirect_uri:
         app.state.oidc_client = GoogleOIDCClient(
@@ -172,6 +201,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin.router)
     app.include_router(game_packs.router)
     app.include_router(courses.router)
+    app.include_router(media.router)
     app.include_router(runs.router)
     app.include_router(exports.router)
     return app

@@ -69,9 +69,10 @@ class Settings(BaseSettings):
     google_discovery_url: str = "https://accounts.google.com/.well-known/openid-configuration"
     # Optional comma-separated domain allow-filter: narrows who may be listed, never grants access.
     allowed_email_domains: str = ""
-    # Optional overrides for game packs and JSON schema directories (auto-discovered by default).
+    # Optional overrides for game packs, JSON schema directories, and local object storage.
     game_packs_dir: str | None = None
     contracts_schemas_dir: str | None = None
+    media_storage_dir: str | None = None
     # Shared model server (ADR 0005, ADR 0015). No endpoint or model is assumed: a client is
     # built only when both are set explicitly, so nothing calls a model by accident.
     model_api_style: ModelApiStyle = ModelApiStyle.OPENAI

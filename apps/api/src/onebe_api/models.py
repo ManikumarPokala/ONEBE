@@ -14,6 +14,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -250,3 +251,55 @@ class ExportJobRow(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class StoryboardSceneRow(Base):
+    __tablename__ = "storyboard_scenes"
+    __table_args__ = (
+        Index(
+            "ix_storyboard_scenes_course_lesson_order",
+            "course_id",
+            "lesson_id",
+            "scene_order",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(72), primary_key=True)
+    course_id: Mapped[str] = mapped_column(
+        String(72), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    lesson_id: Mapped[str] = mapped_column(
+        String(72), ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    scene_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    visual_kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    target_seconds: Mapped[float] = mapped_column(Float, nullable=False, default=8.0)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    scene_doc: Mapped[dict[str, Any]] = mapped_column(JSONDoc, nullable=False)
+    updated_by: Mapped[str | None] = mapped_column(
+        String(72), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class MediaAssetRow(Base):
+    __tablename__ = "media_assets"
+
+    id: Mapped[str] = mapped_column(String(72), primary_key=True)
+    course_id: Mapped[str] = mapped_column(
+        String(72), ForeignKey("courses.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    lesson_id: Mapped[str | None] = mapped_column(
+        String(72), ForeignKey("lessons.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    scene_id: Mapped[str | None] = mapped_column(String(72), nullable=True)
+    kind: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    storage_key: Mapped[str] = mapped_column(Text, nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    metadata_doc: Mapped[dict[str, Any]] = mapped_column(JSONDoc, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

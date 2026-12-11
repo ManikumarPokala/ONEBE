@@ -591,10 +591,54 @@ def _build_assignment_refine_response(call: FakeCall) -> dict[str, Any]:
     }
 
 
+def _build_media_scene_response(call: FakeCall) -> dict[str, Any]:
+    payload = _extract_payload(call.user)
+    lesson_title = str(payload.get("lesson_title", "Lesson")).strip() or "Lesson"
+    instructions = str(payload.get("instructions") or "").strip()
+    existing = payload.get("existing_scene")
+    lex = str(payload.get("lexicon_sample") or payload.get("game_name") or "squad").strip()
+    raw_segs = (
+        existing.get("narration", {}).get("segments", [])
+        if isinstance(existing, dict) and isinstance(existing.get("narration"), dict)
+        else []
+    )
+    out_segs: list[dict[str, Any]] = []
+    if raw_segs:
+        for idx, seg in enumerate(raw_segs):
+            if not isinstance(seg, dict):
+                continue
+            seg_text = str(seg.get("text", "")).strip() or f"Apply {lex} fundamentals."
+            if idx == 0 and instructions:
+                seg_text = f"{seg_text} {instructions}".strip()[:380]
+            out_segs.append(
+                {
+                    "id": str(seg.get("id") or f"n{idx + 1}"),
+                    "text": seg_text,
+                    "pause_after_ms": int(seg.get("pause_after_ms", 250)),
+                }
+            )
+    if not out_segs:
+        base_text = f"Apply {lex} spacing discipline in {lesson_title}."
+        updated_text = (
+            f"{base_text} {instructions}".strip()[:380] if instructions else base_text[:380]
+        )
+        out_segs = [{"id": "n1", "text": updated_text, "pause_after_ms": 250}]
+    purpose = (
+        f"Updated scene guidance: {instructions}"[:190]
+        if instructions
+        else f"Clarify core execution steps for {lesson_title}."[:190]
+    )
+    return {
+        "purpose": purpose,
+        "narration": {"segments": out_segs},
+        "visual": existing.get("visual", {}) if isinstance(existing, dict) else {},
+    }
+
+
 def install_fake_responders(
     client: FakeModelClient, game_packs: GamePackRegistry
 ) -> FakeModelClient:
-    """Register contract-valid, game-aware responders for Phase 3 & 4 agent schema names."""
+    """Register contract-valid, game-aware responders for Phase 3, 4 & 5 agent schema names."""
     client.respond("course_plan", _build_plan_response)
     client.respond("course_curriculum", _build_curriculum_response)
     client.respond("lesson_content", lambda call: _build_lesson_response(call, game_packs))
@@ -606,4 +650,5 @@ def install_fake_responders(
     client.respond("quiz_mcq_refine", _build_mcq_refine_response)
     client.respond("quiz_short_answer_refine", _build_short_answer_refine_response)
     client.respond("assessment_assignment_refine", _build_assignment_refine_response)
+    client.respond("media_scene", _build_media_scene_response)
     return client

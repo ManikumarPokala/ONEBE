@@ -63,8 +63,10 @@ from onebe_api.models import (
     CourseVersionRow,
     ExportJobRow,
     LessonRow,
+    MediaAssetRow,
     RunRow,
     RunStepRow,
+    StoryboardSceneRow,
     new_id,
     utcnow,
 )
@@ -129,6 +131,14 @@ class ExportNotFoundError(CourseError, LookupError):
 
 class ModuleNotFoundError(CourseError, LookupError):
     """Raised when a module does not exist on the target course."""
+
+
+class SceneNotFoundError(CourseError, LookupError):
+    """Raised when the requested storyboard scene does not exist on the course."""
+
+
+class AssetNotFoundError(CourseError, LookupError):
+    """Raised when the requested media asset does not exist."""
 
 
 _ID_RE = re.compile(r"^[a-z]{2,5}_[0-9A-HJKMNP-TV-Z]{26}$")
@@ -407,12 +417,14 @@ class CourseService:
         game_packs: GamePackRegistry,
         schemas_dir: Path,
         runner: InlineRunRunner | None = None,
+        on_scene_regeneration: Callable[..., dict[str, Any]] | None = None,
     ) -> None:
         self._factory = session_factory
         self._engine = engine
         self._game_packs = game_packs
         self._schemas_dir = schemas_dir
         self._runner = runner
+        self._on_scene_regeneration = on_scene_regeneration
 
     def _validate(self, schema_name: str, document: dict[str, Any]) -> None:
         try:
@@ -1092,12 +1104,20 @@ class CourseService:
             cleaned_instructions = raw_instructions.strip()
 
         self._sync_finished_runs(course_id)
+        if target_kind == "scene":
+            with self._factory() as session:
+                self._require_editable_course(session, course_id)
+            if self._on_scene_regeneration is None:
+                raise CourseStateError("Scene regeneration service is not configured")
+            return self._on_scene_regeneration(
+                course_id,
+                target_id,
+                actor=actor,
+                instructions=cleaned_instructions,
+            )
+
         with self._factory() as session:
             course, existing_course_doc = self._require_editable_course(session, course_id)
-            if target_kind == "scene":
-                raise CourseStateError(
-                    "Scene rendering and scene regeneration belong to Phase 5 visual production."
-                )
 
             target_step_keys, agent_overrides = self._resolve_regeneration_targets(
                 session,
@@ -1456,12 +1476,24 @@ class CourseService:
             review_doc = {"status": "pending"}
             if isinstance(prev_round, int) and prev_round >= 1:
                 review_doc["round"] = prev_round
+        scene_rows = session.scalars(
+            select(StoryboardSceneRow)
+            .where(StoryboardSceneRow.course_id == course.id)
+            .order_by(StoryboardSceneRow.lesson_id, StoryboardSceneRow.scene_order)
+        ).all()
+        asset_rows = session.scalars(
+            select(MediaAssetRow).where(MediaAssetRow.course_id == course.id)
+        ).all()
         qa_doc = evaluate_qa_report(
             course_doc=course.course_doc,
             pack=pack,
             lesson_docs=lessons_map,
             assessment_docs=items_map,
             review=review_doc,
+            scene_docs=[row.scene_doc for row in scene_rows],
+            media_assets=[
+                {"id": row.id, "kind": row.kind, "metadata": row.metadata_doc} for row in asset_rows
+            ],
         )
         self._validate("qa-report", qa_doc)
         course.qa_report_doc = qa_doc

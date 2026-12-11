@@ -1,16 +1,16 @@
 openapi: 3.1.0
 info:
   title: ONEBE API
-  version: 0.5.0-draft
+  version: 0.6.0-draft
   summary: Internal API for the GG Life course generation tool.
   description: |
-    **Draft (Phase 4.2).** ONEBE HTTP API contract (`0.5.0-draft`). System, authentication,
+    **Draft (Phase 5.2).** ONEBE HTTP API contract (`0.6.0-draft`). System, authentication,
     user allow-list, audit logs, game packs, courses, plan review, durable generation runs
-    (start, poll, resume, history), curriculum/lesson/assessment editing with optimistic
-    concurrency, targeted regeneration (`course`, `module`, `lesson`, `assessment_item`) via the
-    Refinement agent, version history & compare, QA & Domain Reviewer workflow, and export approval
-    gating are implemented; media workspace, `scene` regeneration, and ZIP packaging land in
-    subsequent Phase 5–6 PRs. Request and response bodies reuse the JSON Schemas in `./schemas/`.
+    (start, poll, resume, history), curriculum/lesson/assessment/scene editing with optimistic
+    concurrency, targeted regeneration (`course`, `module`, `lesson`, `assessment_item`, `scene`),
+    media production & asset library (`/courses/{id}/media`, `/assets`), version history & compare,
+    QA & Domain Reviewer workflow, and export approval gating are implemented; ZIP packaging lands
+    in Phase 6. Request and response bodies reuse the JSON Schemas in `./schemas/`.
 
     Conventions:
     - JSON bodies, snake_case fields, ISO 8601 UTC timestamps.
@@ -39,6 +39,7 @@ tags:
   - name: game-packs
   - name: courses
   - name: generation
+  - name: media
   - name: review
   - name: export
 security:
@@ -747,6 +748,112 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/courses/{course_id}/media:
+    parameters:
+      - $ref: "#/components/parameters/CourseId"
+    post:
+      tags: [media]
+      operationId: produceMedia
+      summary: Generate storyboard scenes and render lesson media assets (video, VTT, WAV, SVGs, thumbnails)
+      x-onebe-roles: [designer]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProduceMediaRequest" }
+      responses:
+        "200":
+          description: Media artifacts produced or refreshed with telemetry.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MediaProductionResponse" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/v1/courses/{course_id}/assets:
+    parameters:
+      - $ref: "#/components/parameters/CourseId"
+    get:
+      tags: [media]
+      operationId: listCourseAssets
+      summary: List produced media assets belonging to a course
+      x-onebe-roles: [admin, designer, reviewer, viewer]
+      parameters:
+        - name: lesson_id
+          in: query
+          schema: { $ref: "./schemas/common.schema.json#/$defs/id" }
+        - name: kind
+          in: query
+          schema: { $ref: "#/components/schemas/MediaAssetKind" }
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/MediaAsset" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/assets:
+    get:
+      tags: [media]
+      operationId: listAssets
+      summary: Search across produced media assets in the library
+      x-onebe-roles: [admin, designer, reviewer, viewer]
+      parameters:
+        - name: course_id
+          in: query
+          schema: { $ref: "./schemas/common.schema.json#/$defs/id" }
+        - name: game_pack_id
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 40, pattern: "\\S" }
+        - name: kind
+          in: query
+          schema: { $ref: "#/components/schemas/MediaAssetKind" }
+        - name: q
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 120, pattern: "\\S" }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0 }
+      responses:
+        "200":
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/MediaAsset" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/v1/assets/{asset_id}/content:
+    parameters:
+      - name: asset_id
+        in: path
+        required: true
+        schema: { $ref: "./schemas/common.schema.json#/$defs/id" }
+    get:
+      tags: [media]
+      operationId: getAssetContent
+      summary: Stream the raw bytes of a produced media asset
+      x-onebe-roles: [admin, designer, reviewer, viewer]
+      responses:
+        "200":
+          description: Binary or text asset payload with accurate Content-Type.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/courses/{course_id}/assessment-items:
     parameters:
       - $ref: "#/components/parameters/CourseId"
@@ -1274,3 +1381,74 @@ components:
         status: { type: string, enum: [queued, running, succeeded, failed] }
         download_url: { type: string, format: uri }
         expires_at: { $ref: "./schemas/common.schema.json#/$defs/timestamp" }
+    MediaAssetKind:
+      type: string
+      enum:
+        - video_mp4
+        - subtitles_vtt
+        - audio_wav
+        - diagram_svg
+        - diagram_png
+        - thumbnail_course
+        - thumbnail_lesson
+        - slide_deck_pptx
+        - handout_pdf
+        - telemetry_json
+    ProduceMediaRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        lesson_id: { $ref: "./schemas/common.schema.json#/$defs/id" }
+        scene_ids:
+          type: array
+          items: { $ref: "./schemas/common.schema.json#/$defs/id" }
+        reuse_clips: { type: boolean }
+    MediaAsset:
+      type: object
+      additionalProperties: false
+      required: [id, course_id, kind, title, mime_type, size_bytes, sha256, content_url, created_at]
+      properties:
+        id: { $ref: "./schemas/common.schema.json#/$defs/id" }
+        course_id: { $ref: "./schemas/common.schema.json#/$defs/id" }
+        course_title: { type: string, minLength: 1, maxLength: 200, pattern: "\\S" }
+        game_pack_id: { type: string, minLength: 1, maxLength: 40, pattern: "\\S" }
+        lesson_id:
+          anyOf:
+            - { $ref: "./schemas/common.schema.json#/$defs/id" }
+            - { type: "null" }
+        scene_id:
+          anyOf:
+            - { $ref: "./schemas/common.schema.json#/$defs/id" }
+            - { type: "null" }
+        kind: { $ref: "#/components/schemas/MediaAssetKind" }
+        title: { type: string, minLength: 1, maxLength: 200, pattern: "\\S" }
+        mime_type: { type: string, minLength: 1, maxLength: 120, pattern: "\\S" }
+        size_bytes: { type: integer, minimum: 0 }
+        sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        content_url: { type: string, minLength: 1, maxLength: 400, pattern: "\\S" }
+        metadata: { type: object }
+        created_at: { $ref: "./schemas/common.schema.json#/$defs/timestamp" }
+    MediaProductionResponse:
+      type: object
+      additionalProperties: false
+      required: [course_id, scenes_count, assets, telemetry]
+      properties:
+        course_id: { $ref: "./schemas/common.schema.json#/$defs/id" }
+        scenes_count: { type: integer, minimum: 0 }
+        assets:
+          type: array
+          items: { $ref: "#/components/schemas/MediaAsset" }
+        telemetry:
+          type: object
+          additionalProperties: false
+          required: [tokens, gpu_seconds, render_seconds, reused_scene_count, rendered_scene_count]
+          properties:
+            tokens: { type: integer, minimum: 0 }
+            gpu_seconds: { type: number, minimum: 0 }
+            render_seconds: { type: number, minimum: 0 }
+            reused_scene_count: { type: integer, minimum: 0 }
+            rendered_scene_count: { type: integer, minimum: 0 }
+            lexicon_terms_applied:
+              type: array
+              items: { type: string, minLength: 1, maxLength: 80, pattern: "\\S" }
+            tts_provider: { type: string, enum: [fake, kokoro, piper] }

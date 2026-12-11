@@ -1,6 +1,7 @@
 """Phase 3 runtime agents sharing one ModelClient and WorkflowEngine (ADR 0004, E06-S03)."""
 
 from onebe_api.agents.fake_responses import install_fake_responders
+from onebe_api.agents.media_agent import MediaProductionAgent
 from onebe_api.agents.runtime import (
     AssessmentAgent,
     ContentAgent,
@@ -25,6 +26,7 @@ __all__ = [
     "CurriculumAgent",
     "InstructionalDesignAgent",
     "InvalidClaimSourceError",
+    "MediaProductionAgent",
     "OrchestratorAgent",
     "QaAgent",
     "RefinementAgent",
