@@ -55,6 +55,9 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | uvicorn[standard] (with uvloop, httptools, watchfiles, websockets) | 0.56.0 | BSD-3-Clause (uvloop MIT OR Apache-2.0; others MIT / BSD-3-Clause) | ASGI server |
 | Pydantic, pydantic-settings | 2.14.4, 2.16.4 | MIT | Validation, settings |
 | SQLAlchemy | 2.1.10 | MIT | Database access (ADR 0003) |
+| Alembic | 1.20.1 | MIT | Database schema migrations (ADR 0003) |
+| Authlib | 1.9.11 | BSD-3-Clause | Google OIDC PKCE and JWT verification (ADR 0008) |
+| httpx | 0.29.0 | BSD-3-Clause | HTTP client for Google OIDC discovery/token exchange and OpenAI-compatible model endpoint |
 | psycopg, psycopg-binary | 3.3.10 | **LGPL-3.0-only** | PostgreSQL driver, used unmodified in an internal service (ADR 0003). Gate exception. |
 | pytest, pytest-cov, coverage | 9.2.0, 7.1.0, 7.18.0 | MIT, MIT, Apache-2.0 | Tests (dev) |
 | httpx2 | 2.18.1 | BSD-3-Clause | Test client transport; Starlette 1.10 deprecates `httpx` for this (dev) |
@@ -138,8 +141,6 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 
 | Component | Licence | Use / notes | ADR |
 | --- | --- | --- | --- |
-| Alembic | MIT | Migrations (FastAPI, Pydantic and SQLAlchemy are installed: section 1) | 0003 |
-| Authlib | BSD-3-Clause | Google OIDC | 0008 |
 | Procrastinate | MIT | Postgres job queue | 0004 |
 | React Icons | MIT wrapper. Per-set licences. | Gaps only, and only from MIT or Apache sets (Tabler, Phosphor, Heroicons, Radix). **Never** Typicons (CC-BY-SA), Simple Icons (brand logos) or Game Icons. | 0002 |
 | Radix UI primitives | MIT | Accessible components (Phase 2) | 0002 |

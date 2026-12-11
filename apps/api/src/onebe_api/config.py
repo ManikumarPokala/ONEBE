@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
@@ -43,8 +44,18 @@ class Settings(BaseSettings):
     web_origin: str = "http://localhost:5173"
     auth_mode: AuthMode = AuthMode.GOOGLE
     database_url: str | None = None
+    auto_migrate: bool = False
     session_idle_seconds: int = Field(default=12 * 3600, gt=0)
     session_absolute_seconds: int = Field(default=7 * 24 * 3600, gt=0)
+    # HMAC key for short-lived OIDC PKCE state cookies. Must be provided via Secret Manager in GCP.
+    session_secret: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
+    # Google OIDC settings (ADR 0008); required when auth_mode=google handles sign-in.
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+    google_redirect_uri: str | None = None
+    google_discovery_url: str = "https://accounts.google.com/.well-known/openid-configuration"
+    # Optional comma-separated domain allow-filter: narrows who may be listed, never grants access.
+    allowed_email_domains: str = ""
 
     @model_validator(mode="after")
     def _dev_auth_only_locally(self) -> Settings:
@@ -78,6 +89,12 @@ class Settings(BaseSettings):
     @property
     def secure_cookies(self) -> bool:
         return self.env not in {Environment.LOCAL, Environment.TEST}
+
+    @property
+    def allowed_domain_set(self) -> frozenset[str]:
+        return frozenset(
+            item.strip().lower() for item in self.allowed_email_domains.split(",") if item.strip()
+        )
 
 
 @lru_cache
