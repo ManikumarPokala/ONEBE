@@ -101,7 +101,11 @@ class Recorder:
 
 
 class Ticker:
-    """A fake clock that advances 1.5 s each time it is read."""
+    """A fake clock that advances 1.5 s each time it is read.
+
+    The client reads it once at the start, once before each attempt (deadline check) and once
+    for the telemetry, so one attempt measures 3.0 s and two attempts 4.5 s.
+    """
 
     def __init__(self) -> None:
         self.now = 100.0
@@ -117,6 +121,7 @@ def make_client(
     style: ModelApiStyle = ModelApiStyle.OPENAI,
     retries: int = 2,
     count_gpu_seconds: bool = False,
+    deadline: float = 600.0,
 ) -> OpenAICompatibleClient:
     return OpenAICompatibleClient(
         base_url="http://model.test/",
@@ -124,6 +129,7 @@ def make_client(
         api_style=style,
         max_schema_retries=retries,
         count_gpu_seconds=count_gpu_seconds,
+        call_deadline_seconds=deadline,
         transport=httpx.MockTransport(handler),
         clock=Ticker(),
     )
@@ -152,7 +158,7 @@ def test_openai_style_success_sends_structured_output_request() -> None:
     assert result.raw_text == json.dumps(VALID)
     assert result.model_id == "served-model"
     assert (result.tokens_in, result.tokens_out, result.attempts) == (40, 12, 1)
-    assert result.wall_seconds == pytest.approx(1.5)
+    assert result.wall_seconds == pytest.approx(3.0)
     assert result.gpu_seconds == 0.0
 
     request = recorder.requests[0]
@@ -200,7 +206,7 @@ def test_invalid_then_valid_retries_with_validation_feedback() -> None:
     assert result.document == VALID
     assert result.attempts == 2
     assert (result.tokens_in, result.tokens_out) == (130, 22)
-    assert result.wall_seconds == pytest.approx(1.5)
+    assert result.wall_seconds == pytest.approx(4.5)
 
     retry = recorder.body(1)["messages"]
     assert [m["role"] for m in retry] == ["system", "user", "assistant", "user"]
@@ -265,7 +271,47 @@ def test_connection_failure_raises_typed_retryable_error() -> None:
     with pytest.raises(ModelConnectionError) as caught:
         generate(make_client(recorder))
     assert caught.value.retryable is True
-    assert "could not reach the model server at http://model.test" in str(caught.value)
+    assert "request to the model server at http://model.test failed (ConnectError)" in str(
+        caught.value
+    )
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        httpx.DecodingError("bad gzip body"),
+        httpx.TooManyRedirects("redirect loop"),
+        httpx.RemoteProtocolError("server disconnected"),
+    ],
+)
+def test_other_request_errors_are_typed_with_telemetry(error: httpx.RequestError) -> None:
+    with pytest.raises(ModelConnectionError) as caught:
+        generate(make_client(Recorder(error)))
+    assert caught.value.retryable is True
+    assert type(error).__name__ in str(caught.value)
+    assert caught.value.telemetry is not None
+    assert caught.value.telemetry.attempts == 1
+
+
+def test_overall_deadline_caps_attempt_timeouts_and_stops_retries() -> None:
+    recorder = Recorder(openai_reply("{}"), openai_reply(json.dumps(VALID)))
+    with pytest.raises(ModelTimeoutError, match="overall deadline of 2 s before attempt 2") as c:
+        generate(make_client(recorder, deadline=2.0))
+    # Attempt 1 started 1.5 s in, so its timeouts were cut to the 0.5 s left.
+    timeouts = recorder.requests[0].extensions["timeout"]
+    assert timeouts["read"] == timeouts["connect"] == pytest.approx(0.5)
+    assert len(recorder.requests) == 1
+    assert c.value.retryable is True
+    assert c.value.telemetry is not None
+    assert c.value.telemetry.attempts == 1
+    assert c.value.telemetry.tokens_in == 40
+
+
+def test_attempt_timeout_is_the_configured_one_when_the_deadline_is_far() -> None:
+    recorder = Recorder(openai_reply(json.dumps(VALID)))
+    generate(make_client(recorder))
+    timeouts = recorder.requests[0].extensions["timeout"]
+    assert (timeouts["read"], timeouts["connect"]) == (180.0, 10.0)
 
 
 @pytest.mark.parametrize(
@@ -339,6 +385,10 @@ def test_reasoning_field_is_ignored_and_empty_content_is_invalid() -> None:
         ('```json\n{"a": 1}\n```', '{"a": 1}'),
         ('<think></think>\n```\n{"a": 1}\n```', '{"a": 1}'),
         ('  {"a": 1}  ', '{"a": 1}'),
+        ('<think>a</think><think>b</think>{"a": 1}', '{"a": 1}'),
+        ('{"note": "use <think> tags"}', '{"note": "use <think> tags"}'),
+        ('{"note": "a</think>b"}', '{"note": "a</think>b"}'),
+        ('[{"t": "<think>x</think>"}]', '[{"t": "<think>x</think>"}]'),
     ],
 )
 def test_strip_reasoning(text: str, expected: str) -> None:
@@ -371,18 +421,18 @@ def test_telemetry_shapes_for_run_steps() -> None:
         make_client(Recorder(openai_reply(json.dumps(VALID))), count_gpu_seconds=True)
     )
     telemetry = result.telemetry
-    assert telemetry.gpu_seconds == telemetry.wall_seconds == pytest.approx(1.5)
+    assert telemetry.gpu_seconds == telemetry.wall_seconds == pytest.approx(3.0)
     assert telemetry.as_run_telemetry() == {
         "tokens_in": 40,
         "tokens_out": 12,
-        "gpu_seconds": 1.5,
-        "wall_seconds": 1.5,
+        "gpu_seconds": 3.0,
+        "wall_seconds": 3.0,
     }
     assert telemetry.as_step_telemetry() == {
         "tokens_in": 40,
         "tokens_out": 12,
-        "gpu_seconds": 1.5,
-        "wall_seconds": 1.5,
+        "gpu_seconds": 3.0,
+        "wall_seconds": 3.0,
         "model_id": "served-model",
         "api_style": "openai",
         "attempts": 1,
@@ -448,6 +498,10 @@ def test_constructor_and_call_guards() -> None:
         OpenAICompatibleClient(base_url="http://x", model_id="m", api_style=ModelApiStyle.FAKE)
     with pytest.raises(ModelConfigurationError, match="model ID"):
         OpenAICompatibleClient(base_url="http://x", model_id=" ", transport=transport)
+    with pytest.raises(ModelConfigurationError, match="deadline must be positive"):
+        OpenAICompatibleClient(
+            base_url="http://x", model_id="m", call_deadline_seconds=0, transport=transport
+        )
     with pytest.raises(ModelConfigurationError, match="max_schema_retries"):
         OpenAICompatibleClient(
             base_url="http://x", model_id="m", max_schema_retries=-1, transport=transport
@@ -473,6 +527,7 @@ def test_from_settings_applies_every_model_setting() -> None:
         model_schema_retries=0,
         model_count_gpu_seconds=True,
         model_context_tokens=8192,
+        model_call_deadline_seconds=20,
     )
     client = OpenAICompatibleClient.from_settings(
         configured, transport=httpx.MockTransport(recorder)

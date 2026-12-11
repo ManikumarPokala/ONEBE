@@ -12,7 +12,8 @@ client talks to a local Ollama, so agents never know which server is behind it.
 
 Every reply is validated against the schema (jsonschema, draft 2020-12). Invalid output is sent
 back with the validation errors, up to `max_schema_retries` more times (ADR 0004), and then
-`ModelOutputInvalidError` is raised.
+`ModelOutputInvalidError` is raised. One call, all attempts included, never runs past
+`call_deadline_seconds`: each attempt's timeouts are cut to the time left.
 """
 
 from __future__ import annotations
@@ -74,6 +75,7 @@ class OpenAICompatibleClient:
         api_style: ModelApiStyle = ModelApiStyle.OPENAI,
         timeout_seconds: float = 180.0,
         connect_timeout_seconds: float = 10.0,
+        call_deadline_seconds: float = 600.0,
         max_schema_retries: int = 2,
         count_gpu_seconds: bool = False,
         context_tokens: int | None = None,
@@ -86,6 +88,9 @@ class OpenAICompatibleClient:
         if not model_id.strip():
             msg = "a model ID is required"
             raise ModelConfigurationError(msg)
+        if timeout_seconds <= 0 or connect_timeout_seconds <= 0 or call_deadline_seconds <= 0:
+            msg = "timeouts and the call deadline must be positive"
+            raise ModelConfigurationError(msg)
         if max_schema_retries < 0:
             msg = "max_schema_retries must be 0 or more"
             raise ModelConfigurationError(msg)
@@ -93,6 +98,8 @@ class OpenAICompatibleClient:
         self._model_id = model_id
         self._api_style = api_style
         self._timeout_seconds = timeout_seconds
+        self._connect_timeout_seconds = connect_timeout_seconds
+        self._call_deadline_seconds = call_deadline_seconds
         self._max_attempts = max_schema_retries + 1
         self._count_gpu_seconds = count_gpu_seconds
         self._context_tokens = context_tokens
@@ -118,8 +125,9 @@ class OpenAICompatibleClient:
             api_style=settings.model_api_style,
             timeout_seconds=settings.model_timeout_seconds,
             connect_timeout_seconds=settings.model_connect_timeout_seconds,
+            call_deadline_seconds=settings.model_call_deadline_seconds,
             max_schema_retries=settings.model_schema_retries,
-            count_gpu_seconds=settings.model_count_gpu_seconds,
+            count_gpu_seconds=settings.model_gpu_seconds_counted,
             context_tokens=settings.model_context_tokens,
             transport=transport,
         )
@@ -185,8 +193,19 @@ class OpenAICompatibleClient:
             )
 
         for attempt in range(1, self._max_attempts + 1):
+            remaining = self._call_deadline_seconds - (self._clock() - started)
+            if remaining <= 0:
+                msg = (
+                    f"model call {schema_name} passed its overall deadline of "
+                    f"{self._call_deadline_seconds:g} s before attempt {attempt}"
+                )
+                raise ModelTimeoutError(msg, telemetry=telemetry(len(failures)))
+            timeout = httpx.Timeout(
+                min(self._timeout_seconds, remaining),
+                connect=min(self._connect_timeout_seconds, remaining),
+            )
             try:
-                reply = self._chat(messages, schema, schema_name, max_tokens, temperature)
+                reply = self._chat(messages, schema, schema_name, max_tokens, temperature, timeout)
             except ModelError as exc:
                 exc.telemetry = telemetry(attempt)
                 raise
@@ -254,12 +273,14 @@ class OpenAICompatibleClient:
         schema_name: str,
         max_tokens: int,
         temperature: float,
+        timeout: httpx.Timeout,
     ) -> _Reply:
         if self._api_style is ModelApiStyle.OLLAMA:
             options: dict[str, Any] = {"temperature": temperature, "num_predict": max_tokens}
             if self._context_tokens is not None:
                 options["num_ctx"] = self._context_tokens
             body = self._post(
+                timeout,
                 "/api/chat",
                 {
                     "model": self._model_id,
@@ -272,6 +293,7 @@ class OpenAICompatibleClient:
             )
             return self._parse_ollama(body)
         body = self._post(
+            timeout,
             "/v1/chat/completions",
             {
                 "model": self._model_id,
@@ -288,17 +310,21 @@ class OpenAICompatibleClient:
         )
         return self._parse_openai(body)
 
-    def _post(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+    def _post(self, timeout: httpx.Timeout, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         try:
-            response = self._http.post(path, json=payload)
+            response = self._http.post(path, json=payload, timeout=timeout)
         except httpx.TimeoutException as exc:
             msg = (
                 f"model server at {self._base_url} did not answer within "
-                f"{self._timeout_seconds:g} s ({type(exc).__name__})"
+                f"{timeout.read or self._timeout_seconds:g} s ({type(exc).__name__})"
             )
             raise ModelTimeoutError(msg) from exc
-        except httpx.TransportError as exc:
-            msg = f"could not reach the model server at {self._base_url}: {exc}"
+        except httpx.RequestError as exc:
+            # Transport failures, undecodable bodies, redirect loops: all typed and retryable.
+            msg = (
+                f"request to the model server at {self._base_url} failed "
+                f"({type(exc).__name__}): {exc}"
+            )
             raise ModelConnectionError(msg) from exc
         if response.status_code >= 400:
             detail = response.text[:MAX_ERROR_BODY]

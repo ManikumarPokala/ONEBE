@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import threading
 from typing import Any
 
+import httpx
 import pytest
 from pydantic import ValidationError
 
@@ -16,6 +18,7 @@ from onebe_api.llm import (
     ModelConfigurationError,
     ModelOutputInvalidError,
     ModelSchemaError,
+    OpenAICompatibleClient,
 )
 
 QUIZ: dict[str, Any] = {
@@ -125,7 +128,9 @@ def test_model_settings_defaults_are_safe() -> None:
     assert settings.model_id is None
     assert settings.model_timeout_seconds == 180.0
     assert settings.model_schema_retries == 2
-    assert settings.model_count_gpu_seconds is False
+    assert settings.model_call_deadline_seconds == 600.0
+    assert settings.model_count_gpu_seconds is None
+    assert settings.model_gpu_seconds_counted is False
     assert settings.model_context_tokens is None
 
 
@@ -151,6 +156,10 @@ def test_model_settings_read_from_environment(monkeypatch: pytest.MonkeyPatch) -
         "http://model.internal#frag",
         "http://model.internal/v1",
         "http://model.internal/v1/",
+        "http://model.internal/v1/chat/completions",
+        "http://model.internal/chat/completions",
+        "http://127.0.0.1:11434/api/chat",
+        "http://127.0.0.1:11434/api/generate/",
         "http://model internal",
         "",
     ],
@@ -163,6 +172,7 @@ def test_model_base_url_must_be_a_plain_server_root(url: str) -> None:
 def test_model_base_url_accepts_roots_and_path_prefixes() -> None:
     assert make(model_base_url="http://127.0.0.1:11434").model_base_url
     assert make(model_base_url="https://llm.internal/prefix/").model_base_url
+    assert make(model_base_url="https://llm.internal/api").model_base_url
 
 
 def test_deployed_environments_need_https_and_no_fake() -> None:
@@ -173,6 +183,50 @@ def test_deployed_environments_need_https_and_no_fake() -> None:
     ).model_base_url
     with pytest.raises(ValidationError, match="fake is not allowed"):
         Settings(_env_file=None, env=Environment.PRODUCTION, model_api_style="fake")
+
+
+@pytest.mark.parametrize("env", [Environment.STAGING, Environment.PRODUCTION])
+def test_deployed_environments_refuse_the_local_ollama_style(env: Environment) -> None:
+    with pytest.raises(ValidationError, match="ONEBE_MODEL_API_STYLE=ollama is not allowed"):
+        Settings(_env_file=None, env=env, model_api_style="ollama")
+
+
+@pytest.mark.parametrize("env", [Environment.LOCAL, Environment.TEST])
+def test_local_environments_allow_ollama_and_fake(env: Environment) -> None:
+    assert make(env=env, model_api_style="ollama").model_api_style is ModelApiStyle.OLLAMA
+    assert make(env=env, model_api_style="fake").model_api_style is ModelApiStyle.FAKE
+
+
+@pytest.mark.parametrize("env", [Environment.STAGING, Environment.PRODUCTION])
+def test_deployed_environments_count_gpu_seconds_by_default(env: Environment) -> None:
+    assert Settings(_env_file=None, env=env).model_gpu_seconds_counted is True
+    explicit = Settings(_env_file=None, env=env, model_count_gpu_seconds=True)
+    assert explicit.model_gpu_seconds_counted is True
+    with pytest.raises(ValidationError, match="ONEBE_MODEL_COUNT_GPU_SECONDS=false"):
+        Settings(_env_file=None, env=env, model_count_gpu_seconds=False)
+
+
+def test_local_environments_record_zero_gpu_seconds_unless_asked() -> None:
+    assert make(env=Environment.LOCAL).model_gpu_seconds_counted is False
+    assert make(model_count_gpu_seconds=True).model_gpu_seconds_counted is True
+
+
+def test_deployed_settings_build_a_client_that_counts_gpu_seconds() -> None:
+    configured = Settings(
+        _env_file=None,
+        env=Environment.PRODUCTION,
+        model_base_url="https://vllm.run.app",
+        model_id="google/gemma-4-12B-it-qat-w4a16-ct",
+    )
+    reply = {
+        "choices": [{"message": {"content": json.dumps(CANNED)}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 10, "completion_tokens": 20},
+    }
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json=reply))
+    with OpenAICompatibleClient.from_settings(configured, transport=transport) as client:
+        telemetry = ask(client).telemetry
+    assert telemetry.gpu_seconds_basis == "wall_clock"
+    assert telemetry.gpu_seconds == telemetry.wall_seconds > 0
 
 
 @pytest.mark.parametrize("model_id", ["", "  ", " qwen3:8b"])
@@ -188,6 +242,7 @@ def test_model_id_must_be_clean(model_id: str) -> None:
         ("model_schema_retries", -1),
         ("model_schema_retries", 11),
         ("model_context_tokens", 100),
+        ("model_call_deadline_seconds", 0),
     ],
 )
 def test_model_limits_are_bounded(field: str, value: float) -> None:

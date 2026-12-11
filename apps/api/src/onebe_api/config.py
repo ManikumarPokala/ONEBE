@@ -32,6 +32,10 @@ class ModelApiStyle(StrEnum):
     FAKE = "fake"  # deterministic in-process fake: tests and CI, never deployed
 
 
+# A base URL that already ends in an API path would produce doubled paths in requests.
+_ENDPOINT_PATHS = ("/v1", "/chat/completions", "/api/chat", "/api/generate")
+
+
 def _env_files() -> tuple[Path, ...]:
     """The repository-root .env, when running from a checkout (README "Run it locally").
 
@@ -76,9 +80,14 @@ class Settings(BaseSettings):
     # Ollama only: context window (num_ctx). Unset keeps Ollama's default (4096 in 0.13.5), which
     # silently truncates longer prompts. vLLM sets its window at server start (--max-model-len).
     model_context_tokens: int | None = Field(default=None, ge=512, le=262144)
-    # Record each call's wall time as GPU-seconds. True only for the GCP GPU server; local
-    # runs record 0 because no paid GPU is used.
-    model_count_gpu_seconds: bool = False
+    # Overall limit for one generate_json call, across all its attempts. Each attempt's timeout
+    # is cut to what is left. Leave room for a Cloud Run GPU cold start (instance start plus
+    # model load) on the first attempt; the engine retries ModelTimeoutError (ADR 0004).
+    model_call_deadline_seconds: float = Field(default=600.0, gt=0, le=7200)
+    # Record each call's wall time as GPU-seconds (an upper-bound estimate). Unset means on in
+    # staging and production, which use the GCP GPU server, and off locally, where no paid GPU
+    # is used and 0 is recorded. Turning it off in a deployed environment is refused.
+    model_count_gpu_seconds: bool | None = None
 
     _ephemeral_secret: str = PrivateAttr(default_factory=lambda: secrets.token_urlsafe(32))
 
@@ -125,9 +134,19 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_model_server(self) -> Settings:
-        """The model URL names a server root with no credentials; deployed runs never use fakes."""
-        if self.model_api_style is ModelApiStyle.FAKE and self.is_deployed:
-            msg = f"ONEBE_MODEL_API_STYLE=fake is not allowed when ONEBE_ENV={self.env.value}"
+        """Model settings: a plain server root, and only the production stack when deployed."""
+        local_only = {ModelApiStyle.FAKE, ModelApiStyle.OLLAMA}
+        if self.model_api_style in local_only and self.is_deployed:
+            msg = (
+                f"ONEBE_MODEL_API_STYLE={self.model_api_style.value} is not allowed when "
+                f"ONEBE_ENV={self.env.value}"
+            )
+            raise ValueError(msg)
+        if self.model_count_gpu_seconds is False and self.is_deployed:
+            msg = (
+                "ONEBE_MODEL_COUNT_GPU_SECONDS=false is not allowed when "
+                f"ONEBE_ENV={self.env.value}: GPU-seconds must be logged per run"
+            )
             raise ValueError(msg)
         if self.model_base_url is not None:
             parts = urlsplit(self.model_base_url)
@@ -139,13 +158,14 @@ class Settings(BaseSettings):
                 and not parts.password
                 and not parts.query
                 and not parts.fragment
-                and not path.endswith("/v1")
+                and not path.endswith(_ENDPOINT_PATHS)
                 and not any(c.isspace() for c in self.model_base_url)
             )
             if not valid:
                 msg = (
                     "ONEBE_MODEL_BASE_URL must be an http(s) server root without credentials, "
-                    "query or a trailing /v1, such as http://127.0.0.1:11434"
+                    "query or an API path (/v1, /chat/completions, /api/chat), such as "
+                    "http://127.0.0.1:11434"
                 )
                 raise ValueError(msg)
             if self.is_deployed and parts.scheme != "https":
@@ -161,6 +181,13 @@ class Settings(BaseSettings):
     @property
     def is_deployed(self) -> bool:
         return self.env in {Environment.STAGING, Environment.PRODUCTION}
+
+    @property
+    def model_gpu_seconds_counted(self) -> bool:
+        """Whether model calls record GPU-seconds: the explicit setting, else when deployed."""
+        if self.model_count_gpu_seconds is None:
+            return self.is_deployed
+        return self.model_count_gpu_seconds
 
     @property
     def secure_cookies(self) -> bool:

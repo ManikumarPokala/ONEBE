@@ -17,7 +17,7 @@ SCHEMA_NAME = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 MAX_REPORTED_ERRORS = 20
 MAX_ERROR_LENGTH = 300
 
-_THINK_BLOCK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_ANSWER_STARTS = ("{", "[", "```")
 _FENCED = re.compile(r"^```[A-Za-z]*\s*\n?(.*?)\n?```$", re.DOTALL)
 
 
@@ -58,20 +58,26 @@ def compile_schema(schema: dict[str, Any], schema_name: str) -> Draft202012Valid
 
 
 def strip_reasoning(text: str) -> str:
-    """Remove thinking blocks and a Markdown code fence, leaving the answer text.
+    """Remove leading thinking blocks and a Markdown code fence, leaving the answer text.
 
     Qwen3's thinking is switched off in the request (ADR 0015), but a server that ignores the
-    switch still returns `<think>...</think>` before the answer. An unterminated block (cut off
-    at the token limit) means there is no answer at all.
+    switch still returns `<think>...</think>` before the answer. Only reasoning *before* the
+    answer is removed, so a JSON string that happens to contain these tags is left intact.
+    - Leading `<think>...</think>` blocks are dropped. An unterminated leading block (cut off at
+      the token limit) means there is no answer at all.
+    - Reasoning that ends in `</think>` without an opening tag (the opening tag was part of the
+      prompt template) is dropped when the reply does not already start with the answer.
     """
-    cleaned = _THINK_BLOCK.sub("", text)
-    lowered = cleaned.lower()
-    if "</think>" in lowered:  # the opening tag was part of the prompt template
-        cleaned = cleaned[lowered.rindex("</think>") + len("</think>") :]
-        lowered = cleaned.lower()
-    if "<think>" in lowered:
-        cleaned = cleaned[: lowered.index("<think>")]
-    cleaned = cleaned.strip()
+    cleaned = text.strip()
+    while cleaned[:7].lower() == "<think>":
+        end = cleaned.lower().find("</think>")
+        if end == -1:
+            return ""
+        cleaned = cleaned[end + len("</think>") :].strip()
+    if not cleaned.startswith(_ANSWER_STARTS):
+        end = cleaned.lower().find("</think>")
+        if end != -1:
+            cleaned = cleaned[end + len("</think>") :].strip()
     fenced = _FENCED.match(cleaned)
     return fenced.group(1).strip() if fenced else cleaned
 
