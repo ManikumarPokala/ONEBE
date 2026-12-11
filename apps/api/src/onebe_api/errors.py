@@ -27,6 +27,7 @@ from onebe_api.courses import (
     SceneNotFoundError,
 )
 from onebe_api.engine import RunNotFoundError
+from onebe_api.export_service import ExportExpiredError
 from onebe_api.storage import StoragePathError
 from onebe_api.versioning import VersionNotFoundError
 
@@ -64,6 +65,7 @@ _DOMAIN_STATUS_MAP: tuple[tuple[type[Exception], int], ...] = (
     (QaReportNotFoundError, 404),
     (RunNotFoundError, 404),
     (CourseStateError, 409),
+    (ExportExpiredError, 410),
 )
 
 

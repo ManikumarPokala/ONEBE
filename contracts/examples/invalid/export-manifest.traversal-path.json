@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0.0",
+  "export_id": "exp_01JF3Q8Z9X4K2M7N5P6R8S0T9E",
+  "course_id": "crs_01JF3Q8Z9X4K2M7N5P6R8S0T1V",
+  "course_version": 3,
+  "exported_at": "2026-12-12T00:00:00Z",
+  "game_pack": {
+    "id": "bgmi",
+    "name": "Battlegrounds Mobile India (BGMI)",
+    "patch_version": "3.5",
+    "trademark_notice": "Independent educational material. Not affiliated with or endorsed by KRAFTON."
+  },
+  "course": {
+    "title": "BGMI Early Rotations and Zone Priority",
+    "topic": "Early rotations for competitive BGMI squads",
+    "skill_level": "intermediate",
+    "language": "en",
+    "status": "exported",
+    "objectives": [
+      {
+        "id": "obj-1",
+        "statement": "Time squad vehicle rotations to secure compound cover before phase two closes."
+      }
+    ],
+    "modules": [
+      {
+        "id": "mod_01JF3Q8Z9X4K2M7N5P6R8S0T2A",
+        "title": "Module 1: Zone Timing Foundations",
+        "slides_pptx_path": "slides/mod_01JF3Q8Z9X4K2M7N5P6R8S0T2A.pptx",
+        "slides_pdf_path": "slides/mod_01JF3Q8Z9X4K2M7N5P6R8S0T2A.pdf",
+        "lessons": [
+          {
+            "id": "les_01JF3Q8Z9X4K2M7N5P6R8S0T3B",
+            "title": "Phase One Scouting and Departure Windows",
+            "markdown_path": "lessons/les_01JF3Q8Z9X4K2M7N5P6R8S0T3B.md",
+            "html_path": "lessons/les_01JF3Q8Z9X4K2M7N5P6R8S0T3B.html",
+            "handout_pdf_path": "handouts/les_01JF3Q8Z9X4K2M7N5P6R8S0T3B.pdf",
+            "assessment_ids": [],
+            "verified_source_ids": ["kb_bgmi_zone_01"]
+          }
+        ]
+      }
+    ]
+  },
+  "assessments": [],
+  "files": [
+    {
+      "path": "../secret.txt",
+      "kind": "notice",
+      "mime_type": "text/plain",
+      "size_bytes": 128,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "counts": {
+    "lessons": 1,
+    "assessments": 0,
+    "handouts_pdf": 1,
+    "slide_decks_pptx": 1,
+    "slide_decks_pdf": 1,
+    "videos_mp4": 0,
+    "subtitles_vtt": 0,
+    "diagrams_svg": 0,
+    "thumbnails_png": 0
+  },
+  "non_affiliation_notice": "Independent educational material created with ONEBE. Not affiliated with or endorsed by KRAFTON."
+}

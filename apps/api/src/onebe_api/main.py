@@ -32,6 +32,7 @@ from onebe_api.db import (
 from onebe_api.engine import WorkflowEngine
 from onebe_api.engine.config import EngineSettings
 from onebe_api.engine.runtime import build_runtime
+from onebe_api.export_service import ExportService
 from onebe_api.game_packs import GamePackRegistry, resolve_game_packs_dir
 from onebe_api.media_service import MediaService
 from onebe_api.oidc import GoogleOIDCClient
@@ -171,11 +172,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         on_scene_regeneration=media_service.regenerate_scene,
     )
     course_service_holder.append(course_service)
+    export_service = ExportService(
+        session_factory=session_factory,
+        game_packs=pack_registry,
+        storage=object_storage,
+        schemas_dir=schemas_dir,
+        media_service=media_service,
+    )
     app.state.workflow_engine = workflow_engine
     app.state.run_runner = run_runner
     app.state.courses = course_service
     app.state.storage = object_storage
     app.state.media_service = media_service
+    app.state.exports = export_service
 
     if settings.google_client_id and settings.google_client_secret and settings.google_redirect_uri:
         app.state.oidc_client = GoogleOIDCClient(

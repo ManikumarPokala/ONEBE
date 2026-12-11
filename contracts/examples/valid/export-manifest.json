@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0.0",
+  "export_id": "exp_01JF3Q8Z9X4K2M7N5P6R8S0T9E",
+  "course_id": "crs_01JF3Q8Z9X4K2M7N5P6R8S0T1V",
+  "course_version": 3,
+  "exported_at": "2026-12-12T00:00:00Z",
+  "game_pack": {
+    "id": "bgmi",
+    "name": "Battlegrounds Mobile India (BGMI)",
+    "patch_version": "3.5",
+    "trademark_notice": "Independent educational material. Not affiliated with or endorsed by KRAFTON."
+  },
+  "course": {
+    "title": "BGMI Early Rotations and Zone Priority",
+    "topic": "Early rotations for competitive BGMI squads",
+    "skill_level": "intermediate",
+    "language": "en",
+    "status": "exported",
+    "objectives": [
+      {
+        "id": "obj-1",
+        "statement": "Time squad vehicle rotations to secure compound cover before phase two closes."
+      }
+    ],
+    "modules": [
+      {
+        "id": "mod_01JF3Q8Z9X4K2M7N5P6R8S0T2A",
+        "title": "Module 1: Zone Timing Foundations",
+        "slides_pptx_path": "slides/mod_01JF3Q8Z9X4K2M7N5P6R8S0T2A.pptx",
+        "slides_pdf_path": "slides/mod_01JF3Q8Z9X4K2M7N5P6R8S0T2A.pdf",
+        "lessons": [
+          {
+            "id": "les_01JF3Q8Z9X4K2M7N5P6R8S0T3B",
+            "title": "Phase One Scouting and Departure Windows",
+            "markdown_path": "lessons/les_01JF3Q8Z9X4K2M7N5P6R8S0T3B.md",
+            "html_path": "lessons/les_01JF3Q8Z9X4K2M7N5P6R8S0T3B.html",
+            "handout_pdf_path": "handouts/les_01JF3Q8Z9X4K2M7N5P6R8S0T3B.pdf",
+            "video_mp4_path": "media/les_01JF3Q8Z9X4K2M7N5P6R8S0T3B.mp4",
+            "subtitles_vtt_path": "media/les_01JF3Q8Z9X4K2M7N5P6R8S0T3B.vtt",
+            "audio_wav_path": "media/les_01JF3Q8Z9X4K2M7N5P6R8S0T3B.wav",
+            "thumbnail_png_path": "thumbnails/les_01JF3Q8Z9X4K2M7N5P6R8S0T3B.png",
+            "assessment_ids": ["itm_01JF3Q8Z9X4K2M7N5P6R8S0T4C"],
+            "verified_source_ids": ["kb_bgmi_zone_01"]
+          }
+        ]
+      }
+    ]
+  },
+  "assessments": [
+    {
+      "id": "itm_01JF3Q8Z9X4K2M7N5P6R8S0T4C",
+      "module_id": "mod_01JF3Q8Z9X4K2M7N5P6R8S0T2A",
+      "lesson_id": "les_01JF3Q8Z9X4K2M7N5P6R8S0T3B",
+      "type": "multiple_choice",
+      "prompt": "When should the IGL recall the scout vehicle before phase two begins?",
+      "objective_ids": ["obj-1"]
+    }
+  ],
+  "files": [
+    {
+      "path": "NOTICE.txt",
+      "kind": "notice",
+      "mime_type": "text/plain",
+      "size_bytes": 128,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "path": "lessons/les_01JF3Q8Z9X4K2M7N5P6R8S0T3B.md",
+      "kind": "lesson_markdown",
+      "mime_type": "text/markdown",
+      "size_bytes": 512,
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
+  ],
+  "counts": {
+    "lessons": 1,
+    "assessments": 1,
+    "handouts_pdf": 1,
+    "slide_decks_pptx": 1,
+    "slide_decks_pdf": 1,
+    "videos_mp4": 1,
+    "subtitles_vtt": 1,
+    "diagrams_svg": 1,
+    "thumbnails_png": 2
+  },
+  "non_affiliation_notice": "Independent educational material created with ONEBE. Not affiliated with or endorsed by KRAFTON."
+}

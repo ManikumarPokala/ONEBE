@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ONEBE API
-  version: 0.6.0-draft
+  version: 0.7.0-draft
   summary: Internal API for the GG Life course generation tool.
   description: |
     **Draft (Phase 5.2).** ONEBE HTTP API contract (`0.6.0-draft`). System, authentication,
@@ -613,6 +613,21 @@ paths:
   /api/v1/courses/{course_id}/exports:
     parameters:
       - $ref: "#/components/parameters/CourseId"
+    get:
+      tags: [export]
+      operationId: listCourseExports
+      summary: List export jobs and download links for a course, newest first (gap G4)
+      x-onebe-roles: [admin, designer, reviewer, viewer]
+      responses:
+        "200":
+          description: Export jobs, newest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/ExportJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       tags: [export]
       operationId: startExport
@@ -648,6 +663,29 @@ paths:
               schema: { $ref: "#/components/schemas/ExportJob" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /api/v1/exports/{export_id}/download:
+    parameters:
+      - { name: export_id, in: path, required: true, schema: { $ref: "./schemas/common.schema.json#/$defs/id" } }
+    get:
+      tags: [export]
+      operationId: downloadExport
+      summary: Stream the completed export ZIP archive
+      x-onebe-roles: [admin, designer, reviewer, viewer]
+      responses:
+        "200":
+          description: Export ZIP archive.
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "410":
+          description: Export link expired or archive is no longer available.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
   /api/v1/courses/{course_id}/versions:
     parameters:
       - $ref: "#/components/parameters/CourseId"
@@ -1378,9 +1416,18 @@ components:
       properties:
         id: { $ref: "./schemas/common.schema.json#/$defs/id" }
         course_id: { $ref: "./schemas/common.schema.json#/$defs/id" }
+        course_version: { type: integer, minimum: 1 }
         status: { type: string, enum: [queued, running, succeeded, failed] }
-        download_url: { type: string, format: uri }
+        download_url: { type: string, format: uri-reference }
         expires_at: { $ref: "./schemas/common.schema.json#/$defs/timestamp" }
+        created_at: { $ref: "./schemas/common.schema.json#/$defs/timestamp" }
+        size_bytes: { type: integer, minimum: 1 }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        manifest_summary: { $ref: "./schemas/export-manifest.schema.json#/$defs/counts" }
+        error:
+          anyOf:
+            - { $ref: "./schemas/common.schema.json#/$defs/nonBlankText" }
+            - { type: "null" }
     MediaAssetKind:
       type: string
       enum:

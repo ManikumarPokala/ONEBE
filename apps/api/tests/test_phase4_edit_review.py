@@ -379,19 +379,11 @@ def test_assessment_crud_reorder_and_domain_review_approval_gate(client: TestCli
     qa_report = client.get(f"/api/v1/courses/{course_id}/qa-report").json()
     validate_document("qa-report", qa_report)
 
-    # Export succeeds once approved
-    headers = sign_in(client, "designer")
-    exp = client.post(f"/api/v1/courses/{course_id}/exports", headers=headers)
-    assert exp.status_code == 202, exp.text
-    _openapi_validator("ExportJob").validate(exp.json())
-    fetched_exp = client.get(f"/api/v1/exports/{exp.json()['id']}")
-    assert fetched_exp.status_code == 200
-    _openapi_validator("ExportJob").validate(fetched_exp.json())
-
     # Post-approval curriculum edit moves course back to in_review and blocks export again
     cur = client.get(f"/api/v1/courses/{course_id}").json()
     updated_frame = deepcopy(cur["frame"])
     updated_frame["title"] = f"{cur['frame']['title']} (Revised)"
+    headers = sign_in(client, "designer")
     demoted = client.put(
         f"/api/v1/courses/{course_id}",
         headers=headers,
@@ -404,6 +396,23 @@ def test_assessment_crud_reorder_and_domain_review_approval_gate(client: TestCli
     assert demoted.status_code == 200
     assert demoted.json()["status"] == "in_review"
     assert client.post(f"/api/v1/courses/{course_id}/exports", headers=headers).status_code == 409
+
+    # Re-approve after revision, then export succeeds with full ZIP package
+    rev_headers = sign_in(client, "reviewer")
+    reapproved = client.post(
+        f"/api/v1/courses/{course_id}/reviews",
+        headers=rev_headers,
+        json={"decision": "approved", "comment": "Revised title verified."},
+    )
+    assert reapproved.status_code == 201
+
+    headers = sign_in(client, "designer")
+    exp = client.post(f"/api/v1/courses/{course_id}/exports", headers=headers)
+    assert exp.status_code == 202, exp.text
+    _openapi_validator("ExportJob").validate(exp.json())
+    fetched_exp = client.get(f"/api/v1/exports/{exp.json()['id']}")
+    assert fetched_exp.status_code == 200
+    _openapi_validator("ExportJob").validate(fetched_exp.json())
 
     # Version diff across lifecycle records frame, lesson, and assessment changes cleanly
     versions = client.get(f"/api/v1/courses/{course_id}/versions").json()
