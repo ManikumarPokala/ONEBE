@@ -30,7 +30,7 @@ One shared model server must serve all agent roles (PRD §9). It must support JS
   - **zonal redundancy explicitly off**
   - model weights loaded from Cloud Storage at startup, per Google's GPU best practices
   - region as decided in ADR 0009. It proposes us-central1, pending PO confirmation (B-009).
-- **One client in the backend** (`LLMClient`) with two providers:
+- **One client in the backend** (`LLMClient`) with two providers. *Amended by [ADR 0015](0015-local-development-model-server.md): the client is the `ModelClient` protocol in `onebe_api.llm`, with styles `openai` (this `openai_compatible` provider), `ollama` (local only, because Ollama's OpenAI-compatible endpoint ignores vLLM's thinking switch) and `fake`.*
   - `openai_compatible`: vLLM in GCP. Locally it can point at llama.cpp or Ollama on a laptop.
   - `fake`: deterministic canned responses validated against the contracts, used in unit, integration and CI tests.
 

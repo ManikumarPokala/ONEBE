@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-11
 - Workstream: ws:ai. Affects ws:platform (settings, CI) and ws:quality (test markers).
+- Amends: [ADR 0005](0005-model-serving-and-gpu-hosting.md), on the client's name and providers only (see "Amendment to ADR 0005"). Serving and hosting stay as ADR 0005 decides.
 - Licence evidence: [docs/MODEL_EVALUATION.md](../MODEL_EVALUATION.md) (Qwen3-8B), [docs/THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md) (Ollama)
 
 ## Context
@@ -48,36 +49,55 @@ generate_json(*, system, user, schema, schema_name, max_tokens, temperature) -> 
 | `fake` | none (in-process) | `FakeModelClient`: canned or callback documents, validated, calls recorded | n/a |
 
 Whatever the server, the client then does the same things:
-- strips any `<think>…</think>` block and a Markdown fence, in case a server ignores the switch, and ignores separate reasoning fields;
+- strips leading `<think>…</think>` blocks (or leading reasoning ending in `</think>`) and a Markdown fence, in case a server ignores the switch, and ignores separate reasoning fields. Tags inside the JSON document itself are left alone;
 - validates the reply with `jsonschema` (draft 2020-12) against the caller's schema, which must be self-contained (local `#/…` references only), because the server receives it too;
 - on invalid output, sends the reply back with the validation errors (at most 20, each at most 300 characters) and asks again, up to `ONEBE_MODEL_SCHEMA_RETRIES` extra attempts (default 2, ADR 0004), then raises `ModelOutputInvalidError` with every attempt's errors. A reply cut off at `max_tokens` is reported to the model as truncated;
-- raises typed errors with a `retryable` flag for the engine: `ModelTimeoutError`, `ModelConnectionError` (retryable), `ModelResponseError` (retryable for HTTP 429 and 5xx), `ModelSchemaError` and `ModelConfigurationError` (programming or setup errors);
-- returns telemetry per call, summed over attempts: tokens in and out (from `usage`, or Ollama's `prompt_eval_count` and `eval_count`), wall seconds, GPU-seconds and how they were derived (`gpu_seconds_basis`). Locally GPU-seconds are 0 (basis `none`), because no paid GPU is used. On the GCP GPU server `ONEBE_MODEL_COUNT_GPU_SECONDS=true` records each call's wall time (basis `wall_clock`), an upper-bound estimate of the GPU time it held. `as_step_telemetry()` is the JSON stored on `run_steps.telemetry`; `as_run_telemetry()` has only the contract `Telemetry` keys.
+- keeps one call, all attempts included, within `ONEBE_MODEL_CALL_DEADLINE_SECONDS` (default 600). Each attempt's timeouts are cut to the time left, and once the deadline passes it raises `ModelTimeoutError` with the telemetry spent so far;
+- raises typed errors with a `retryable` flag for the engine: `ModelTimeoutError`, `ModelConnectionError` (retryable; this covers every httpx request error, including undecodable bodies and redirect loops), `ModelResponseError` (retryable for HTTP 429 and 5xx), `ModelSchemaError` and `ModelConfigurationError` (programming or setup errors);
+- returns telemetry per call, summed over attempts: tokens in and out (from `usage`, or Ollama's `prompt_eval_count` and `eval_count`), wall seconds, GPU-seconds and how they were derived (`gpu_seconds_basis`). Locally GPU-seconds are 0 (basis `none`), because no paid GPU is used. In staging and production, which use the GCP GPU server, each call's wall time is recorded as GPU-seconds (basis `wall_clock`). This is an upper-bound estimate of the GPU time the call held. It is on by default there, and `ONEBE_MODEL_COUNT_GPU_SECONDS=false` is refused, so a forgotten setting cannot silently log 0. `as_step_telemetry()` is the JSON stored on `run_steps.telemetry`; `as_run_telemetry()` has only the contract `Telemetry` keys.
+
+### Amendment to ADR 0005
+ADR 0005 named the client `LLMClient`, with an `openai_compatible` provider that "locally can point at llama.cpp or Ollama on a laptop", and a `fake` provider. This ADR changes that as follows:
+- The interface is the `ModelClient` protocol in `onebe_api.llm`, and the HTTP implementation is `OpenAICompatibleClient`.
+- The providers are the styles in the table above: `openai`, which is ADR 0005's `openai_compatible`, plus `ollama` and `fake`.
+- Ollama gets its own style because its OpenAI-compatible endpoint cannot be driven with the vLLM request body. It ignores `chat_template_kwargs`, so Qwen3 keeps thinking (see "Verified against the running server").
+
+The decision that there is **one** client for every agent, and no hosted API, is unchanged.
 
 The httpx-based client was chosen over the `openai` Python SDK: httpx is already a dependency, the request is one POST, and the SDK would not cover Ollama's native API. The no-paid-AI check (`scripts/check_no_paid_ai.py`) denies the `openai` package anyway.
 
 ### Settings and safe defaults
-`ONEBE_MODEL_BASE_URL` (server root, no `/v1`), `ONEBE_MODEL_ID`, `ONEBE_MODEL_API_STYLE`, `ONEBE_MODEL_TIMEOUT_SECONDS` (180), `ONEBE_MODEL_CONNECT_TIMEOUT_SECONDS` (10), `ONEBE_MODEL_SCHEMA_RETRIES` (2), `ONEBE_MODEL_CONTEXT_TOKENS` (Ollama only, unset), `ONEBE_MODEL_COUNT_GPU_SECONDS` (false).
+`ONEBE_MODEL_BASE_URL` (server root), `ONEBE_MODEL_ID`, `ONEBE_MODEL_API_STYLE`, `ONEBE_MODEL_TIMEOUT_SECONDS` (180, per attempt), `ONEBE_MODEL_CONNECT_TIMEOUT_SECONDS` (10), `ONEBE_MODEL_CALL_DEADLINE_SECONDS` (600, whole call), `ONEBE_MODEL_SCHEMA_RETRIES` (2), `ONEBE_MODEL_CONTEXT_TOKENS` (Ollama only, unset), `ONEBE_MODEL_COUNT_GPU_SECONDS` (unset: on in staging and production, off locally).
 - No endpoint and no model are assumed. A client is built only when both are set, so nothing calls a model by accident.
-- The URL must be http(s) with no credentials, query or fragment. Deployed environments (staging, production) require https and refuse the `fake` style.
+- The URL must be http(s) with no credentials, query or fragment. It must not end in an API path (`/v1`, `/chat/completions`, `/api/chat`, `/api/generate`), which would double the path.
+- Deployed environments (staging, production) require https. They refuse the `fake` and `ollama` styles, so the local stand-ins can never be configured there. They also refuse turning off GPU-second counting.
+- **Deadline and cold start.** The worst case without a deadline would be (retries + 1) × timeout, 540 s by default. The 600 s deadline caps that. On Cloud Run, the first request after scale-to-zero waits for the instance to start (about 5 s) plus the model load from Cloud Storage. ADR 0005 says this load must be measured in Phase 3 (B-003), so 180 s per attempt is a starting value, not a measurement. If the measured cold start approaches the per-attempt timeout, raise the timeout and keep the deadline above it. The engine retries a `ModelTimeoutError` step with backoff anyway (ADR 0004).
 - There is no API key setting. The server is self-hosted; service-to-service authentication on Cloud Run (an IAM identity token) is added with the deployment in Phase 7, through Secret Manager or the metadata server, never in git.
 
 ### Limits of the local setup
 - **Disk.** Do not pull other models on this machine: about 6 GB is free and the Qwen3-8B blob is 5.2 GB. A bigger local model, or a second quantisation, needs disk space freed first.
 - **Memory.** 5.65 GB loaded at a 4096-token context. Ollama's default context silently truncates longer prompts, so real agent prompts should set `ONEBE_MODEL_CONTEXT_TOKENS` (8192 is a reasonable start; the KV cache grows with it, estimated at roughly 0.15 MB per token for this model, about 1.2 GB at 8192; not measured). Changing it makes Ollama reload the model.
+- **vLLM supports only part of JSON Schema.** vLLM's structured-output backends (xgrammar, guidance, outlines) each enforce a subset of JSON Schema, and the vLLM docs do not list which keywords each one covers.
+  - A schema that passes `check_schema` may be rejected by vLLM, or enforced only loosely (for example `minLength`, `pattern` or `uniqueItems`).
+  - The client's own validation and retries catch output that is loosely enforced. A schema that vLLM rejects outright should come back as an HTTP 4xx, which the client raises as a non-retryable `ModelResponseError`; this is expected, not yet observed.
+  - Ollama's `format` probably has similar gaps. That was not checked keyword by keyword.
+  - **To do in the L4 smoke test (B-003):** send every bundled agent schema to vLLM and record which keywords are enforced, which are ignored and which are rejected.
 - **Quality.** An 8B Q4 model is weaker than the 12–14B production candidates. Local output is good for exercising prompts, schemas, retries and the engine, not for judging course quality.
 
 ### Local measurements are labelled local
 Every timing from this setup is a **local measurement**, recorded as progress evidence only. It is **not** the ADR 0006 bake-off, which must run on an L4 with vLLM (B-003), and it does not count towards performance acceptance, which happens on GCP staging in Phase 7 (B-010, TRACEABILITY note on performance criteria).
 
-Evidence (local, 2026-12-11, Ollama 0.13.5, `qwen3:8b` Q4_K_M, Apple M4 16 GB): `uv run pytest -m local_model -s` with the `ollama` style asked for one quiz item (4 options, answer index, explanation) against a draft 2020-12 schema. Two consecutive runs both returned a schema-valid document on the first attempt, with no `<think>` text:
+Evidence (local, 2026-12-11, Ollama 0.13.5, `qwen3:8b` Q4_K_M, Apple M4 16 GB): `uv run pytest -m local_model -s` with the `ollama` style asked for one quiz item (4 options, answer index, explanation) against a draft 2020-12 schema. Every run returned a schema-valid document on the first attempt, with no `<think>` text and `gpu_seconds` 0 (basis `none`):
 
-| Run | tokens in | tokens out | wall seconds | attempts |
-| --- | --- | --- | --- | --- |
-| 1 (11:12:40Z) | 66 | 123 | 14.53 | 1 |
-| 2 (11:12:56Z) | 66 | 128 | 7.49 | 1 |
+| Run | When (UTC) | Code | tokens in | tokens out | wall seconds | attempts |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 11:12:40 | before review | 66 | 123 | 14.53 | 1 |
+| 2 | 11:12:56 | before review | 66 | 128 | 7.49 | 1 |
+| 3 | about 11:17, just after commit `e4b8527` (exact time not recorded) | before review | 66 | 128 | 8.00 | 1 |
+| 4 | 11:25:35 | after the round 1 review fixes (`f69f9f7`) | 66 | 127 | 8.14 | 1 |
+| Reviewer | during PR #42 round 1 review | `e4b8527` | 66 | 132 | 7.28 | 1 |
 
-Run 1 probably included reloading the model, since Ollama unloads idle models after five minutes; this was not separately measured. Run 2 works out at about 17 output tokens per second, wall clock.
+The "Reviewer" row is the independent reviewer's own run, recorded in the PR #42 round 1 review. Run 1 probably included reloading the model, since Ollama unloads idle models after five minutes; this was not separately measured. Warm runs (2 to 4) work out at about 16 to 17 output tokens per second, wall clock.
 
 ## Consequences
 - Agents and the engine can be developed and tested end to end on a laptop now, and unit and CI tests stay deterministic with `FakeModelClient`.

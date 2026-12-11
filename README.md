@@ -103,6 +103,11 @@ Check it with the `local_model` test, which is skipped when no model server is r
 (cd apps/api && uv run pytest -m local_model -s)
 ```
 
+Known limitations:
+- **Partial JSON Schema support.** vLLM's structured outputs and Ollama's `format` enforce only part of JSON Schema. A keyword such as `pattern` or `uniqueItems` may be ignored by the server, or the schema may be rejected. The client validates every reply itself and retries with the errors, so loosely enforced output is caught. Which keywords vLLM enforces for the agent schemas is to be checked in the L4 smoke test (ADR 0015, B-003).
+- **Self-contained schemas only.** Schemas passed to the client may use only local `#/` references, because the server receives them too. Contract schemas that reference `common.schema.json` must be bundled first.
+- **Timeouts.** One call is limited to `ONEBE_MODEL_CALL_DEADLINE_SECONDS` (600 by default) across all attempts, and each attempt to `ONEBE_MODEL_TIMEOUT_SECONDS` (180).
+
 Timings from a laptop are local measurements, labelled as such. They are not the model bake-off and do not count towards the performance targets (ADR 0015, BLOCKERS B-010). Without `ONEBE_MODEL_BASE_URL` and `ONEBE_MODEL_ID` no model is ever called.
 
 ## Ways of working
