@@ -314,3 +314,56 @@ def test_named_expert_needs_a_name_and_gg_life_role(tmp_path: Path) -> None:
         (tmp_path / "expert-game.json").write_text(json.dumps(bad), encoding="utf-8")
         with pytest.raises(GamePackError, match=r"expert-game\.json"):
             GamePackRegistry.from_dir(tmp_path)
+
+
+def _client_for(tmp_path: Path, *packs: dict[str, Any]) -> TestClient:
+    for doc in packs:
+        (tmp_path / f"{doc['id']}.json").write_text(json.dumps(doc), encoding="utf-8")
+    settings = Settings(
+        env=Environment.TEST,
+        auth_mode=AuthMode.DEV,
+        game_packs_dir=str(tmp_path),
+        _env_file=None,
+    )
+    return TestClient(create_app(settings))
+
+
+def test_admins_can_list_disabled_packs(tmp_path: Path) -> None:
+    """listGamePacks: enabled packs by default; include_disabled=true is Admin-only (S17)."""
+    packs = (_minimal_pack("live-game"), _minimal_pack("archived-game", enabled=False))
+    with _client_for(tmp_path, *packs) as client:
+        sign_in(client, "admin")
+        default = client.get("/api/v1/game-packs").json()
+        assert [p["id"] for p in default] == ["live-game"]
+        everything = client.get("/api/v1/game-packs", params={"include_disabled": "true"})
+        assert everything.status_code == 200
+        body = everything.json()
+        assert [(p["id"], p["enabled"]) for p in body] == [
+            ("archived-game", False),
+            ("live-game", True),
+        ]
+        for item in body:
+            _validator("GamePackSummary").validate(item)
+
+        for role in ("designer", "reviewer", "viewer"):
+            sign_in(client, role)
+            denied = client.get("/api/v1/game-packs", params={"include_disabled": "true"})
+            assert denied.status_code == 403
+            assert denied.headers["content-type"].startswith("application/problem+json")
+            _validator("Problem").validate(denied.json())
+            assert client.get("/api/v1/game-packs").status_code == 200
+
+
+def test_malformed_pack_id_is_a_validation_error(client: TestClient) -> None:
+    """The path follows the contract's gamePackId pattern: malformed ids get 400 problem+json."""
+    sign_in(client, "viewer")
+    for bad in ("BGMI", "bgmi_", "-bgmi", "free--fire", "a" * 41):
+        resp = client.get(f"/api/v1/game-packs/{bad}")
+        assert resp.status_code == 400, bad
+        assert resp.headers["content-type"].startswith("application/problem+json")
+        _validator("Problem").validate(resp.json())
+    # Well-formed but unknown ids stay 404.
+    assert client.get("/api/v1/game-packs/unknown-game").status_code == 404
+    # Malformed ids still need a session first.
+    client.cookies.clear()
+    assert client.get("/api/v1/game-packs/BGMI").status_code == 401

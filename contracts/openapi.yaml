@@ -250,17 +250,25 @@ paths:
     get:
       tags: [game-packs]
       operationId: listGamePacks
-      summary: Enabled game packs
+      summary: Enabled game packs; Admins can also list disabled packs
+      description: |
+        Returns the enabled game packs (the course wizard's game list). An Admin may pass
+        `include_disabled=true` to list every pack, as the Settings game packs screen (S17) needs;
+        any other caller who passes it gets 403.
       x-onebe-roles: [admin, designer, reviewer, viewer]
+      parameters:
+        - { name: include_disabled, in: query, schema: { type: boolean, default: false } }
       responses:
         "200":
-          description: Game packs the caller can use.
+          description: Game packs the caller can see, sorted by id.
           content:
             application/json:
               schema:
                 type: array
                 items: { $ref: "#/components/schemas/GamePackSummary" }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /api/v1/game-packs/{pack_id}:
     parameters:
       - { name: pack_id, in: path, required: true, schema: { $ref: "./schemas/common.schema.json#/$defs/gamePackId" } }
@@ -268,6 +276,9 @@ paths:
       tags: [game-packs]
       operationId: getGamePack
       summary: Full game pack definition (config, knowledge base, pronunciation lexicon, map names)
+      description: |
+        Disabled packs are returned to Admins only; other roles get 404, as for an unknown id.
+        A `pack_id` that does not match the `gamePackId` pattern gets 400.
       x-onebe-roles: [admin, designer, reviewer, viewer]
       responses:
         "200":
@@ -275,6 +286,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "./schemas/game-pack.schema.json" }
+        "400": { $ref: "#/components/responses/ValidationError" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
   /api/v1/courses:
