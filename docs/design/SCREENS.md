@@ -4,7 +4,7 @@
 - Inputs: [WIREFRAMES.md](WIREFRAMES.md) (layouts and the §6 coverage table), [UI_UX_GUIDELINES.md](../UI_UX_GUIDELINES.md) (routes, roles, journeys, gaps G1–G12, states, wording), [DESIGN_SYSTEM.md](../DESIGN_SYSTEM.md) (tokens and components), `contracts/` 0.1.1.
 - **Where they are:** `apps/web/src/screens/`, one folder per screen, shown in the catalogue (`pnpm --filter @onebe/web storybook`) under **Screens**. Each story is one screen in one state, for one role, inside the signed-in frame (AppShell with the right navigation, breadcrumb and active item). S01, S21, S22 and S23 have no frame, as in the wireframes.
 - **What they are:** presentational React components. They take typed props (data and callbacks) and fetch nothing. Field names and enums in `screens/types.ts` match the contract. Phase 4 connects them to the API and adds the routes; no routes were added for these designs.
-- **Status:** awaiting the Phase 2 brand and design approval (hard stop 1).
+- **Status:** approved by PO on 2026-12-11 (Phase 2, hard stop 1, `B-012` / `E15-S06`).
 
 ## 1. How the screens are built
 
@@ -87,7 +87,7 @@ These are marked "UI only" in `screens/fixtures.ts` and need a `contract-change`
 
 ## 5. Open questions and decisions needed
 
-1. **Google sign-in button.** Use Google's own button and mark (their branding terms allow it with conditions) or keep the neutral ONEBE button? PO decision; the design works either way.
+1. **Google sign-in button.** Decided on 2026-12-11 (`Q-11` in `docs/delivery/BLOCKERS.md`): keep the neutral ONEBE button with Lucide `log-in` icon.
 2. **Lessons and Videos in the course navigation.** They link to `/courses/:id/lessons` and `/courses/:id/videos`, which the guidelines do not define. Proposal: a lesson picker (the curriculum's lesson list) for each. Phase 4 decides and routes them.
 3. **Global Courses highlight inside a course** (section 3). If wanted, AppShell needs an "active for" option; a small component change in the library.
 4. **Export download after leaving the page** (G4) and **Viewer download** (Q-6). The designs show Download ZIP only to whoever holds the export job; S14 tells others that a Course Designer starts the export.

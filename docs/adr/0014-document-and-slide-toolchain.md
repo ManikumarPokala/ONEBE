@@ -71,7 +71,7 @@ If an image, or the binaries in it, ever pass to another legal entity, that is d
 - meet the obligations: a GPL source offer for FFmpeg, x264 and x265, plus LGPL notices and relinking rights for the LGPL libraries (dynamic linking on Linux makes relinking straightforward); or
 - remove the GPL parts: encode H.264 with a permissive encoder (OpenH264, BSD-2-Clause, or a hardware encoder) and build PyAV without x264 and x265.
 
-Who owns the project and the images is PO question **Q-10** in `docs/delivery/BLOCKERS.md`. Until it is answered, the default is a single entity and no distribution.
+Confirmed by the PO on 2026-12-11 (**Q-10** in `docs/delivery/BLOCKERS.md`): a single legal entity (GG Life) builds, owns and runs the images internally with no external distribution.
 
 ## Consequences
 - The slide template has two outputs from one layout: the PPTX, and a PDF that follows its geometry. As a second guard behind the templates' own fit checks, the PDF build raises if a paragraph needs more lines than its box reserved.

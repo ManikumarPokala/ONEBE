@@ -1,7 +1,7 @@
 # ONEBE design system
 
 - Owner: ws:experience. Story: E15-S02 (tokens, component specs, Lucide usage guide and WCAG 2.2 AA rules). The component library in code is E15-S03, and icon and illustration usage in the product is E15-S05. Decisions: [ADR 0012](adr/0012-design-tokens-and-brand-font.md).
-- Status: **proposed with the brand, awaiting PO approval** (Phase 2, hard stop 1).
+- Status: **approved by PO on 2026-12-11** (Phase 2, hard stop 1, `B-012` / `E15-S06`).
 - Brand and the reasoning behind it: [design/brand/README.md](../design/brand/README.md). Structure, flow and wording: [UI_UX_GUIDELINES.md](UI_UX_GUIDELINES.md).
 
 ## 1. Tokens
