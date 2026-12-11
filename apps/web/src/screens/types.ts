@@ -1,5 +1,5 @@
 /**
- * Data shapes for the screen designs, taken from contracts/ 0.1.1 (JSON Schemas and OpenAPI).
+ * Data shapes for the screen designs, aligned with contracts/ (OpenAPI 0.5.0-draft and JSON Schemas).
  *
  * Field names and enums are identical to the contract, so Phase 4 can pass API responses straight
  * into the screens. Only what the screens show is typed here; a contract change updates this file.
@@ -21,6 +21,10 @@ export interface Verification {
   note?: string;
 }
 
+export interface ClaimEdit {
+  text: string;
+  source_ids?: string[];
+}
 /** `$defs/claim`. Verification is always set by the server (PRD §8). */
 export interface Claim {
   text: string;
@@ -301,6 +305,23 @@ export interface AssessmentOption {
   rationale: string;
 }
 
+export interface RubricLevel {
+  id: string;
+  label: string;
+  points: number;
+}
+
+export interface RubricCriterion {
+  name: string;
+  objective_ids: string[];
+  descriptors: Record<string, string>;
+}
+
+export interface AssignmentRubric {
+  levels: RubricLevel[];
+  criteria: RubricCriterion[];
+}
+
 export interface AssessmentItem {
   id: string;
   course_id: string;
@@ -318,8 +339,106 @@ export interface AssessmentItem {
   title?: string;
   brief?: string;
   deliverables?: string[];
+  rubric?: AssignmentRubric;
   claims?: Claim[];
   meta: GenerationMeta;
+}
+
+export interface CourseEdit {
+  base_version: number;
+  frame: CourseFrame;
+  modules: Module[];
+}
+
+export interface LessonEdit {
+  base_version: number;
+  title: string;
+  objective_ids: string[];
+  estimated_minutes?: number;
+  explanation: string;
+  examples: TitledBlock[];
+  tactical_breakdowns: TacticalBreakdown[];
+  drills: Drill[];
+  training_routines: TrainingRoutine[];
+  scenarios: Scenario[];
+  claims: ClaimEdit[];
+}
+
+export interface AssessmentItemCreate {
+  module_id?: string;
+  lesson_id?: string;
+  type: AssessmentType;
+  objective_ids: string[];
+  difficulty?: SkillLevel;
+  stem?: string;
+  options?: AssessmentOption[];
+  explanation?: string;
+  correct_answer?: boolean;
+  model_answer?: string;
+  marking_points?: string[];
+  title?: string;
+  brief?: string;
+  deliverables?: string[];
+  rubric?: AssignmentRubric;
+  claims?: ClaimEdit[];
+}
+
+export interface AssessmentItemEdit extends AssessmentItemCreate {
+  base_version: number;
+}
+
+export interface RegenerationRequest {
+  target_kind: RegenerationTarget;
+  target_id: string;
+  instructions?: string;
+}
+
+export interface ReviewComment {
+  lesson_id: string;
+  comment: string;
+}
+
+export interface ReviewRequest {
+  decision: ReviewDecision;
+  comment?: string;
+  lesson_comments?: ReviewComment[];
+}
+
+export interface CourseVersionSummary {
+  version: number;
+  reason: string;
+  actor_id?: string | null;
+  actor_name?: string | null;
+  created_at: string;
+  status?: CourseStatus;
+  lesson_count?: number;
+  assessment_count?: number;
+}
+
+export interface CourseVersionDiff {
+  course_id: string;
+  from_version: number;
+  to_version: number;
+  summary: string;
+  frame_changes: { field: string; before: string | null; after: string | null }[];
+  module_changes: {
+    module_id: string;
+    title: string;
+    change: "added" | "removed" | "modified";
+    detail: string;
+  }[];
+  lesson_changes: {
+    lesson_id: string;
+    title: string;
+    change: "added" | "removed" | "modified";
+    changed_fields: string[];
+  }[];
+  assessment_changes: {
+    item_id: string;
+    label: string;
+    change: "added" | "removed" | "modified";
+    detail: string;
+  }[];
 }
 
 /* ---- qa-report.schema.json --------------------------------------------------------------- */
@@ -352,6 +471,9 @@ export interface QaReview {
   reviewer_id?: string;
   decided_at?: string;
   comment?: string;
+  round?: number;
+  self_approval?: boolean;
+  lesson_comments?: ReviewComment[];
 }
 
 export interface QaReport {

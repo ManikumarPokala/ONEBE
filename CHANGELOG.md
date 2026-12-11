@@ -7,6 +7,10 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
+- Phase 4.3 Interactive Curriculum, Lesson, and Assessment Editors + Targeted Regeneration UI (`apps/web/`, `E08-S03`, `E09-S01`–`E09-S03`):
+  - Extended `apps/web/src/api.ts`, `screens/types.ts`, and `ids.ts` for all OpenAPI `0.5.0-draft` endpoints (`updateCourse`, `updateLesson`, assessment CRUD/reorder, `requestRegeneration`, version history & compare, reviews, submit-review, exports).
+  - Wired `CurriculumEditorPage` (`S07`: module/lesson add, rename, reorder, move, delete, 409 conflict Keep mine/Discard/Review resolution, course/module regeneration), `LessonEditorPage` (`S08`: inline editor with 1.0s autosave, tactical breakdown/drill validation, Game Pack KB Add source & Mark as opinion, 409 conflict resolution, lesson regeneration), and `AssessmentsEditorPage` (`S09`: Add/Edit/Move/Delete/Regenerate dialogs) while preserving all Storybook PNG baselines untouched.
+  - Added Vitest suite `apps/web/src/test/Phase4Editors.test.tsx`.
 - Phase 4.2 Refinement agent and targeted regeneration API (`E09-S03`, `E06-S03`, `apps/api/src/onebe_api/agents/`, `courses.py`, `routes/courses.py`). Contract change (label `contract-change`), affected workstreams: ws:ai, ws:platform, ws:experience, ws:quality:
   - Added `RefinementAgent` sharing the single process `ModelClient` (`refinement`, `refinement:lesson`, `refinement:assessment_item`, `refinement:course` registered under `AgentRole.REFINEMENT`), deterministic `*_refine` `FakeModelClient` responders preserving prior edits while weaving instructions, and optional `lessons_per_module` relaxation in `llm_curriculum_schema` for manually edited uneven modules.
   - Implemented `POST /api/v1/courses/{course_id}/regenerations` (`course`, `module`, `lesson`, `assessment_item`; `409` on `scene`, draft/rejected/exported, or active run) and scoped `RunKind.REGENERATION` materialization updating only targeted rows while keeping all untouched lessons and assessment items byte-identical.

@@ -1,6 +1,7 @@
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 
 import {
+  Alert,
   Button,
   Dialog,
   EmptyState,
@@ -31,9 +32,14 @@ export interface S09AssessmentsProps {
   save?: SaveState;
   /** The delete confirmation, naming the item by its number. */
   confirmDelete?: number;
+  editable?: boolean;
+  validationError?: string;
   onModuleChange?: (moduleId: string) => void;
   onAddItem?: () => void;
+  onEditItem?: (id: string) => void;
+  onMoveItem?: (id: string, delta: -1 | 1) => void;
   onOpenItem?: (id: string) => void;
+  children?: ReactNode;
   onRegenerateItem?: (id: string) => void;
   onDeleteItem?: (id: string) => void;
   onConfirmDelete?: () => void;
@@ -55,8 +61,12 @@ export function S09Assessments({
   openItemId,
   save = "saved",
   confirmDelete,
+  editable = true,
+  validationError,
   onModuleChange,
   onAddItem,
+  onEditItem,
+  onMoveItem,
   onOpenItem,
   onRegenerateItem,
   onDeleteItem,
@@ -64,9 +74,10 @@ export function S09Assessments({
   onCancelDelete,
   onRetry,
   onRetrySave,
+  children,
 }: S09AssessmentsProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const designer = user.roles.includes("designer");
+  const designer = user.roles.includes("designer") && editable;
   const base = `/courses/${course.id}`;
   const title = course.frame?.title ?? course.input.topic;
   const modules = course.modules ?? [];
@@ -136,6 +147,11 @@ export function S09Assessments({
     <div className="screen">
       {header}
       {!designer && <ReadOnlyBanner />}
+      {designer && validationError && (
+        <Alert tone="danger" announce title="Validation error">
+          {validationError}
+        </Alert>
+      )}
       {moduleSelect}
 
       {items.length === 0 ? (
@@ -183,12 +199,35 @@ export function S09Assessments({
                         Open
                       </Button>
                     )}
+                    {designer && open && onMoveItem && (
+                      <>
+                        <IconButton
+                          icon={icons.moveUp}
+                          label={`Move item ${String(index + 1)} up`}
+                          disabled={index === 0}
+                          onClick={() => { onMoveItem(item.id, -1); }}
+                        />
+                        <IconButton
+                          icon={icons.moveDown}
+                          label={`Move item ${String(index + 1)} down`}
+                          disabled={index === items.length - 1}
+                          onClick={() => { onMoveItem(item.id, 1); }}
+                        />
+                      </>
+                    )}
                     {designer && open && <IconButton icon={icons.more} label={`More for item ${String(index + 1)}: move, duplicate`} />}
                   </div>
                 </div>
                 {open ? (
                   <div className="assess-item__body">
-                    <p className="screen-measure">{item.stem}</p>
+                    {item.stem ? (
+                      <p className="screen-measure">{item.stem}</p>
+                    ) : (
+                      <div className="screen-stack screen-stack--tight">
+                        {item.title && <p className="screen-strong">{item.title}</p>}
+                        {item.brief && <p className="screen-measure">{item.brief}</p>}
+                      </div>
+                    )}
                     {item.options && (
                       <ul className="assess-options" aria-label="Options">
                         {item.options.map((option) => (
@@ -237,7 +276,7 @@ export function S09Assessments({
                     )}
                     {designer && (
                       <div className="screen-actions screen-actions--end">
-                        <Button variant="secondary" icon={icons.edit}>
+                        <Button variant="secondary" icon={icons.edit} onClick={() => onEditItem?.(item.id)}>
                           Edit item
                         </Button>
                         <Button variant="secondary" icon={icons.regenerate} onClick={() => onRegenerateItem?.(item.id)}>
@@ -293,6 +332,7 @@ export function S09Assessments({
           </>
         }
       />
+      {children}
     </div>
   );
 }

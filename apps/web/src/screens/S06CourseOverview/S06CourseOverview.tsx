@@ -152,6 +152,17 @@ function nextStep(props: S06CourseOverviewProps): NextStep {
             secondary: preview,
           }
         : { text: `Approved by ${reviewerName}. ${designerName} builds the export.`, secondary: preview };
+    case "rejected":
+      return designer
+        ? {
+            text: "This course can't be resubmitted. Start a new course with the same inputs; see QA & review for what to change.",
+            primary: (
+              <LinkButton to="/courses/new" variant="primary" icon={icons.newCourse}>
+                Start a new course
+              </LinkButton>
+            ),
+          }
+        : { text: `Rejected by ${reviewerName}. The course stays readable but won't be exported.` };
     case "exported":
       return {
         text: "Exported. The package holds every lesson, deck, handout and video.",

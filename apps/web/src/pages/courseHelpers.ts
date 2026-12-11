@@ -118,6 +118,8 @@ export function useCourseBase(courseId: string) {
       void queryClient.invalidateQueries({ queryKey: ["course-runs", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-qa", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-items", courseId] });
+      void queryClient.invalidateQueries({ queryKey: ["lesson", courseId] });
+      void queryClient.invalidateQueries({ queryKey: ["course-versions", courseId] });
     }
   }, [currentStatus, courseId, queryClient]);
 

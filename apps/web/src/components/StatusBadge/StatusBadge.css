@@ -24,6 +24,7 @@
 
 .onebe-status-badge--approved .onebe-status-badge__shape,
 .onebe-status-badge--exported .onebe-status-badge__shape,
+.onebe-status-badge--rejected .onebe-status-badge__shape,
 .onebe-status-badge--failed .onebe-status-badge__shape {
   background: currentcolor;
 }
@@ -65,6 +66,7 @@
   color: var(--onebe-color-text-inverse);
 }
 
+.onebe-status-badge--rejected,
 .onebe-status-badge--failed {
   background: var(--onebe-color-bg-danger);
   color: var(--onebe-color-text-danger);
