@@ -28,6 +28,7 @@ from onebe_api.courses import (
 )
 from onebe_api.engine import RunNotFoundError
 from onebe_api.export_service import ExportExpiredError
+from onebe_api.schemas import ContractValidationError
 from onebe_api.storage import StoragePathError
 from onebe_api.versioning import VersionNotFoundError
 
@@ -51,6 +52,7 @@ def problem(status: int, title: str, detail: str | None = None, **extra: object)
 
 
 _DOMAIN_STATUS_MAP: tuple[tuple[type[Exception], int], ...] = (
+    (ContractValidationError, 400),
     (InvalidCursorError, 400),
     (StoragePathError, 400),
     (CourseNotFoundError, 404),

@@ -332,4 +332,4 @@ def start_export(
     courses: Annotated[CourseService, Depends(get_course_service)],
     exports: Annotated[ExportService, Depends(get_export_service)],
 ) -> dict[str, Any]:
-    return exports.start_export(course_id, actor=actor, course_sync=courses._sync_finished_runs)
+    return exports.start_export(course_id, actor=actor, course_sync=courses.sync_finished_runs)

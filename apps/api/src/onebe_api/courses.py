@@ -440,6 +440,10 @@ class CourseService:
             )
         return pack
 
+    def sync_finished_runs(self, course_id: str) -> None:
+        """Public helper ensuring finished workflow runs are materialized before state checks."""
+        self._sync_finished_runs(course_id)
+
     def _sync_finished_runs(self, course_id: str) -> None:
         """Idempotently materialize any terminal runs not yet synced to course rows."""
         with self._factory() as session:

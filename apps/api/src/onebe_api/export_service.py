@@ -7,6 +7,7 @@ import html
 import io
 import json
 import textwrap
+import threading
 import zipfile
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
@@ -73,9 +74,12 @@ def build_pdf_document(
     footer: str,
 ) -> bytes:
     """Build a valid multi-page PDF 1.4 handout or slide-deck document using Type1 Helvetica."""
-    wrapped: list[tuple[bool, str]] = [(True, title)]
+    wrapped: list[tuple[bool, str]] = [
+        (True, chunk) for chunk in textwrap.wrap(title.strip(), width=50) or ["ONEBE"]
+    ]
     if subtitle.strip():
-        wrapped.append((False, subtitle.strip()))
+        for chunk in textwrap.wrap(subtitle.strip(), width=76):
+            wrapped.append((False, chunk))
     wrapped.append((False, ""))
     for line in lines:
         stripped = line.rstrip()
@@ -87,7 +91,7 @@ def build_pdf_document(
         for chunk in textwrap.wrap(clean, width=78) or [""]:
             wrapped.append((is_heading, chunk))
 
-    lines_per_page = 42
+    lines_per_page = 38
     pages = [
         wrapped[idx : idx + lines_per_page]
         for idx in range(0, max(1, len(wrapped)), lines_per_page)
@@ -116,7 +120,11 @@ def build_pdf_document(
             stream_cmds.append(f"1 0 0 1 54 {y} Tm ({_pdf_escape(content_line)}) Tj")
             y -= 16
         footer_text = f"{footer} — Page {page_idx + 1} of {len(pages)}"
-        stream_cmds.append(f"/F1 8 Tf 1 0 0 1 54 34 Tm ({_pdf_escape(footer_text)}) Tj")
+        footer_chunks = textwrap.wrap(footer_text, width=96) or [""]
+        footer_y = 48 if len(footer_chunks) > 1 else 36
+        for f_line in footer_chunks[:3]:
+            stream_cmds.append(f"/F1 8 Tf 1 0 0 1 54 {footer_y} Tm ({_pdf_escape(f_line)}) Tj")
+            footer_y -= 11
         stream_cmds.append("ET")
         stream_bytes = "\n".join(stream_cmds).encode("latin-1")
 
@@ -179,17 +187,17 @@ def _slide_xml(title: str, bullets: Sequence[str], footer: str) -> bytes:
         '<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/>'
         '<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="title"/></p:nvPr>'
         '</p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="365125"/>'
-        '<a:ext cx="8229600" cy="914400"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/>'
+        '<a:ext cx="11277600" cy="914400"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/>'
         f'<a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="3200" b="1">'
         f'<a:solidFill><a:srgbClr val="111827"/></a:solidFill></a:rPr>'
         f"<a:t>{esc(title)}</a:t></a:r></a:p></p:txBody></p:sp>"
         '<p:sp><p:nvSpPr><p:cNvPr id="3" name="Body"/>'
         '<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph idx="1"/></p:nvPr>'
         '</p:nvSpPr><p:spPr><a:xfrm><a:off x="457200" y="1463040"/>'
-        '<a:ext cx="8229600" cy="4389120"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/>'
+        '<a:ext cx="11277600" cy="4389120"/></a:xfrm></p:spPr><p:txBody><a:bodyPr/>'
         f"<a:lstStyle/>{''.join(bullet_paras)}</p:txBody></p:sp>"
         '<p:sp><p:nvSpPr><p:cNvPr id="4" name="Footer"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
-        '<p:spPr><a:xfrm><a:off x="457200" y="6217920"/><a:ext cx="8229600" cy="457200"/></a:xfrm>'
+        '<p:spPr><a:xfrm><a:off x="457200" y="6126480"/><a:ext cx="11277600" cy="457200"/></a:xfrm>'
         "</p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r>"
         '<a:rPr lang="en-US" sz="1000"><a:solidFill><a:srgbClr val="6B7280"/></a:solidFill>'
         f"</a:rPr><a:t>{esc(footer)}</a:t></a:r></a:p></p:txBody></p:sp>"
@@ -267,7 +275,7 @@ def build_pptx_deck(slides: Sequence[tuple[str, Sequence[str]]], footer: str) ->
         'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">'
         '<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>'
         f"<p:sldIdLst>{''.join(sld_id_rows)}</p:sldIdLst>"
-        '<p:sldSz cx="9144000" cy="6858000" type="screen4x3"/>'
+        '<p:sldSz cx="12192000" cy="6858000" type="screen16x9"/>'
         '<p:notesSz cx="6858000" cy="9144000"/>'
         "</p:presentation>"
     ).encode()
@@ -555,8 +563,28 @@ class ExportService:
         self._storage = storage
         self._schemas_dir = schemas_dir
         self._media = media_service
+        self._lock_guard = threading.Lock()
+        self._course_locks: dict[str, threading.Lock] = {}
+
+    def _course_lock(self, course_id: str) -> threading.Lock:
+        with self._lock_guard:
+            lock = self._course_locks.get(course_id)
+            if lock is None:
+                lock = threading.Lock()
+                self._course_locks[course_id] = lock
+            return lock
 
     def start_export(
+        self,
+        course_id: str,
+        *,
+        actor: User,
+        course_sync: Any = None,
+    ) -> dict[str, Any]:
+        with self._course_lock(course_id):
+            return self._start_export_locked(course_id, actor=actor, course_sync=course_sync)
+
+    def _start_export_locked(
         self,
         course_id: str,
         *,
@@ -586,57 +614,66 @@ class ExportService:
                 raise CourseStateError(
                     "Course must be approved by a Domain Reviewer before export (PRD §8)."
                 )
-            has_video = (
-                session.execute(
-                    select(MediaAssetRow.id)
-                    .where(
+            lesson_ids = set(
+                session.scalars(select(LessonRow.id).where(LessonRow.course_id == course_id)).all()
+            )
+            video_lesson_ids = {
+                lid
+                for lid in session.scalars(
+                    select(MediaAssetRow.lesson_id).where(
                         MediaAssetRow.course_id == course_id,
                         MediaAssetRow.kind == "video_mp4",
                     )
-                    .limit(1)
-                ).scalar_one_or_none()
-                is not None
-            )
+                ).all()
+                if lid is not None
+            }
+            missing_video_lessons = sorted(lesson_ids - video_lesson_ids)
             course_status = course.status
 
-        if not has_video and course_status == "approved" and self._media is not None:
-            self._media.produce_media(course_id, actor=actor, reuse_clips=True)
+        if missing_video_lessons and course_status == "approved" and self._media is not None:
+            for missing_lid in missing_video_lessons:
+                self._media.produce_media(
+                    course_id, actor=actor, lesson_id=missing_lid, reuse_clips=True
+                )
 
         export_id = new_id("exp")
-        with self._factory() as session:
-            course = session.execute(
-                select(CourseRow).where(CourseRow.id == course_id).with_for_update()
-            ).scalar_one_or_none()
-            if course is None:
-                raise CourseNotFoundError(course_id)
-            if course.status not in {"approved", "exported"} or course.course_doc is None:
-                raise CourseStateError(
-                    "Course must be approved by a Domain Reviewer before export (PRD §8)."
+        course_version = 1
+        written_storage_key: str | None = None
+        try:
+            with self._factory() as session:
+                course = session.execute(
+                    select(CourseRow).where(CourseRow.id == course_id).with_for_update()
+                ).scalar_one_or_none()
+                if course is None:
+                    raise CourseNotFoundError(course_id)
+                course_version = course.version
+                if course.status not in {"approved", "exported"} or course.course_doc is None:
+                    raise CourseStateError(
+                        "Course must be approved by a Domain Reviewer before export (PRD §8)."
+                    )
+                pack = self._packs.get(course.game, include_disabled=True)
+                if pack is None:
+                    raise CourseStateError(f"Game pack '{course.game}' is unavailable")
+
+                job = ExportJobRow(
+                    id=export_id,
+                    course_id=course.id,
+                    course_version=course.version,
+                    status="running",
+                    requested_by=actor.id,
+                    download_url=None,
+                    storage_key=None,
+                    size_bytes=None,
+                    sha256=None,
+                    manifest_summary=None,
+                    error=None,
+                    expires_at=None,
+                    created_at=now,
+                    updated_at=now,
                 )
-            pack = self._packs.get(course.game, include_disabled=True)
-            if pack is None:
-                raise CourseStateError(f"Game pack '{course.game}' is unavailable")
+                session.add(job)
+                session.flush()
 
-            job = ExportJobRow(
-                id=export_id,
-                course_id=course.id,
-                course_version=course.version,
-                status="running",
-                requested_by=actor.id,
-                download_url=None,
-                storage_key=None,
-                size_bytes=None,
-                sha256=None,
-                manifest_summary=None,
-                error=None,
-                expires_at=None,
-                created_at=now,
-                updated_at=now,
-            )
-            session.add(job)
-            session.flush()
-
-            try:
                 zip_bytes, manifest_summary = self._assemble_zip(
                     session,
                     export_id=export_id,
@@ -645,6 +682,7 @@ class ExportService:
                     exported_at=now,
                 )
                 stored = self._storage.put_bytes(f"exports/{course.id}/{export_id}.zip", zip_bytes)
+                written_storage_key = stored.key
                 finished = utcnow()
                 job.status = "succeeded"
                 job.download_url = f"/api/v1/exports/{export_id}/download"
@@ -680,23 +718,37 @@ class ExportService:
                 session.commit()
                 session.refresh(job)
                 return _format_export_job(job)
-            except Exception as exc:
+        except Exception as exc:
+            if written_storage_key is not None:
+                self._storage.delete(written_storage_key)
+            if not isinstance(exc, (CourseNotFoundError, CourseStateError)):
+                err_msg = (str(exc).strip() or type(exc).__name__)[:500]
                 failed_at = utcnow()
-                job.status = "failed"
-                job.error = str(exc)[:500]
-                job.updated_at = failed_at
-                session.add(
-                    build_entry(
-                        action="export.failed",
-                        target_kind="export",
-                        target_id=job.id,
-                        actor_id=actor.id,
-                        actor_email=actor.email,
-                        details={"course_id": course.id, "error": job.error},
+                with self._factory() as err_session:
+                    err_session.add(
+                        ExportJobRow(
+                            id=export_id,
+                            course_id=course_id,
+                            course_version=course_version,
+                            status="failed",
+                            requested_by=actor.id,
+                            error=err_msg,
+                            created_at=now,
+                            updated_at=failed_at,
+                        )
                     )
-                )
-                session.commit()
-                raise
+                    err_session.add(
+                        build_entry(
+                            action="export.failed",
+                            target_kind="export",
+                            target_id=export_id,
+                            actor_id=actor.id,
+                            actor_email=actor.email,
+                            details={"course_id": course_id, "error": err_msg},
+                        )
+                    )
+                    err_session.commit()
+            raise
 
     def _assemble_zip(
         self,
@@ -874,7 +926,7 @@ class ExportService:
 
                 les_manifest: dict[str, Any] = {
                     "id": les_id,
-                    "title": les_title[:140],
+                    "title": les_title.strip()[:140],
                     "markdown_path": md_path,
                     "html_path": html_path,
                     "handout_pdf_path": pdf_path,
@@ -946,7 +998,7 @@ class ExportService:
             manifest_modules.append(
                 {
                     "id": mod_id,
-                    "title": mod_title[:140],
+                    "title": mod_title.strip()[:140],
                     "slides_pptx_path": slides_pptx_path,
                     "slides_pdf_path": slides_pdf_path,
                     "lessons": manifest_lessons,
@@ -977,17 +1029,17 @@ class ExportService:
                 "trademark_notice": pack.trademark_notice,
             },
             "course": {
-                "title": course_title[:140],
-                "topic": str(course_doc["input"]["topic"])[:300],
+                "title": course_title.strip()[:140],
+                "topic": str(course_doc["input"]["topic"]).strip()[:300],
                 "skill_level": str(course_doc["input"]["skill_level"]),
                 "language": str(course_doc["input"]["language"]),
                 "status": "exported",
                 "objectives": [
                     {
                         "id": str(obj["id"]),
-                        "statement": str(obj.get("text") or obj.get("statement") or obj["id"])[
-                            :300
-                        ],
+                        "statement": str(
+                            obj.get("text") or obj.get("statement") or obj["id"]
+                        ).strip()[:300],
                     }
                     for obj in course_doc["frame"]["objectives"]
                 ],

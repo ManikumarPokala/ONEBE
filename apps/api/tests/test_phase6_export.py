@@ -15,10 +15,12 @@ from typing import Any, cast
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from onebe_api.export_service import build_pdf_document
 from onebe_api.models import ExportJobRow, utcnow
 from onebe_api.schemas import validate_document
 from onebe_api.storage import LocalFilesystemStorage
 from tests.conftest import sign_in
+from tests.test_agents_and_courses import _openapi_validator
 from tests.test_phase4_edit_review import _generate_full_course
 
 
@@ -212,3 +214,71 @@ def test_export_download_404_and_missing_archive_410(client: TestClient) -> None
     storage.delete(f"exports/{course_id}/{created['id']}.zip")
     res = client.get(created["download_url"])
     assert res.status_code == 410
+
+
+def test_export_rbac_404_schema_validation_and_wrapped_pdf_notice(client: TestClient) -> None:
+    unknown_course = "crs_01JF3Q8Z9X4K2M7N5P6R8S0T9Z"
+    assert client.get(f"/api/v1/courses/{unknown_course}/exports").status_code == 401
+    assert client.post(f"/api/v1/courses/{unknown_course}/exports").status_code == 403
+    client.cookies.set("onebe_csrf", "tok")
+    assert (
+        client.post(
+            f"/api/v1/courses/{unknown_course}/exports",
+            headers={"X-CSRF-Token": "tok"},
+        ).status_code
+        == 401
+    )
+    client.cookies.clear()
+
+    headers = sign_in(client, "viewer")
+    assert client.get(f"/api/v1/courses/{unknown_course}/exports").status_code == 404
+    assert (
+        client.post(f"/api/v1/courses/{unknown_course}/exports", headers=headers).status_code == 403
+    )
+
+    designer_headers, course_id = _generate_full_course(client)
+    assert (
+        client.post(
+            f"/api/v1/courses/{unknown_course}/exports", headers=designer_headers
+        ).status_code
+        == 404
+    )
+
+    # Producing media for a single lesson leaves others without MP4; export auto-completes the rest.
+    course = client.get(f"/api/v1/courses/{course_id}").json()
+    first_les_id = course["modules"][0]["lessons"][0]["id"]
+    total_lessons = sum(len(mod["lessons"]) for mod in course["modules"])
+    partial = client.post(
+        f"/api/v1/courses/{course_id}/media",
+        headers=designer_headers,
+        json={"lesson_id": first_les_id, "reuse_clips": True},
+    )
+    assert partial.status_code == 200
+
+    _approve_course(client, course_id)
+    designer_headers = sign_in(client, "designer")
+    exp = client.post(f"/api/v1/courses/{course_id}/exports", headers=designer_headers)
+    assert exp.status_code == 202, exp.text
+    assert exp.json()["manifest_summary"]["videos_mp4"] == total_lessons
+
+    history = client.get(f"/api/v1/courses/{course_id}/exports")
+    assert history.status_code == 200
+    for row in history.json():
+        _openapi_validator("ExportJob").validate(row)
+
+    # Long title and trademark notice wrap across lines instead of clipping off the PDF page.
+    long_notice = (
+        "BGMI and BATTLEGROUNDS MOBILE INDIA are trademarks of KRAFTON, Inc. "
+        "This course is independent educational material and is not affiliated with or endorsed."
+    )
+    pdf = build_pdf_document(
+        title="Very Long Tactical Rotation Guide For Competitive Squads And IGL Coaches",
+        subtitle="Submodule Alpha: Multi-Phase Compound Priority Breakdown",
+        lines=["## Overview", "Short body line."],
+        footer=long_notice,
+    )
+    decoded = pdf.decode("latin-1")
+    assert decoded.startswith("%PDF-1.4")
+    assert decoded.rstrip().endswith("%%EOF")
+    assert "not affiliated with or endorsed." in decoded
+    assert "Page 1 of 1" in decoded
