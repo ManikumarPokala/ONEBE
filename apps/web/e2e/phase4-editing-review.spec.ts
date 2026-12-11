@@ -13,8 +13,10 @@ async function signInAs(page: Page, role: "designer" | "reviewer") {
   if ((await signOutBtn.count()) > 0 && (await signOutBtn.isVisible())) {
     await signOutBtn.click();
     await expect(page).toHaveURL(/\/sign-in$/);
+    await page.evaluate(() => {
+      window.history.replaceState(null, "", "/sign-in");
+    });
   }
-  // Always navigate cleanly to /sign-in so any previous `location.state.from` is cleared.
   await page.goto("/sign-in");
   await page.getByLabel("Role").selectOption(role);
   await page.getByRole("button", { name: "Sign in" }).click();

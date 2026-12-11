@@ -41,8 +41,8 @@ export function ShellLayout({
   const designer = user.roles.includes("designer");
 
   const signedOut = () => {
+    void navigate("/sign-in", { replace: true, state: null });
     queryClient.setQueryData(SESSION_KEY, null);
-    void navigate("/sign-in", { replace: true });
   };
 
   const signOut = useMutation({
