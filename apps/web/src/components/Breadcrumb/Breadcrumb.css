@@ -36,6 +36,11 @@
   text-decoration: underline;
 }
 
+.onebe-breadcrumb a:active {
+  color: var(--onebe-color-action-primary-hover);
+  text-decoration: underline;
+}
+
 .onebe-breadcrumb__current {
   overflow: hidden;
   color: var(--onebe-color-text-muted);

@@ -105,4 +105,27 @@ describe("Toast", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
     expect(screen.queryByText("Course approved")).not.toBeInTheDocument();
   });
+
+  it("moves focus to the next toast, then back to the trigger, when dismissed from the keyboard", () => {
+    setup(true);
+    const trigger = screen.getByRole("button", { name: "Approve course" });
+    fireEvent.click(trigger);
+    const [first, second] = screen.getAllByRole("button", { name: "Dismiss notification" });
+    act(() => {
+      trigger.focus();
+    });
+    act(() => {
+      first.focus();
+    });
+    fireEvent.click(first);
+    expect(screen.getAllByText("Course approved")).toHaveLength(1);
+    expect(second.closest("li")).toContainElement(document.activeElement as HTMLElement);
+
+    act(() => {
+      second.focus();
+    });
+    fireEvent.click(second);
+    expect(screen.queryByText("Course approved")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
 });

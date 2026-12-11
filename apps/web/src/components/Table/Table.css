@@ -77,6 +77,12 @@
   color: var(--onebe-color-text-default);
 }
 
+.onebe-table__sort:active {
+  background: var(--onebe-color-bg-selected);
+  color: var(--onebe-color-action-primary-hover);
+  transform: translateY(1px);
+}
+
 .onebe-table th[aria-sort="ascending"],
 .onebe-table th[aria-sort="descending"] {
   color: var(--onebe-color-text-default);

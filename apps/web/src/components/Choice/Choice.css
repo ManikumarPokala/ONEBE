@@ -68,6 +68,23 @@
   background-color: var(--onebe-color-bg-selected);
 }
 
+/* Pressed: the border darkens before the state changes on release. */
+.onebe-checkbox:active:not(:disabled),
+.onebe-radio:active:not(:disabled),
+.onebe-switch:active:not(:disabled) {
+  border-color: var(--onebe-color-action-primary-hover);
+}
+
+.onebe-checkbox:checked:active:not(:disabled),
+.onebe-switch:checked:active:not(:disabled) {
+  background-color: var(--onebe-color-action-primary-hover);
+  border-color: var(--onebe-color-action-primary-hover);
+}
+
+.onebe-radio:checked:active:not(:disabled) {
+  border-color: var(--onebe-color-action-primary-hover);
+}
+
 .onebe-checkbox:checked,
 .onebe-checkbox:checked:hover:not(:disabled) {
   background: var(--onebe-color-action-primary);
