@@ -21,3 +21,4 @@ Big technical choices and disagreements are recorded here (CLAUDE.md). Each ADR 
 | [0010](0010-contract-conventions.md) | Contract format and conventions | Accepted |
 | [0011](0011-monorepo-tooling-and-ci.md) | Monorepo tooling, test stack and CI gates | Accepted |
 | [0012](0012-design-tokens-and-brand-font.md) | Design token format, token build and the brand font package | Accepted |
+| [0014](0014-document-and-slide-toolchain.md) | Document and slide toolchain (PPTX, PDF, stills, font instancing) | Accepted |

@@ -74,8 +74,33 @@ class LicenceExpressions(unittest.TestCase):
 
     def test_multiline_exception_matches_its_title_line_only(self) -> None:
         title = "BSD License; Copyright (c) 2001-2002 Enthought, Inc. 2003, SciPy Developers."
-        self.assertIsNone(check_licences.verdict("python", "scipy", f"{title}\n All rights"))
-        self.assertIsNotNone(check_licences.verdict("python", "scipy", "GPL-3.0\n" + title))
+        version = check_licences.EXCEPTIONS[("python", "scipy")].version
+        self.assertIsNone(
+            check_licences.verdict("python", "scipy", f"{title}\n All rights", version)
+        )
+        self.assertIsNotNone(
+            check_licences.verdict("python", "scipy", "GPL-3.0\n" + title, version)
+        )
+
+    def test_free_text_exceptions_are_pinned_to_the_reviewed_version(self) -> None:
+        for name in ("pyglet", "reportlab", "scipy", "pypdfium2"):
+            exception = check_licences.EXCEPTIONS[("python", name)]
+            with self.subTest(package=name):
+                self.assertIsNotNone(exception.version)
+                self.assertIsNone(
+                    check_licences.verdict("python", name, exception.licence, exception.version)
+                )
+                # An upgrade (or an unknown version) fails until someone re-reviews it.
+                self.assertIn(
+                    "re-check",
+                    check_licences.verdict("python", name, exception.licence, "999.0") or "",
+                )
+                self.assertIsNotNone(check_licences.verdict("python", name, exception.licence))
+
+    def test_spdx_exceptions_are_not_version_pinned(self) -> None:
+        self.assertIsNone(check_licences.verdict("python", "psycopg", "LGPL-3.0-only", "9.9.9"))
+        self.assertIsNone(check_licences.verdict("npm", "caniuse-lite", "CC-BY-4.0", "1.0.1"))
+        self.assertIsNotNone(check_licences.verdict("npm", "caniuse-lite", "CC-BY-SA-4.0", "1"))
 
 
 class PaidAiHosts(unittest.TestCase):

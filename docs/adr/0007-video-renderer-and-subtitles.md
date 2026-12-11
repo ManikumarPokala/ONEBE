@@ -21,7 +21,7 @@ CLAUDE.md gives Motion Canvas as a preferred example, but on 2026-12-10 it has h
 ## Assembly and encoding
 **FFmpeg** (CLI, called as a subprocess) concatenates scene clips, muxes narration, normalises loudness (EBU R128 `loudnorm`) and encodes H.264 with libx264 (`-pix_fmt yuv420p -r 30 -s 1920x1080`).
 
-- Licensing: FFmpeg built with libx264 is GPL-2.0-or-later. Manim also loads FFmpeg in-process through PyAV, whose PyPI wheels bundle a GPL build. ONEBE runs both only on its own servers and never distributes them, so no source obligation arises. The distribution trigger in `docs/THIRD_PARTY_LICENSES.md` applies.
+- Licensing: FFmpeg built with libx264 is GPL. The exact version depends on the build: Ubuntu 24.04's `ffmpeg` 6.1.1 (CI and the planned image base) is GPL-2.0-or-later, and the Homebrew 8.1.1 build used locally is GPL-3.0-or-later (`--enable-version3`). Manim also loads FFmpeg in-process through PyAV, whose PyPI wheels bundle LGPL-3.0-or-later FFmpeg libraries together with libx264 and libx265 (GPL-2.0-or-later), so that bundle is treated as GPL. Details and evidence: `docs/THIRD_PARTY_LICENSES.md` (updated 2026-12-11). ONEBE runs both only on its own servers and never distributes them, so no source obligation arises. That rests on the deployment assumption recorded in THIRD_PARTY_LICENSES and ADR 0014: one legal entity builds, owns and runs the images (PO question Q-10). The distribution trigger in `docs/THIRD_PARTY_LICENSES.md` applies.
 - **Patent note:** H.264 is patent-encumbered. Cisco's free patent coverage applies only to Cisco's prebuilt OpenH264 binary. The PRD requires H.264, so this is recorded as a risk for the PO (B-008), not a legal opinion.
 
 ## Subtitle timing options
