@@ -317,7 +317,7 @@ describe("Phase 3 wired pages", () => {
     expect(await screen.findByText("The course is generated")).toBeInTheDocument();
   });
 
-  it("PreviewPage handles drafts without hanging and ReviewPage hides dead form for Reviewers", async () => {
+  it("PreviewPage handles drafts without hanging and ReviewPage shows Reviewer decision controls", async () => {
     const qaReport: QaReport = {
       id: "qar_01JFQ8ZR4K0000000000000001",
       course_id: COURSE_ID,
@@ -336,6 +336,7 @@ describe("Phase 3 wired pages", () => {
       if (url === "/api/v1/game-packs") return Promise.resolve(json(200, PACKS));
       if (url === `/api/v1/courses/${COURSE_ID}`) return Promise.resolve(json(200, courseDoc));
       if (url === `/api/v1/courses/${COURSE_ID}/history`) return Promise.resolve(json(200, []));
+      if (url === `/api/v1/courses/${COURSE_ID}/versions`) return Promise.resolve(json(200, []));
       if (url === `/api/v1/courses/${COURSE_ID}/qa-report`) return Promise.resolve(json(200, qaReport));
       return Promise.resolve(json(404, { title: "Not Found", status: 404 }));
     });
@@ -345,9 +346,8 @@ describe("Phase 3 wired pages", () => {
 
     courseDoc = { ...DRAFT_COURSE, status: "in_review" };
     renderAt(`/courses/${COURSE_ID}/review`);
-    expect(
-      await screen.findByText(/Domain Reviewer approvals and change requests arrive in Phase 4/),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Approve course" })).toBeNull();
+    expect(await screen.findByRole("button", { name: "Approve course" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Request changes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
   });
 });

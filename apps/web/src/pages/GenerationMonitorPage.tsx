@@ -57,6 +57,7 @@ export function GenerationMonitorPage({ user }: { user: User }) {
       void queryClient.invalidateQueries({ queryKey: ["course", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-plan", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-runs", courseId] });
+      void queryClient.invalidateQueries({ queryKey: ["course-versions", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-qa", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["course-items", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["lesson", courseId] });

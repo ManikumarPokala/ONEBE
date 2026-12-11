@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router";
 
 import {
@@ -23,6 +24,8 @@ interface CourseHistory {
   course: Course;
   /** `listRuns`, newest first. */
   runs: readonly Run[];
+  /** Optional follow-up panels rendered below the runs table (e.g. Version history & compare). */
+  children?: ReactNode;
 }
 
 interface AllHistory {
@@ -57,7 +60,7 @@ export function S15History(props: S15HistoryProps) {
   return props.scope === "course" ? <CourseRuns {...props} /> : <AllCourses {...props} />;
 }
 
-function CourseRuns({ course, runs, state, onRetry }: CourseHistory & { state: LoadState; onRetry?: () => void }) {
+function CourseRuns({ course, runs, children, state, onRetry }: CourseHistory & { state: LoadState; onRetry?: () => void }) {
   const base = `/courses/${course.id}`;
   const title = course.frame?.title ?? course.input.topic;
   const numbered = runs.map((run, index) => ({ run, number: runs.length - index }));
@@ -168,6 +171,7 @@ function CourseRuns({ course, runs, state, onRetry }: CourseHistory & { state: L
           />
         }
       />
+      {children}
     </div>
   );
 }

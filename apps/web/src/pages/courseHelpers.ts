@@ -1,13 +1,34 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
-import { api, type Course, type GamePackSummary, type Lesson } from "../api";
+import { api, type Course, type CourseSummary, type GamePackSummary, type Lesson } from "../api";
 import type { CourseNavigation } from "../components/AppShell/AppShell";
 import type { NavItem } from "../components/AppShell/navTypes";
 import { icons } from "../components/icons";
+import type { CourseListItem } from "../screens/fixtures";
 
 export function formatGameName(packs: readonly GamePackSummary[] | undefined, gameId: string): string {
   return packs?.find((pack) => pack.id === gameId)?.name ?? gameId;
+}
+
+export function toCourseListItem(item: CourseSummary): CourseListItem {
+  return {
+    ...item,
+    game_patch_version: item.game_patch_version ?? "",
+  };
+}
+
+/** Collect all course summary pages (bounded to 10 pages of 100 items). */
+export async function fetchAllCourseSummaries(): Promise<CourseSummary[]> {
+  const items: CourseSummary[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 10; page += 1) {
+    const res = await api.listCourses(cursor ? { limit: 100, cursor } : { limit: 100 });
+    items.push(...res.items);
+    if (!res.next_cursor) break;
+    cursor = res.next_cursor;
+  }
+  return items;
 }
 
 export function emptyCoursePlaceholder(courseId: string): Course {
@@ -66,6 +87,7 @@ export function buildCourseNav(course: Course): CourseNavigation {
     { to: `${base}/assessments`, label: "Assessments", icon: icons.assessment, disabledReason: reason },
     { to: `${base}/review`, label: "QA & review", icon: icons.review, disabledReason: reason },
     { to: `${base}/preview`, label: "Preview", icon: icons.preview, disabledReason: reason },
+    { to: `${base}/export`, label: "Export", icon: icons.download, disabledReason: reason },
     { to: `${base}/history`, label: "History", icon: icons.history },
   ];
   return {
