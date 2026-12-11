@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
+import { tokens } from "../../design/tokens";
 import { cx } from "../internal/cx";
 import "./Tooltip.css";
 
 export type TooltipPlacement = "bottom" | "top" | "right" | "left";
-type Align = "center" | "start" | "end";
 
 export interface TooltipProps {
   /** The words shown. For an icon button they are the same words as its accessible name. */
@@ -17,20 +17,20 @@ export interface TooltipProps {
 }
 
 /** Hiding waits motion.duration.fast, so a pointer on its way to the tooltip keeps it open. */
-const HIDE_DELAY_MS = 120;
-/** Space kept between the tooltip and the viewport edge (space.8). */
-const EDGE = 8;
+const HIDE_DELAY_MS = parseFloat(tokens.motion.duration.fast);
+/** Space kept between a top or bottom tooltip and the left or right viewport edge (space.8). */
+const EDGE = parseFloat(tokens.space["8"]);
 
 /**
  * A visual tooltip on hover and keyboard focus. WCAG 1.4.13: it stays while the pointer moves
  * from the control onto the tooltip (a hover bridge covers the gap, and hiding waits 120 ms), it
  * stays until the pointer or focus leaves, and Esc dismisses it. Near a viewport edge it flips to
- * the other side or lines up with the control's edge, so it is never clipped. It repeats the
+ * the other side, or moves sideways to stay 8 px (space.8) inside the viewport, so it is never clipped. It repeats the
  * control's accessible name, so it is hidden from assistive tech to avoid reading the name twice.
  */
 export function Tooltip({ text, placement = "bottom", forceVisible = false, children }: TooltipProps) {
   const [visible, setVisible] = useState(false);
-  const [position, setPosition] = useState<{ side: TooltipPlacement; align: Align }>({ side: placement, align: "center" });
+  const [position, setPosition] = useState<Position>({ side: placement, shift: 0 });
   const anchorRef = useRef<HTMLSpanElement>(null);
   const tipRef = useRef<HTMLSpanElement>(null);
   const hideTimer = useRef<number | undefined>(undefined);
@@ -70,7 +70,7 @@ export function Tooltip({ text, placement = "bottom", forceVisible = false, chil
     };
   }, [visible, hideNow]);
 
-  // Collision handling: measure before paint and pick a side and alignment that fit.
+  // Collision handling: measure before paint and pick a side and sideways shift that fit.
   useLayoutEffect(() => {
     if (!shown || !anchorRef.current || !tipRef.current) return;
     setPosition(fit(anchorRef.current.getBoundingClientRect(), tipRef.current, placement));
@@ -93,7 +93,10 @@ export function Tooltip({ text, placement = "bottom", forceVisible = false, chil
       {children}
       <span
         ref={tipRef}
-        className={cx("onebe-tooltip", `onebe-tooltip--${position.side}`, `onebe-tooltip--align-${position.align}`)}
+        className={cx("onebe-tooltip", `onebe-tooltip--${position.side}`)}
+        // Measured at run time: how far a top or bottom tooltip moves sideways to stay EDGE
+        // inside the viewport. A geometry value, not a design size.
+        style={{ "--onebe-tooltip-shift": `${String(position.shift)}px` } as CSSProperties}
         data-visible={shown || undefined}
         aria-hidden="true"
       >
@@ -103,8 +106,17 @@ export function Tooltip({ text, placement = "bottom", forceVisible = false, chil
   );
 }
 
-/** Chooses the side (flipping when the preferred one lacks room) and the alignment along it. */
-function fit(anchor: DOMRect, tip: HTMLElement, preferred: TooltipPlacement): { side: TooltipPlacement; align: Align } {
+interface Position {
+  side: TooltipPlacement;
+  /** Sideways move in px for top and bottom tooltips; 0 when centred under the control fits. */
+  shift: number;
+}
+
+/**
+ * Chooses the side (flipping when the preferred one lacks room) and, for top and bottom, moves the
+ * tooltip sideways just enough to keep EDGE between it and the viewport edge.
+ */
+function fit(anchor: DOMRect, tip: HTMLElement, preferred: TooltipPlacement): Position {
   const width = tip.offsetWidth;
   const height = tip.offsetHeight;
   const viewportWidth = document.documentElement.clientWidth;
@@ -124,11 +136,11 @@ function fit(anchor: DOMRect, tip: HTMLElement, preferred: TooltipPlacement): { 
     else if (preferred === "left" || preferred === "right") side = room.bottom ? "bottom" : "top";
   }
 
-  let align: Align = "center";
+  let shift = 0;
   if (side === "top" || side === "bottom") {
-    const left = anchor.left + anchor.width / 2 - width / 2;
-    if (left + width > viewportWidth - EDGE) align = "end";
-    else if (left < EDGE) align = "start";
+    const centred = anchor.left + anchor.width / 2 - width / 2;
+    const clamped = Math.min(Math.max(centred, EDGE), Math.max(EDGE, viewportWidth - EDGE - width));
+    shift = Math.round(clamped - centred);
   }
-  return { side, align };
+  return { side, shift };
 }

@@ -243,7 +243,7 @@ export const tokens = {
     "form-width": "360px",
     "panel-width": "440px",
     "illustration-max": "560px",
-    "illustration-empty": "240px",
+    "catalogue-tile-min": "240px",
     "textarea-min-height": "96px",
     "board-grid": "40px",
     "logo-height": {

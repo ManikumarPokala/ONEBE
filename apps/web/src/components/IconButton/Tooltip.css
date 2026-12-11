@@ -39,10 +39,12 @@
   content: "";
 }
 
+/* Centred on the control, moved sideways by --onebe-tooltip-shift (set by Tooltip.tsx) to stay
+   space.8 inside the viewport. */
 .onebe-tooltip--bottom,
 .onebe-tooltip--top {
   left: 50%;
-  translate: -50% 0;
+  translate: calc(-50% + var(--onebe-tooltip-shift)) 0;
 }
 
 .onebe-tooltip--bottom {
@@ -66,18 +68,6 @@
 
 .onebe-tooltip--top::before {
   top: 100%;
-}
-
-/* Near the left or right edge of the viewport the tooltip lines up with the control's edge. */
-.onebe-tooltip--align-start {
-  left: 0;
-  translate: 0 0;
-}
-
-.onebe-tooltip--align-end {
-  right: 0;
-  left: auto;
-  translate: 0 0;
 }
 
 .onebe-tooltip--right,
