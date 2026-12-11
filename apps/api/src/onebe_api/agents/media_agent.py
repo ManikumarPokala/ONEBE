@@ -133,8 +133,12 @@ class MediaProductionAgent:
             )
             doc = res.document if isinstance(res.document, dict) else None
             return doc, telemetry
-        except (ModelConfigurationError, ModelError, ModelSchemaError):
-            return None, StepTelemetry()
+        except (ModelConfigurationError, ModelSchemaError) as exc:
+            raise PermanentAgentError(str(exc)) from exc
+        except ModelError as exc:
+            if not exc.retryable:
+                raise PermanentAgentError(str(exc)) from exc
+            raise
 
     def build_lesson_storyboard(
         self,
@@ -369,18 +373,22 @@ class MediaProductionAgent:
                 updated["purpose"] = _safe_short(llm_data["purpose"], 200, "Refined scene")
             narration = llm_data.get("narration")
             if isinstance(narration, dict) and isinstance(narration.get("segments"), list):
+                non_blank = [
+                    seg
+                    for seg in narration["segments"][:4]
+                    if isinstance(seg, dict) and str(seg.get("text", "")).strip()
+                ]
                 valid_segs = [
                     {
                         "id": f"n{idx + 1}",
                         "text": _safe_short(str(seg.get("text", "")), 380, "Hold discipline."),
-                        "pause_after_ms": int(seg.get("pause_after_ms", 250)),
+                        "pause_after_ms": max(0, min(3000, int(seg.get("pause_after_ms", 250)))),
                     }
-                    for idx, seg in enumerate(narration["segments"][:4])
-                    if isinstance(seg, dict) and str(seg.get("text", "")).strip()
+                    for idx, seg in enumerate(non_blank)
                 ]
                 if valid_segs:
                     updated["narration"] = {"segments": valid_segs}
-        elif instructions:
+        elif instructions and instructions.strip():
             segs = list(updated.get("narration", {}).get("segments", []))
             if segs:
                 segs[0] = {
@@ -393,18 +401,33 @@ class MediaProductionAgent:
                 }
                 updated["narration"] = {"segments": segs}
 
+        seg_ids = {
+            str(seg["id"])
+            for seg in updated.get("narration", {}).get("segments", [])
+            if isinstance(seg, dict) and isinstance(seg.get("id"), str)
+        }
+        if isinstance(updated.get("beats"), list):
+            updated["beats"] = [
+                beat
+                for beat in updated["beats"]
+                if isinstance(beat, dict) and str(beat.get("at_segment")) in seg_ids
+            ]
+
+        clean_note = instructions.strip() if isinstance(instructions, str) else ""
         base_vis = (
             dict(updated.get("visual") or {}) if isinstance(updated.get("visual"), dict) else {}
         )
-        if instructions and kind == "callout":
+        if clean_note and kind == "callout":
             updated["visual"] = {
                 **base_vis,
-                "text": _safe_short(instructions, 190, str(base_vis.get("text", "Key tip"))),
+                "text": _safe_short(clean_note, 190, str(base_vis.get("text", "Key tip"))),
             }
-        elif instructions and kind == "title_card":
+        elif clean_note and kind == "title_card":
             updated["visual"] = {
                 **base_vis,
-                "subtitle": _safe_short(instructions, 150, str(base_vis.get("subtitle", ""))),
+                "subtitle": _safe_short(
+                    clean_note, 150, str(base_vis.get("subtitle") or "Overview")
+                ),
             }
 
         raw_meta = updated.get("meta")

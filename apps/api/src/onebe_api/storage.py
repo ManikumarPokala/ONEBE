@@ -48,8 +48,8 @@ class LocalFilesystemStorage:
         return self._root
 
     def _safe_target(self, key: str) -> tuple[str, Path]:
-        if not key or not key.strip():
-            raise StoragePathError("Storage key must be non-empty")
+        if not key or not key.strip() or "\x00" in key:
+            raise StoragePathError("Storage key must be a clean non-empty path")
         if "\\" in key or key.startswith("/"):
             raise StoragePathError(f"Invalid storage key format: {key!r}")
         parts = [part for part in key.split("/") if part != ""]

@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Request
-from sqlalchemy import desc, select
+from sqlalchemy import delete, desc, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from onebe_api.agents import MediaProductionAgent, evaluate_qa_report
@@ -35,8 +35,10 @@ from onebe_api.courses import (
     LessonNotFoundError,
     SceneNotFoundError,
 )
-from onebe_api.engine import RunKind, RunStatus
+from onebe_api.engine import PermanentAgentError, RunKind, RunStatus
+from onebe_api.engine.types import ACTIVE_RUN_STATUSES
 from onebe_api.game_packs import GamePack, GamePackRegistry
+from onebe_api.llm import ModelError
 from onebe_api.models import (
     AssessmentItemRow,
     CourseRow,
@@ -54,7 +56,9 @@ from onebe_api.storage import ObjectStorage
 
 _SCENE_EDIT_REQUIRED = frozenset({"base_version", "narration", "visual", "beats"})
 _SCENE_EDIT_ALLOWED = _SCENE_EDIT_REQUIRED | {"purpose", "target_seconds"}
-_NON_EDITABLE_SCENE_STATES = frozenset({"draft", "planning", "generating", "failed", "exported"})
+_NON_EDITABLE_COURSE_STATES = frozenset(
+    {"draft", "planning", "generating", "failed", "rejected", "exported"}
+)
 _ALLOWED_ASSET_KINDS = frozenset(
     {
         "video_mp4",
@@ -415,11 +419,11 @@ def render_thumbnail_png(
     )
 
 
-def render_lesson_mp4(duration_s: float, wav_bytes: bytes) -> bytes:
-    """Assemble an MP4 video from generated WAV using FFmpeg when installed, else valid MP4."""
+def render_lesson_mp4(duration_s: float, wav_bytes: bytes) -> tuple[bytes, bool]:
+    """Assemble a 1080p30 H.264/AAC MP4 when FFmpeg is present, else return MP4 fallback bytes."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        return _MINIMAL_MP4_BYTES
+        return _MINIMAL_MP4_BYTES, False
     with tempfile.TemporaryDirectory(prefix="onebe-mp4-") as tmp:
         tmp_dir = Path(tmp)
         wav_path = tmp_dir / "narration.wav"
@@ -434,15 +438,23 @@ def render_lesson_mp4(duration_s: float, wav_bytes: bytes) -> bytes:
             "-f",
             "lavfi",
             "-i",
-            f"color=c=#F2F5F4:s=640x360:r={FPS}:d={max(1.0, duration_s):.3f}",
+            f"color=c=#F2F5F4:s=1920x1080:r={FPS}:d={max(1.0, duration_s):.3f}",
             "-i",
             str(wav_path),
             "-c:v",
             "libx264",
             "-preset",
             "ultrafast",
+            "-tune",
+            "stillimage",
             "-pix_fmt",
             "yuv420p",
+            "-color_primaries",
+            "bt709",
+            "-color_trc",
+            "bt709",
+            "-colorspace",
+            "bt709",
             "-c:a",
             "aac",
             "-b:a",
@@ -454,8 +466,8 @@ def render_lesson_mp4(duration_s: float, wav_bytes: bytes) -> bytes:
         ]
         res = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
         if res.returncode == 0 and mp4_path.is_file() and mp4_path.stat().st_size > 0:
-            return mp4_path.read_bytes()
-    return _MINIMAL_MP4_BYTES
+            return mp4_path.read_bytes(), True
+    return _MINIMAL_MP4_BYTES, False
 
 
 def _format_asset(row: MediaAssetRow, *, course_title: str, game_pack_id: str) -> dict[str, Any]:
@@ -587,6 +599,103 @@ class MediaService:
             )
             return [deepcopy(row.scene_doc) for row in rows]
 
+    @staticmethod
+    def _scene_element_ids(visual: Mapping[str, Any]) -> set[str]:
+        kind = str(visual.get("kind", ""))
+        if kind == "title_card":
+            ids = {"title"}
+            if isinstance(visual.get("subtitle"), str):
+                ids.add("subtitle")
+            return ids
+        if kind == "callout":
+            return {"callout"}
+        if kind == "bullet_points":
+            return {
+                str(item["id"])
+                for item in visual.get("items", [])
+                if isinstance(item, Mapping) and isinstance(item.get("id"), str)
+            }
+        if kind == "tactical_map":
+            out: set[str] = set()
+            for bucket in ("zones", "markers", "paths"):
+                for entry in visual.get(bucket, []):
+                    if isinstance(entry, Mapping) and isinstance(entry.get("id"), str):
+                        out.add(str(entry["id"]))
+            return out
+        if kind == "diagram":
+            out = set()
+            for bucket in ("nodes", "edges"):
+                for entry in visual.get(bucket, []):
+                    if isinstance(entry, Mapping) and isinstance(entry.get("id"), str):
+                        out.add(str(entry["id"]))
+            return out
+        if kind == "chart":
+            return {
+                str(s["id"])
+                for s in visual.get("series", [])
+                if isinstance(s, Mapping) and isinstance(s.get("id"), str)
+            }
+        if kind == "comparison":
+            out = set()
+            for side in ("left", "right"):
+                col = visual.get(side)
+                if isinstance(col, Mapping) and isinstance(col.get("id"), str):
+                    out.add(str(col["id"]))
+            return out
+        return set()
+
+    @classmethod
+    def _validate_scene_cross_refs(cls, scene_doc: Mapping[str, Any]) -> None:
+        narration = scene_doc.get("narration") or {}
+        seg_ids = {
+            str(seg["id"])
+            for seg in narration.get("segments", [])
+            if isinstance(seg, Mapping) and isinstance(seg.get("id"), str)
+        }
+        visual = scene_doc.get("visual") or {}
+        element_ids = cls._scene_element_ids(visual if isinstance(visual, Mapping) else {})
+        errors: list[dict[str, str]] = []
+        for idx, beat in enumerate(scene_doc.get("beats", [])):
+            if not isinstance(beat, Mapping):
+                continue
+            seg_ref = str(beat.get("at_segment", ""))
+            el_ref = str(beat.get("element_id", ""))
+            if seg_ref not in seg_ids:
+                errors.append(
+                    {
+                        "path": f"$.beats[{idx}].at_segment",
+                        "message": f"Unknown narration segment id {seg_ref!r}",
+                    }
+                )
+            if el_ref not in element_ids:
+                errors.append(
+                    {
+                        "path": f"$.beats[{idx}].element_id",
+                        "message": f"Unknown visual element id {el_ref!r}",
+                    }
+                )
+        if errors:
+            raise CourseValidationError(
+                "Storyboard beat references unknown element or segment", errors
+            )
+
+    @staticmethod
+    def _require_media_editable(session: Session, course: CourseRow) -> None:
+        active_id = session.execute(
+            select(RunRow.id)
+            .where(
+                RunRow.course_id == course.id,
+                RunRow.status.in_(sorted(ACTIVE_RUN_STATUSES)),
+            )
+            .limit(1)
+        ).scalar_one_or_none()
+        if active_id is not None:
+            raise CourseStateError(f"Course {course.id} has an active workflow run ({active_id})")
+        if course.course_doc is None or course.status in _NON_EDITABLE_COURSE_STATES:
+            raise CourseStateError(
+                f"Cannot modify or render media while course status is {course.status!r}"
+            )
+
     def update_scene(
         self,
         course_id: str,
@@ -619,10 +728,7 @@ class MediaService:
         now = utcnow()
         with self._factory() as session:
             course, pack = self._require_course_and_pack(session, self._packs, course_id)
-            if course.status in _NON_EDITABLE_SCENE_STATES:
-                raise CourseStateError(
-                    f"Cannot edit scenes while course status is {course.status!r}"
-                )
+            self._require_media_editable(session, course)
             row = session.execute(
                 select(StoryboardSceneRow)
                 .where(
@@ -652,6 +758,7 @@ class MediaService:
             meta["generated_at"] = _iso_ts(now)
             updated_doc["meta"] = meta
             self._validate("storyboard-scene", updated_doc)
+            self._validate_scene_cross_refs(updated_doc)
 
             row.scene_doc = updated_doc
             row.visual_kind = str(updated_doc["visual"]["kind"])
@@ -770,7 +877,7 @@ class MediaService:
         vtt_text, wav_bytes, applied_terms, total_dur_s = build_webvtt_and_wav(
             scene_docs, pack.pronunciation_lexicon
         )
-        mp4_bytes = render_lesson_mp4(total_dur_s, wav_bytes)
+        mp4_bytes, rendered_1080p = render_lesson_mp4(total_dur_s, wav_bytes)
         lesson_title = str(lesson_row.doc.get("title", "Lesson"))
         thumb_bytes = render_thumbnail_png(f"{lesson_row.id}:{lesson_title}")
 
@@ -813,13 +920,18 @@ class MediaService:
                 lesson_id=lesson_row.id,
                 scene_id=None,
                 kind="video_mp4",
-                title=f"{lesson_title} — Lesson Video (1080p MP4)",
+                title=(
+                    f"{lesson_title} — Lesson Video (1080p MP4)"
+                    if rendered_1080p
+                    else f"{lesson_title} — Lesson Video (MP4)"
+                ),
                 mime_type="video/mp4",
                 storage_key=f"{prefix}/lesson.mp4",
                 payload=mp4_bytes,
                 metadata={
                     "duration_s": total_dur_s,
                     "fps": FPS,
+                    "resolution": "1920x1080" if rendered_1080p else "fallback_container",
                     "reused_scene_count": reused_count,
                     "rendered_scene_count": rendered_count,
                 },
@@ -841,9 +953,11 @@ class MediaService:
                 now=now,
             )
         )
+        active_map_scene_ids: set[str] = set()
         for s_row in scenes:
             vis = s_row.scene_doc.get("visual") or {}
             if vis.get("kind") == "tactical_map":
+                active_map_scene_ids.add(s_row.id)
                 svg_bytes = render_tactical_map_svg(vis, lesson_title)
                 svg_title = str(vis.get("title") or f"{lesson_title} Tactical Schematic")
                 assets.append(
@@ -861,6 +975,21 @@ class MediaService:
                         now=now,
                     )
                 )
+        stale_svgs = (
+            session.execute(
+                select(MediaAssetRow).where(
+                    MediaAssetRow.course_id == course.id,
+                    MediaAssetRow.lesson_id == lesson_row.id,
+                    MediaAssetRow.kind == "diagram_svg",
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for svg_row in stale_svgs:
+            if svg_row.scene_id not in active_map_scene_ids:
+                self._storage.delete(svg_row.storage_key)
+                session.execute(delete(MediaAssetRow).where(MediaAssetRow.id == svg_row.id))
 
         telemetry_payload = {
             "lesson_id": lesson_row.id,
@@ -904,10 +1033,7 @@ class MediaService:
         forced = set(scene_ids) if scene_ids else None
         with self._factory() as session:
             course, pack = self._require_course_and_pack(session, self._packs, course_id)
-            if course.course_doc is None or course.status in {"draft", "planning", "generating"}:
-                raise CourseStateError(
-                    f"Cannot produce media while course status is {course.status!r}"
-                )
+            self._require_media_editable(session, course)
             lesson_query = select(LessonRow).where(LessonRow.course_id == course.id)
             if lesson_id is not None:
                 lesson_query = lesson_query.where(LessonRow.id == lesson_id)
@@ -1066,14 +1192,84 @@ class MediaService:
                 raise LessonNotFoundError(f"Lesson {scene_row.lesson_id} not found")
 
             run_id = new_id("run")
-            updated_doc, step_tel = self._agent.regenerate_single_scene(
-                scene_row.scene_doc,
-                lesson_doc=lesson_row.doc,
-                pack=pack,
-                run_id=run_id,
-                instructions=instructions,
-            )
-            self._validate("storyboard-scene", updated_doc)
+            step_key = f"scene:{scene_row.id}"
+            try:
+                updated_doc, step_tel = self._agent.regenerate_single_scene(
+                    scene_row.scene_doc,
+                    lesson_doc=lesson_row.doc,
+                    pack=pack,
+                    run_id=run_id,
+                    instructions=instructions,
+                )
+                self._validate("storyboard-scene", updated_doc)
+                self._validate_scene_cross_refs(updated_doc)
+            except (PermanentAgentError, ModelError, CourseValidationError) as exc:
+                wall_s = round(time.perf_counter() - started, 3)
+                fail_tel = {
+                    "tokens_in": 0,
+                    "tokens_out": 0,
+                    "gpu_seconds": 0.0,
+                    "render_seconds": wall_s,
+                    "wall_seconds": wall_s,
+                    "estimated_cost_usd": 0.0,
+                }
+                session.add(
+                    RunRow(
+                        id=run_id,
+                        course_id=course.id,
+                        kind=RunKind.REGENERATION.value,
+                        status=RunStatus.FAILED.value,
+                        started_by=actor.id,
+                        target_kind="scene",
+                        target_id=scene_row.id,
+                        instructions=instructions,
+                        parent_run_id=None,
+                        target_step_keys=[step_key],
+                        created_at=now,
+                        started_at=now,
+                        finished_at=now,
+                        telemetry=fail_tel,
+                    )
+                )
+                session.flush()
+                session.add(
+                    RunStepRow(
+                        run_id=run_id,
+                        order_index=0,
+                        step_key=step_key,
+                        agent=self._agent.role.value,
+                        agent_name=self._agent.name,
+                        output_schema="storyboard-scene.schema.json",
+                        params={"scene_id": scene_row.id, "lesson_id": lesson_row.id},
+                        depends_on=[],
+                        status=RunStatus.FAILED.value,
+                        attempts=1,
+                        max_attempts=1,
+                        output_doc=None,
+                        error=str(exc),
+                        telemetry=fail_tel,
+                        started_at=now,
+                        finished_at=now,
+                    )
+                )
+                session.commit()
+                return {
+                    "id": run_id,
+                    "course_id": course.id,
+                    "kind": RunKind.REGENERATION.value,
+                    "status": RunStatus.FAILED.value,
+                    "created_at": _iso_ts(now),
+                    "steps": [
+                        {
+                            "key": step_key,
+                            "agent": self._agent.role.value,
+                            "status": RunStatus.FAILED.value,
+                            "attempts": 1,
+                            "error": str(exc),
+                        }
+                    ],
+                    "telemetry": fail_tel,
+                }
 
             scene_row.scene_doc = updated_doc
             scene_row.visual_kind = str(updated_doc["visual"]["kind"])
@@ -1108,7 +1304,6 @@ class MediaService:
             session.flush()
             self._refresh_course_qa(session, course, pack)
 
-            step_key = f"scene:{scene_row.id}"
             wall_s = round(time.perf_counter() - started, 3)
             run_row = RunRow(
                 id=run_id,
@@ -1176,11 +1371,7 @@ class MediaService:
                 "course_id": run_row.course_id,
                 "kind": run_row.kind,
                 "status": run_row.status,
-                "target_kind": run_row.target_kind,
-                "target_id": run_row.target_id,
                 "created_at": _iso_ts(run_row.created_at),
-                "started_at": _iso_ts(run_row.created_at),
-                "finished_at": _iso_ts(run_row.created_at),
                 "steps": [
                     {
                         "key": step_row.step_key,
@@ -1259,7 +1450,7 @@ class MediaService:
                 for asset, course in rows
             ]
 
-    def get_asset_content(self, asset_id: str) -> tuple[bytes, str, str]:
+    def get_asset_content(self, asset_id: str) -> tuple[bytes, str, str, str]:
         with self._factory() as session:
             row = session.get(MediaAssetRow, asset_id)
             if row is None:
@@ -1268,7 +1459,7 @@ class MediaService:
                 raise AssetNotFoundError(f"Media asset {asset_id} file missing from storage")
             data = self._storage.get_bytes(row.storage_key)
             ext = Path(row.storage_key).name
-            return data, row.mime_type, ext
+            return data, row.mime_type, ext, row.sha256
 
 
 def get_media_service(request: Request) -> MediaService:

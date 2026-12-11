@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from copy import deepcopy
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from alembic import command
@@ -15,13 +15,13 @@ from sqlalchemy import create_engine, inspect
 from onebe_api.agents import MediaProductionAgent, build_phase3_registry
 from onebe_api.engine import AgentRole
 from onebe_api.game_packs import GamePackRegistry
-from onebe_api.llm import FakeModelClient
+from onebe_api.llm import FakeCall, FakeModelClient, ModelConfigurationError
 from onebe_api.models import new_id
 from onebe_api.schemas import validate_document
 from onebe_api.storage import LocalFilesystemStorage, StoragePathError
 
 from .conftest import sign_in
-from .test_agents_and_courses import _sample_input, _wait_run
+from .test_agents_and_courses import _app, _openapi_validator, _sample_input, _wait_run
 
 
 def _generate_full_course(client: Any, *, game: str = "bgmi") -> tuple[dict[str, str], str]:
@@ -70,7 +70,7 @@ def test_local_filesystem_storage_roundtrip_and_traversal_guards(tmp_path: Path)
     with pytest.raises(FileNotFoundError):
         store.get_bytes("courses/crs_1/thumbnail.png")
 
-    for bad_key in ("", "   ", "/abs/path", "../escape.txt", "a/../b", "win\\slash"):
+    for bad_key in ("", "   ", "/abs/path", "../escape.txt", "a/../b", "win\\slash", "bad\x00key"):
         with pytest.raises(StoragePathError):
             store.put_bytes(bad_key, b"x")
 
@@ -186,6 +186,8 @@ def test_media_production_and_asset_library_across_three_games(client: Any, game
     mp4_resp = client.get(mp4_asset["content_url"])
     assert mp4_resp.status_code == 200
     assert b"ftyp" in mp4_resp.content[:32]
+    assert mp4_resp.headers["cache-control"] == "private, no-cache"
+    assert mp4_asset["sha256"] in mp4_resp.headers["etag"]
 
     # Asset library search/filter API.
     filtered = client.get("/api/v1/assets", params={"game_pack_id": game, "kind": "video_mp4"})
@@ -241,6 +243,31 @@ def test_scene_edit_concurrency_incremental_reuse_and_scene_regeneration(client:
         ).status_code
         == 400
     )
+    # Invalid beat segment / element cross-refs return 400.
+    assert (
+        client.put(
+            f"/api/v1/courses/{course_id}/scenes/{target_scene['id']}",
+            headers=headers,
+            json={
+                "base_version": 1,
+                "narration": target_scene["narration"],
+                "visual": target_scene["visual"],
+                "beats": [
+                    {"at_segment": "n99", "element_id": "nonexistent_el", "action": "appear"}
+                ],
+            },
+        ).status_code
+        == 400
+    )
+    # Malformed scene_ids in produce_media request returns 400.
+    assert (
+        client.post(
+            f"/api/v1/courses/{course_id}/media",
+            headers=headers,
+            json={"scene_ids": ["not-an-id"]},
+        ).status_code
+        == 400
+    )
 
     # Valid SceneEdit increments version cleanly.
     edited_visual = {**target_scene["visual"], "subtitle": "Edited opening slide"}
@@ -281,13 +308,30 @@ def test_scene_edit_concurrency_incremental_reuse_and_scene_regeneration(client:
     )
     assert regen.status_code == 202
     regen_data = regen.json()
+    _openapi_validator("Run").validate(regen_data)
     assert regen_data["status"] == "succeeded"
-    assert regen_data["target_kind"] == "scene"
+    assert regen_data["kind"] == "regeneration"
     assert regen_data["steps"][0]["agent"] == "media_production"
+
+    # Regenerating 2-segment tactical_map scene keeps valid segment & beat cross-references.
+    map_regen = client.post(
+        f"/api/v1/courses/{course_id}/regenerations",
+        headers=headers,
+        json={
+            "target_kind": "scene",
+            "target_id": scenes[1]["id"],
+            "instructions": "Keep fallback callout concise",
+        },
+    )
+    assert map_regen.status_code == 202
+    _openapi_validator("Run").validate(map_regen.json())
+    assert map_regen.json()["status"] == "succeeded"
 
     after_scenes = client.get(f"/api/v1/courses/{course_id}/lessons/{lesson_id}/scenes").json()
     assert after_scenes[0]["meta"]["version"] == 3
     assert "smoke cover discipline" in after_scenes[0]["visual"]["subtitle"].lower()
+    map_seg_ids = {seg["id"] for seg in after_scenes[1]["narration"]["segments"]}
+    assert all(b["at_segment"] in map_seg_ids for b in after_scenes[1]["beats"])
     assert json.dumps(after_scenes[2], sort_keys=True) == sibling_before
 
     # Verify RBAC: Reviewer/Viewer cannot produce media or edit scenes.
@@ -363,3 +407,61 @@ def test_produce_media_refuses_draft_course_and_missing_lesson(client: Any) -> N
 
     # Missing asset returns 404.
     assert client.get(f"/api/v1/assets/{new_id('ast')}/content").status_code == 404
+
+
+def test_produce_media_refuses_rejected_course_and_records_failed_scene_run(client: Any) -> None:
+    headers, course_id = _generate_full_course(client, game="bgmi")
+    course = client.get(f"/api/v1/courses/{course_id}").json()
+    lesson_id = course["modules"][0]["lessons"][0]["id"]
+    assert (
+        client.post(
+            f"/api/v1/courses/{course_id}/media",
+            headers=headers,
+            json={"lesson_id": lesson_id},
+        ).status_code
+        == 200
+    )
+    scenes = client.get(f"/api/v1/courses/{course_id}/lessons/{lesson_id}/scenes").json()
+    target_id = scenes[0]["id"]
+
+    # Simulated model failure during scene regeneration records a failed Run cleanly.
+    fake_model = cast(FakeModelClient, _app(client).state.model_client)
+    orig = fake_model._responses["media_scene"]
+
+    def _boom(call: FakeCall) -> dict[str, Any]:
+        del call
+        raise ModelConfigurationError("simulated scene model outage")
+
+    fake_model.respond("media_scene", _boom)
+    try:
+        fail_run = client.post(
+            f"/api/v1/courses/{course_id}/regenerations",
+            headers=headers,
+            json={"target_kind": "scene", "target_id": target_id},
+        )
+        assert fail_run.status_code == 202
+        fail_data = fail_run.json()
+        _openapi_validator("Run").validate(fail_data)
+        assert fail_data["status"] == "failed"
+    finally:
+        fake_model.respond("media_scene", orig)
+
+    # Reject course via Domain Reviewer and verify POST /media refuses 409.
+    reviewer_headers = sign_in(client, "reviewer")
+    assert (
+        client.post(
+            f"/api/v1/courses/{course_id}/reviews",
+            headers=reviewer_headers,
+            json={"decision": "rejected", "comment": "Needs revisions."},
+        ).status_code
+        == 201
+    )
+    headers = sign_in(client, "designer")
+    assert (
+        client.post(
+            f"/api/v1/courses/{course_id}/media",
+            headers=headers,
+            json={"lesson_id": lesson_id},
+        ).status_code
+        == 409
+    )

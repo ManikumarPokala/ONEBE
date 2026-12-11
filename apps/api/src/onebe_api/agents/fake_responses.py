@@ -597,17 +597,32 @@ def _build_media_scene_response(call: FakeCall) -> dict[str, Any]:
     instructions = str(payload.get("instructions") or "").strip()
     existing = payload.get("existing_scene")
     lex = str(payload.get("lexicon_sample") or payload.get("game_name") or "squad").strip()
-    segs = (
+    raw_segs = (
         existing.get("narration", {}).get("segments", [])
         if isinstance(existing, dict) and isinstance(existing.get("narration"), dict)
         else []
     )
-    base_text = (
-        str(segs[0].get("text", "")).strip()
-        if segs and isinstance(segs[0], dict)
-        else f"Apply {lex} spacing discipline in {lesson_title}."
-    )
-    updated_text = f"{base_text} {instructions}".strip()[:380] if instructions else base_text[:380]
+    out_segs: list[dict[str, Any]] = []
+    if raw_segs:
+        for idx, seg in enumerate(raw_segs):
+            if not isinstance(seg, dict):
+                continue
+            seg_text = str(seg.get("text", "")).strip() or f"Apply {lex} fundamentals."
+            if idx == 0 and instructions:
+                seg_text = f"{seg_text} {instructions}".strip()[:380]
+            out_segs.append(
+                {
+                    "id": str(seg.get("id") or f"n{idx + 1}"),
+                    "text": seg_text,
+                    "pause_after_ms": int(seg.get("pause_after_ms", 250)),
+                }
+            )
+    if not out_segs:
+        base_text = f"Apply {lex} spacing discipline in {lesson_title}."
+        updated_text = (
+            f"{base_text} {instructions}".strip()[:380] if instructions else base_text[:380]
+        )
+        out_segs = [{"id": "n1", "text": updated_text, "pause_after_ms": 250}]
     purpose = (
         f"Updated scene guidance: {instructions}"[:190]
         if instructions
@@ -615,15 +630,7 @@ def _build_media_scene_response(call: FakeCall) -> dict[str, Any]:
     )
     return {
         "purpose": purpose,
-        "narration": {
-            "segments": [
-                {
-                    "id": "n1",
-                    "text": updated_text or f"Execute {lesson_title} calmly.",
-                    "pause_after_ms": 250,
-                }
-            ]
-        },
+        "narration": {"segments": out_segs},
         "visual": existing.get("visual", {}) if isinstance(existing, dict) else {},
     }
 

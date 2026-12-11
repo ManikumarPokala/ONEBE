@@ -141,15 +141,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         workflow_engine = runtime.engine
         run_runner = None
 
-    storage_root = (
-        Path(settings.media_storage_dir)
-        if settings.media_storage_dir
-        else (
-            Path(tempfile.mkdtemp(prefix="onebe-media-"))
-            if ephemeral_sqlite
-            else Path(".data/media")
-        )
-    )
+    if settings.media_storage_dir:
+        storage_root = Path(settings.media_storage_dir)
+    elif ephemeral_sqlite:
+        storage_root = Path(tempfile.mkdtemp(prefix="onebe-media-"))
+    else:
+        candidate = Path(".data/media")
+        try:
+            candidate.mkdir(parents=True, exist_ok=True)
+            storage_root = candidate
+        except OSError:
+            storage_root = Path(tempfile.gettempdir()) / "onebe-media"
     object_storage = LocalFilesystemStorage(storage_root)
     media_agent = cast(MediaProductionAgent, phase3_registry.get("media_production"))
     media_service = MediaService(

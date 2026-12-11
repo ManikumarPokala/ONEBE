@@ -19,7 +19,7 @@ class ProduceMediaIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     lesson_id: str | None = Field(default=None, pattern=ID_PATTERN)
-    scene_ids: list[str] | None = None
+    scene_ids: list[Annotated[str, Field(pattern=ID_PATTERN)]] | None = None
     reuse_clips: bool = True
 
 
@@ -110,12 +110,13 @@ def get_asset_content(
     _: Annotated[User, Depends(require_roles(*ALL_ROLES))],
     media: Annotated[MediaService, Depends(get_media_service)],
 ) -> Response:
-    data, mime_type, filename = media.get_asset_content(asset_id)
+    data, mime_type, filename, sha256 = media.get_asset_content(asset_id)
     return Response(
         content=data,
         media_type=mime_type,
         headers={
-            "Cache-Control": "private, max-age=60",
+            "Cache-Control": "private, no-cache",
+            "ETag": f'"{sha256}"',
             "Content-Disposition": f'inline; filename="{filename}"',
         },
     )
