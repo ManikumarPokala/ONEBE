@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { Link } from "react-router";
 
 import {
@@ -29,6 +29,7 @@ export interface S07CurriculumProps {
   /** The regenerate dialog: the course, or one module by id. */
   regenerate?: { target: "course" } | { target: "module"; moduleId: string };
   regenerateInstructions?: string;
+  validationError?: string;
   onRetry?: () => void;
   onRetrySave?: () => void;
   /** Regenerate the whole curriculum, or one module when a module id is given. */
@@ -39,6 +40,14 @@ export interface S07CurriculumProps {
   onConflictReview?: () => void;
   onConflictKeepMine?: () => void;
   onConflictDiscardMine?: () => void;
+  onRenameModuleClick?: (moduleId: string) => void;
+  onMoveModule?: (index: number, delta: -1 | 1) => void;
+  onMoreModule?: (moduleId: string) => void;
+  onMoveLesson?: (moduleId: string, lessonIndex: number, delta: -1 | 1) => void;
+  onAddLessonClick?: (moduleId: string) => void;
+  onEditLessonClick?: (moduleId: string, lessonId: string) => void;
+  onAddModuleClick?: () => void;
+  children?: ReactNode;
 }
 
 /**
@@ -53,6 +62,7 @@ export function S07Curriculum({
   conflict,
   regenerate,
   regenerateInstructions = "",
+  validationError,
   onRetry,
   onRetrySave,
   onRegenerate,
@@ -62,6 +72,14 @@ export function S07Curriculum({
   onConflictReview,
   onConflictKeepMine,
   onConflictDiscardMine,
+  onRenameModuleClick,
+  onMoveModule,
+  onMoreModule,
+  onMoveLesson,
+  onAddLessonClick,
+  onEditLessonClick,
+  onAddModuleClick,
+  children,
 }: S07CurriculumProps) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const designer = user.roles.includes("designer");
@@ -127,6 +145,11 @@ export function S07Curriculum({
     <div className="screen">
       {header}
       {!designer && <ReadOnlyBanner />}
+      {designer && validationError && (
+        <Alert tone="danger" announce title="Couldn't save curriculum changes">
+          {validationError}
+        </Alert>
+      )}
       {designer && save === "error" && (
         <Alert tone="danger" announce title="Couldn't save the title of module 2">
           The connection dropped. Your edit is kept on this page; Retry sends it again.
@@ -142,16 +165,35 @@ export function S07Curriculum({
                 <h2 className="curriculum-module__title">
                   {module.title}
                   {designer && (
-                    <IconButton icon={icons.edit} label={`Rename module ${String(module.order)}`} className="curriculum-rename" />
+                    <IconButton
+                      icon={icons.edit}
+                      label={`Rename module ${String(module.order)}`}
+                      className="curriculum-rename"
+                      onClick={() => onRenameModuleClick?.(module.id)}
+                    />
                   )}
                 </h2>
                 <p className="screen-small screen-muted screen-measure">{module.summary}</p>
               </div>
               {designer && (
                 <div className="curriculum-module__tools">
-                  <IconButton icon={icons.moveUp} label={`Move module ${String(module.order)} up`} disabled={index === 0} />
-                  <IconButton icon={icons.moveDown} label={`Move module ${String(module.order)} down`} disabled={index === modules.length - 1} />
-                  <IconButton icon={icons.more} label={`More for module ${String(module.order)}: move to, delete`} />
+                  <IconButton
+                    icon={icons.moveUp}
+                    label={`Move module ${String(module.order)} up`}
+                    disabled={index === 0}
+                    onClick={() => onMoveModule?.(index, -1)}
+                  />
+                  <IconButton
+                    icon={icons.moveDown}
+                    label={`Move module ${String(module.order)} down`}
+                    disabled={index === modules.length - 1}
+                    onClick={() => onMoveModule?.(index, 1)}
+                  />
+                  <IconButton
+                    icon={icons.more}
+                    label={`More for module ${String(module.order)}: move to, delete`}
+                    onClick={() => onMoreModule?.(module.id)}
+                  />
                   <Button variant="secondary" icon={icons.regenerate} onClick={() => onRegenerate?.(module.id)}>
                     Regenerate module
                   </Button>
@@ -182,15 +224,24 @@ export function S07Curriculum({
                   </span>
                   {designer && (
                     <span className="curriculum-lesson__tools">
+                      {onEditLessonClick && (
+                        <IconButton
+                          icon={icons.edit}
+                          label={`Edit lesson ${String(module.order)}.${String(lesson.order)}`}
+                          onClick={() => { onEditLessonClick(module.id, lesson.id); }}
+                        />
+                      )}
                       <IconButton
                         icon={icons.moveUp}
                         label={`Move lesson ${String(module.order)}.${String(lesson.order)} up`}
                         disabled={lessonIndex === 0}
+                        onClick={() => onMoveLesson?.(module.id, lessonIndex, -1)}
                       />
                       <IconButton
                         icon={icons.moveDown}
                         label={`Move lesson ${String(module.order)}.${String(lesson.order)} down`}
                         disabled={lessonIndex === module.lessons.length - 1}
+                        onClick={() => onMoveLesson?.(module.id, lessonIndex, 1)}
                       />
                     </span>
                   )}
@@ -199,7 +250,7 @@ export function S07Curriculum({
             </ol>
             {designer && (
               <div className="curriculum-module__foot">
-                <Button variant="quiet" icon={icons.add}>
+                <Button variant="quiet" icon={icons.add} onClick={() => onAddLessonClick?.(module.id)}>
                   Add lesson to module {module.order}
                 </Button>
               </div>
@@ -207,6 +258,14 @@ export function S07Curriculum({
           </li>
         ))}
       </ol>
+      {designer && onAddModuleClick && (
+        <div className="screen-actions">
+          <Button variant="secondary" icon={icons.add} onClick={onAddModuleClick}>
+            Add module
+          </Button>
+        </div>
+      )}
+      {children}
 
       <Dialog
         open={Boolean(regenerate)}

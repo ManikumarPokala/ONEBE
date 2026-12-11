@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   Alert,
   Button,
@@ -27,6 +28,9 @@ export interface S08LessonEditorProps {
   save?: SaveState;
   /** A block that failed schema validation: the message shows beside it; the last valid version stays. */
   invalidBlock?: { block: "tactical_breakdowns" | "drills"; message: string };
+  validationError?: string;
+  editorSlot?: ReactNode;
+  children?: ReactNode;
   conflict?: { by: string; at: string };
   previous?: LessonOutline & { number: string };
   next?: LessonOutline & { number: string };
@@ -53,6 +57,9 @@ export function S08LessonEditor({
   sources,
   save = "saved",
   invalidBlock,
+  validationError,
+  editorSlot,
+  children,
   conflict,
   previous,
   next,
@@ -133,10 +140,16 @@ export function S08LessonEditor({
     <div className="screen">
       {header}
       {!designer && <ReadOnlyBanner />}
+      {designer && validationError && (
+        <Alert tone="danger" announce title="Validation error">
+          {validationError}
+        </Alert>
+      )}
 
       <div className="screen-columns">
         <div className="screen-stack screen-stack--loose">
           <article className="lesson-sheet" aria-label="Lesson text">
+            {editorSlot}
             <p className="lesson-objectives">
               <span className="screen-small screen-muted">Objectives</span>
               {lesson.objective_ids.map((id) => (
@@ -313,6 +326,7 @@ export function S08LessonEditor({
       >
         <p className="screen-small screen-muted">Keep mine saves your edit as a new version on top of theirs. Both versions stay in the history.</p>
       </Dialog>
+      {children}
     </div>
   );
 }
