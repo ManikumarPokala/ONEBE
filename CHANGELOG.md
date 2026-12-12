@@ -7,7 +7,8 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
-- Phase 6.3 Export UI, Admin Settings UI, Error/Access Screens, and Full Navigation & Accessibility Audit (`apps/web/`, `E03-S02`, `E03-S03`, `E14-S04`, `E20-S01`–`E20-S04`):
+- Phase 6 completion delivery report (`docs/delivery/sprints/PHASE_6_REPORT.md`), STRIDE security threat model (`docs/SECURITY.md`, `E03-S06`), and synchronized documentation (`README.md`, `docs/UI_UX_GUIDELINES.md`, `docs/delivery/TRACEABILITY.md`, `docs/delivery/BLOCKERS.md`).
+- Phase 6.3 Export UI, Admin Settings UI, Error/Access Screens, and Full Navigation & Accessibility Audit (`apps/web/`, `E03-S02`, `E03-S03`, `E14-S02`, `E20-S01`–`E20-S04`):
   - Extended `apps/web/src/api.ts` with Phase 6 export history/download (`listCourseExports`, `resolveExportDownloadUrl`), Admin user & audit log (`listUsers`, `inviteUser`, `updateUser`, `listAuditLogs`), game pack availability (`listAllGamePacks`, `setGamePackEnabled`), and self-hosted model/cost endpoints (`getModelSettings`, `updateModelSettings`, `getCostSummary`).
   - Upgraded `apps/web/src/pages/ExportPage.tsx` (`S14` + `G4` export history, approval-gate empty state, package contents breakdown, checksum/size/expiry details, and working `Download ZIP` link).
   - Implemented `apps/web/src/pages/SettingsPage.tsx` (`S16` Users & Audit log with invite/manage dialogs and cursor-paginated action filter, `S17` Game pack enable/disable toggles, `S18` Monthly budget `Meter`, course cost breakdown, active open-weight model stack, and self-hosted config form with `S22AccessDenied` guard) and added global Admin `Settings` nav in `apps/web/src/pages/ShellLayout.tsx`.

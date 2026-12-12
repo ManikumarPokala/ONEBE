@@ -24,6 +24,8 @@ Every migration is verified in CI (`apps/api/tests/test_db_integration.py`) agai
 | `0001_initial_schema` | The nine domain tables below |
 | `0002_workflow_engine` | Step-engine columns on `runs` and `run_steps` (ADR 0004 implementation notes) and the Procrastinate 3.12.0 job-queue schema (section 10) |
 | `0003_export_jobs` | `export_jobs` table for domain-review approval gating and export tracking (`E10-S03`, `E14-S01`) |
+| `0004_media_assets` | `storyboard_scenes` and `media_assets` catalog tables (`E11`, `E12`, `E13`) |
+| `0005_phase6_export_and_settings` | Export artifact metadata columns (`storage_key`, `size_bytes`, `sha256`, `manifest_summary`, `error`) on `export_jobs`, plus `game_pack_overrides` and `platform_settings` (`E14`, `E20`) |
 
 ## Tables (`0001_initial_schema`)
 

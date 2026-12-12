@@ -24,16 +24,16 @@ Every v1 screen in PRD §10 has an ID used across the designs, tests and code. R
 | S11 | Asset library | `/assets` | all | `listAssets`, `listCourseAssets`, `assetContentUrl` (live in Phase 5) | E16-S06, E13 |
 | S12 | QA and review | `/courses/:id/review` | reviewer decides; designer responds; others read | `getQaReport`, `submitReview` | E10-S01, E10-S02, E10-S04 |
 | S13 | Course preview (lessons and assessments; media files via S10/S11) | `/courses/:id/preview` | all | `getCourse`, `getLesson`, `listAssessmentItems` (media previews live in S10/S11) | E16-S06, E13-S06 |
-| S14 | Export (package contents, start, download) | `/courses/:id/export` | designer starts; reviewer, admin and viewer download | `startExport`, `getExport` | E14-S01, E14-S02 |
+| S14 | Export (package contents, start, download, history) | `/courses/:id/export` | designer starts; reviewer, admin and viewer download | `listCourseExports`, `startExport`, `getExport`, `resolveExportDownloadUrl` (live in Phase 6) | E14-S01, E14-S02, E14-S03 |
 | S15 | Generation history | `/courses/:id/history` and `/history` | all | `listRuns`, `getRun` | E16-S06, E06-S05 |
-| S16 | Settings: users and audit log | `/settings/users` | admin | planned (Phase 3) | E20-S01, E03-S03 |
-| S17 | Settings: game packs | `/settings/game-packs` | admin | `listGamePacks`; management planned | E20-S02, E04 |
-| S18 | Settings: models and cost | `/settings/models` | admin | planned | E20-S03, E20-S04 |
+| S16 | Settings: users and audit log | `/settings` and `/settings/users` | admin | `listUsers`, `inviteUser`, `updateUser`, `listAuditLogs` (live in Phase 6) | E20-S01, E03-S03 |
+| S17 | Settings: game packs | `/settings/game-packs` | admin | `listAllGamePacks`, `setGamePackEnabled`, `getCostSummary` (live in Phase 6) | E20-S02, E04 |
+| S18 | Settings: models and cost | `/settings/models` | admin | `getModelSettings`, `updateModelSettings`, `getCostSummary` (live in Phase 6) | E20-S03, E20-S04 |
 | S19 | Review list (part of "QA and review") | `/review` | reviewer | `listCourses` filtered by status `in_review` (gap G2) | E10-S04, E10-S02 |
-| S20 | Error and recovery states | in place on every screen, plus `/error` | all | n/a | E16-S07 |
-| S21 | Not found | any unknown route | all | n/a | E16-S07 |
-| S22 | Access denied | in place, when a role may not open a screen | all | n/a | E16-S07 |
-| S23 | Account not allowed | `/sign-in?error=not-allowed` | Google accounts not on the allow-list | auth | E03-S01 |
+| S20 | Error and recovery states | in place on every screen + `RouteErrorBoundary` / session fallback | all | n/a (live in Phase 6) | E16-S07 |
+| S21 | Not found | any unknown route (`*`) | all | n/a | E16-S07 |
+| S22 | Access denied | in place + `/access-denied`, when a role may not open a screen | all | n/a (live in Phase 6) | E16-S07 |
+| S23 | Account not allowed | `/account-not-allowed` | Google accounts not on the allow-list | auth (live in Phase 6) | E03-S01 |
 
 Notes:
 - **S04, S06 and S19 are not separate screens in PRD §10, but the flow needs them.** S04 is the PRD §4 step "shows its inferences for editing before full generation". S06 is the course's landing page that ties the course screens together. S19 is the list view of the PRD's "QA and review" screen, so reviewers can find work. They add no new capability.
@@ -68,7 +68,7 @@ A left navigation with icons and labels from 1024 px. Between 768 and 1023 px (t
 | Courses | S02 Dashboard | all |
 | Review | S19 | reviewer |
 | Assets | S11 (all courses) | all |
-| History | S15 (all runs; course history works today, the all-courses view needs gap G1) | all |
+| History | S15 (all runs and per-course history) | all |
 | Settings | S16, S17, S18 (tabs) | admin |
 
 The top bar holds the ONEBE horizontal lockup (home link to S02; design/brand/README.md), a primary **New course** button (designer only, goes to S03) and the account menu (name, roles, sign out). A person with several roles sees the union of their items (USER_RESEARCH A8).
@@ -151,7 +151,7 @@ For every screen: how people arrive, the one primary next step, and how they lea
 | S11 | Global nav Assets | **Preview** an asset (`Dialog` modal); open its parent (`Video workspace`, course) | Global nav; course links |
 | S12 | Course nav; S19; S06 status banner | Reviewer: **Approve**, **Request changes** or **Reject**. Designer: open each issue's location, then **Send for review** (gap G7) | Breadcrumb → S06 |
 | S13 | Course nav; S06; S08 **Preview lesson**; S11 **Preview** | Next or previous lesson; **Back to editing** (designer) opens S08 for the lesson being previewed | Breadcrumb → S06 |
-| S14 | Course nav; S06 when approved or exported | Review the package contents, **Start export**, then **Download ZIP**. Returning later needs gap G4 | Breadcrumb → S06 |
+| S14 | Course nav; S06 when approved or exported | Review the package contents, **Start export**, then **Download ZIP** or inspect past exports in the history table | Breadcrumb → S06 |
 | S15 | Global nav History; course nav | Open a run (S05) | Breadcrumb; global nav |
 | S16–S18 | Settings nav (admin) | Invite user / enable pack / review cost | Settings tabs; global nav |
 | S23 | Google sign-in with an account not on the allow-list | **Sign in with a different account** | S01 |
@@ -208,7 +208,7 @@ S05 shows a failed step with a plain reason → **Resume** (retries only the fai
 S02 → Settings → S16 **Invite user** (email and roles) → confirmation → S17 enable a game pack, see its patch version → S18 cost this month against budget.
 
 **J6 Viewer: preview a course and download its export.**
-S02 → S06 (read-only banner) → S13 Preview → back to S06 → S14 **Download ZIP** for an exported course (Q-6 default; needs gap G4 to find the export after it was made).
+S02 → S06 (read-only banner) → S13 Preview → back to S06 → S14 **Download ZIP** for an exported course (Q-6 default; past exports listed in S14 export history).
 
 ```mermaid
 flowchart LR
@@ -227,7 +227,7 @@ These journeys need API operations that `contracts/openapi.yaml` 0.1.1 does not 
 | G1 | S15 all-courses history (`/history`) | `listRuns` is per course only | Phase 3 (E16-S06) | The global **History** item lists courses with a link to each course's history |
 | G2 | S19 review list | `listCourses` has no `status` filter | Phase 4 (E10-S04) | Load every page of `listCourses` and filter in the browser. Acceptable while a team of under 25 people has at most a few hundred courses; the filter replaces it in Phase 4 |
 | G3 | **Resume** after a failed run (S05, J4) | No resume operation; `startGeneration` takes only `stage` | Phase 3 (E06-S01, E06-S02) | Not built before the operation exists |
-| G4 | Download an export later (S14, J6) | No operation lists a course's exports, and `getExport` needs the id from `startExport` | Phase 6 (E14-S01) | Not built before the operation exists |
+| G4 | Download an export later (S14, J6) | No operation lists a course's exports, and `getExport` needs the id from `startExport` | Closed in Phase 6 (#56 `fc1231a`, `0.7.0-draft`, #58 `f6f1c4b`) | `GET /api/v1/courses/{course_id}/exports` populates S14 Export history directly |
 | G5 | Per-lesson review and the self-approval marker (S12, J2) | `submitReview` is course-level; no course creator or `started_by` fields | Phase 4 (E10-S02), Phase 3 for the creator fields | Course-level review only |
 | G6 | Edit the seven inputs after creating the draft (S04) | `CourseEdit` excludes `input` | Phase 3 (E05-S02): allow input edits while the status is `draft` | **View inputs** read-only |
 | G7 | **Send for review** after changes are requested (S12, J1) | Nothing moves a course from `changes_requested` back to `in_review` | Phase 4 (E10-S02) | Not built before the operation exists |
@@ -269,7 +269,7 @@ Every screen designs and implements four states (PRD §10, E16-S03). Shared patt
 - **Regeneration always states its scope** before it starts. The previous version stays in the version history.
 - **Read-only is explicit.** Read-only views show a banner ("You're viewing this course read-only") instead of disabled form fields everywhere.
 - **Keyboard first.** Every action is reachable by keyboard, in a logical tab order. A skip link goes to the main content. Dialogs trap focus and return it to the trigger. Keyboard-only journeys J1–J6 pass end to end (E16-S04).
-- **Accessibility.** WCAG 2.2 AA (PRD §10): focus visible and not obscured, targets at least 24×24 px, AA contrast, no meaning by colour alone, motion reduced when the user asks. Every drag interaction (reordering modules, lessons or assessment items; scene order is set by the storyboard and is not reorderable in the contract) has a single-pointer alternative: **Move up** and **Move down** buttons and a "Move to…" menu (SC 2.5.7). Automated axe checks run on every screen in the e2e suite; today they cover S01, the authenticated home page and S21. Full rules: `docs/DESIGN_SYSTEM.md` (Phase 2, deliverable 4).
+- **Accessibility.** WCAG 2.2 AA (PRD §10): focus visible and not obscured, targets at least 24×24 px, AA contrast, no meaning by colour alone, motion reduced when the user asks. Every drag interaction (reordering modules, lessons or assessment items; scene order is set by the storyboard and is not reorderable in the contract) has a single-pointer alternative: **Move up** and **Move down** buttons and a "Move to…" menu (SC 2.5.7). Automated axe checks run in CI on Playwright component catalogue stories (`catalogue/a11y.spec.ts`) and across live application routes at desktop (`1280x800`) and tablet (`768x1024`) viewports in the Playwright E2E suite (`phase6-export-settings-journey.spec.ts`). Full rules: `docs/DESIGN_SYSTEM.md` (Phase 2, deliverable 4).
 - **Responsive.** Every screen works from 768 px wide upwards. Below 1024 px the navigation moves into the **Menu** drawer described in 2.1, always with visible labels.
 
 ## 7. Wording
