@@ -191,3 +191,61 @@
     grid-template-columns: 1fr;
   }
 }
+
+.p5-qa-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(var(--onebe-layout-catalogue-tile-min), 1fr));
+  gap: var(--onebe-space-12);
+}
+
+.p5-qa-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--onebe-space-8);
+  padding: var(--onebe-space-12);
+  border: 1px solid var(--onebe-color-border-subtle);
+  border-radius: var(--onebe-radius-md);
+  background: var(--onebe-color-bg-surface);
+}
+
+.p5-qa-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--onebe-space-8);
+  flex-wrap: wrap;
+}
+
+.p5-qa-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--onebe-space-2) var(--onebe-space-8);
+  border-radius: var(--onebe-radius-pill);
+  font-size: var(--onebe-font-style-caption-font-size);
+  line-height: var(--onebe-font-style-caption-line-height);
+  font-weight: var(--onebe-font-weight-semibold);
+}
+
+.p5-qa-badge--pass {
+  background: var(--onebe-color-bg-success);
+  color: var(--onebe-color-text-success);
+}
+
+.p5-qa-badge--fail {
+  background: var(--onebe-color-bg-danger);
+  color: var(--onebe-color-text-danger);
+}
+
+.p5-qa-badge--pending {
+  background: var(--onebe-color-bg-warning);
+  color: var(--onebe-color-text-warning);
+}
+
+.p5-scene-live-frame {
+  width: 100%;
+  max-height: 28rem;
+  object-fit: contain;
+  border-radius: var(--onebe-radius-md);
+  border: 1px solid var(--onebe-color-border-subtle);
+  background: var(--onebe-color-bg-app);
+}

@@ -698,6 +698,7 @@ def verify_mp4_audio_and_subtitles(
                 "-nostdin",
                 "-i",
                 str(mp4_path),
+                "-vn",
                 "-af",
                 "ebur128=peak=true",
                 "-f",

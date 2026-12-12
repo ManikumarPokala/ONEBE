@@ -28,6 +28,10 @@ class ProduceMediaIn(BaseModel):
     narration_volume: float = Field(default=1.0, ge=0.25, le=1.5)
     music_enabled: bool = False
     music_volume: float = Field(default=0.18, ge=0.05, le=0.5)
+    visual_style: str = Field(default="auto", min_length=2, max_length=40, pattern=r"^[a-z0-9_]+$")
+    export_profile: str = Field(
+        default="hd_landscape", min_length=2, max_length=40, pattern=r"^[a-z0-9_]+$"
+    )
 
 
 class PreviewNarrationIn(BaseModel):
@@ -46,6 +50,46 @@ def list_media_voices(
     media: Annotated[MediaService, Depends(get_media_service)],
 ) -> dict[str, Any]:
     return media.get_voice_catalog()
+
+
+@router.get("/media/styles", response_model=dict[str, Any])
+def list_media_styles(
+    _: Annotated[User, Depends(require_roles(*ALL_ROLES))],
+    media: Annotated[MediaService, Depends(get_media_service)],
+) -> dict[str, Any]:
+    return media.get_visual_catalog()
+
+
+@router.get("/courses/{course_id}/scenes/{scene_id}/preview")
+def preview_scene_frame(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    scene_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    _: Annotated[User, Depends(require_roles(*ALL_ROLES))],
+    media: Annotated[MediaService, Depends(get_media_service)],
+    visual_style: Annotated[
+        str, Query(min_length=2, max_length=40, pattern=r"^[a-z0-9_]+$")
+    ] = "auto",
+    export_profile: Annotated[
+        str, Query(min_length=2, max_length=40, pattern=r"^[a-z0-9_]+$")
+    ] = "hd_landscape",
+    v: Annotated[int | None, Query(ge=1)] = None,
+) -> Response:
+    del v
+    png_bytes, resolved_style, resolved_profile = media.render_scene_preview(
+        course_id,
+        scene_id,
+        visual_style=visual_style,
+        export_profile=export_profile,
+    )
+    return Response(
+        content=png_bytes,
+        media_type="image/png",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Onebe-Visual-Style": resolved_style,
+            "X-Onebe-Export-Profile": resolved_profile,
+        },
+    )
 
 
 @router.post(
@@ -136,6 +180,8 @@ def produce_media(
         scene_ids=req.scene_ids,
         reuse_clips=req.reuse_clips,
         audio_options=audio_options,
+        visual_style=req.visual_style,
+        export_profile=req.export_profile,
     )
 
 
