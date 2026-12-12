@@ -7,6 +7,10 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added / Changed
+- Lesson video multi-scene renderer, eSpeak NG narration, 48 kHz audio, and embedded subtitles (`fix/lesson-video-renderer-and-speech`):
+  - Added native 1920×1080 ONEBE-branded Pillow storyboard scene renderer (`apps/api/src/onebe_api/scene_renderer.py`) covering all 7 `storyboard-scene.schema.json` visual kinds (`title_card`, `bullet_points`, `tactical_map`, `diagram`, `chart`, `comparison`, `callout`), synchronized caption overlays, progress indicator, and `1280x720` thumbnails (`Pillow 13.0.0`, `MIT-CMU`).
+  - Replaced the static poster + droning sine-wave hum in `apps/api/src/onebe_api/media_service.py` with FFmpeg `concat` multi-scene frame assembly, local `eSpeak NG` (`espeak-ng`) English speech synthesis (`GPL-3.0-or-later` subprocess under `Q-10`, keeping neural TTS weights out per `B-007`), `48000 Hz` mono AAC (`loudnorm=... ,aresample=48000 -ar 48000 -ac 1`), and embedded `mov_text` English subtitle tracks (`-c:s mov_text`).
+  - Added `espeak-ng` and bundled `design/brand/fonts` into `apps/api/Dockerfile` and `.github/workflows/ci.yml`, updated `docs/THIRD_PARTY_LICENSES.md`, aligned `admin_settings.py` / `VideoWorkspacePage.tsx` copy, and added multi-scene/audio/subtitle verification in `test_phase5_media_api.py` and `test_phase6_export.py`.
 - Post-Phase-7 audit, UI/API copy alignment, and release readiness deliverables (`fix/post-phase7-audit-ui-alignment`, `E19-S08`, `E20-S03`):
   - Added `docs/delivery/POST_PHASE_7_AUDIT.md` and `docs/delivery/RELEASE_READINESS_CHECKLIST.md` separating `Implemented`, `Tested`, `Integrated`, `Staging verified`, and `Production verified` status honestly across Phases 1–7 and all 20 application modules.
   - Updated `apps/web/src/pages/VideoWorkspacePage.tsx`, `apps/api/src/onebe_api/admin_settings.py`, and `apps/web/src/pages/SettingsPage.tsx` so runtime capabilities (`FFmpeg` poster MP4 assembly, placeholder cadence WAV vs standalone `services/media`, and startup `ONEBE_MODEL_*` routing) are accurately communicated.

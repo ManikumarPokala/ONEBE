@@ -260,18 +260,21 @@ class AdminSettingsService:
             },
             {
                 "role": "Video & motion graphics",
-                "name": "FFmpeg 1080p assembly (Manim CE standalone in services/media)",
-                "model_id": "ffmpeg-poster-v1 / manim-ce",
-                "licence": "MIT / GPL-2.0+ (self-hosted)",
+                "name": (
+                    "Multi-scene 1080p Pillow + FFmpeg assembly "
+                    "(Manim CE standalone in services/media)"
+                ),
+                "model_id": "pillow-ffmpeg-1080p / manim-ce",
+                "licence": "MIT-CMU / GPL-2.0+ (self-hosted)",
             },
             {
                 "role": "Narration TTS (pluggable)",
                 "name": (
-                    "Placeholder cadence WAV (Kokoro/Piper adapters in services/media; "
-                    "pending B-007)"
+                    "eSpeak NG speech synthesis / cadence fallback "
+                    "(Kokoro/Piper in services/media; pending B-007)"
                 ),
-                "model_id": "cadence-placeholder-v1",
-                "licence": "Apache 2.0 / MIT",
+                "model_id": "espeak-ng / pending-b007",
+                "licence": "GPL-3.0+ (subprocess) / Apache 2.0",
             },
         ]
 
