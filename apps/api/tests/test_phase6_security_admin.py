@@ -366,6 +366,8 @@ def test_deployed_mode_model_settings_enforcement() -> None:
     admin_svc = app.state.admin_settings
     initial = admin_svc.get_model_settings()
     assert initial["models_in_use"][0]["model_id"] == "unconfigured"
+    assert "FFmpeg 1080p assembly" in initial["models_in_use"][1]["name"]
+    assert "Placeholder cadence WAV" in initial["models_in_use"][2]["name"]
 
     for bad_style in (ModelApiStyle.FAKE, ModelApiStyle.OLLAMA):
         with pytest.raises(HTTPException) as exc_info:

@@ -7,6 +7,17 @@ import type { AssessmentItem, Course, Lesson, LoadState, User } from "../types";
 import "../screens.css";
 import "./S13CoursePreview.css";
 
+export interface S13MediaPreview {
+  videoUrl?: string;
+  posterUrl?: string;
+  vttUrl?: string;
+  videoTitle?: string;
+  diagramUrl?: string;
+  diagramTitle?: string;
+  videoWorkspaceTo: string;
+  exportTo: string;
+}
+
 export interface S13CoursePreviewProps {
   user: User;
   state: LoadState;
@@ -17,6 +28,8 @@ export interface S13CoursePreviewProps {
   sources: readonly { id: string; title: string }[];
   /** This lesson's assessment items (`listAssessmentItems`, filtered by lesson). */
   items: readonly AssessmentItem[];
+  /** Optional live media links resolved from GET /api/v1/courses/{id}/assets. */
+  mediaPreview?: S13MediaPreview;
   onRetry?: () => void;
 }
 
@@ -31,7 +44,18 @@ interface MediaSlot {
  * contents beside it and previous and next lesson below. Until media files can be shown (gap G11),
  * each media slot is a placeholder that names what will appear and when, never a broken embed.
  */
-export function S13CoursePreview({ user, state, course, lesson, sources, items, onRetry }: S13CoursePreviewProps) {
+const EMPTY_WEBVTT_DATA_URI = "data:text/vtt;charset=utf-8,WEBVTT%0A";
+
+export function S13CoursePreview({
+  user,
+  state,
+  course,
+  lesson,
+  sources,
+  items,
+  mediaPreview,
+  onRetry,
+}: S13CoursePreviewProps) {
   const designer = user.roles.includes("designer");
   const base = `/courses/${course.id}`;
   const title = course.frame?.title ?? course.input.topic;
@@ -152,12 +176,54 @@ export function S13CoursePreview({ user, state, course, lesson, sources, items, 
               </ul>
             </header>
 
-            <MediaPlaceholder
-              icon="video"
-              title="Lesson video"
-              detail={`About ${String(course.plan?.media_plan.target_video_minutes ?? 3)} minutes, with narration and subtitles.`}
-              wide
-            />
+            {mediaPreview ? (
+              mediaPreview.videoUrl ? (
+                <div className="preview-video-block">
+                  <div className="preview-video-frame">
+                    <video
+                      className="preview-video-player"
+                      controls
+                      preload="metadata"
+                      src={mediaPreview.videoUrl}
+                      poster={mediaPreview.posterUrl}
+                      aria-label={mediaPreview.videoTitle ?? `${lesson.title} video`}
+                    >
+                      <track
+                        kind="captions"
+                        srcLang="en"
+                        label={mediaPreview.vttUrl ? "English" : "English (captions pending)"}
+                        src={mediaPreview.vttUrl ?? EMPTY_WEBVTT_DATA_URI}
+                        default
+                      />
+                    </video>
+                  </div>
+                  <div className="screen-actions">
+                    <LinkButton to={mediaPreview.videoWorkspaceTo} variant="secondary" icon={icons.video}>
+                      Open Video workspace
+                    </LinkButton>
+                  </div>
+                </div>
+              ) : (
+                <div className="preview-placeholder preview-placeholder--wide">
+                  <Icon icon={icons.video} size="lg" />
+                  <p className="screen-strong">Lesson video</p>
+                  <p className="screen-small screen-muted">
+                    Not generated yet. Open Video workspace to generate this lesson&apos;s storyboard, captions,
+                    diagrams, and 1080p MP4.
+                  </p>
+                  <LinkButton to={mediaPreview.videoWorkspaceTo} variant="secondary" icon={icons.video}>
+                    Open Video workspace
+                  </LinkButton>
+                </div>
+              )
+            ) : (
+              <MediaPlaceholder
+                icon="video"
+                title="Lesson video"
+                detail={`About ${String(course.plan?.media_plan.target_video_minutes ?? 3)} minutes, with narration and subtitles.`}
+                wide
+              />
+            )}
 
             <Prose text={lesson.explanation} headingLevel={3} />
 
@@ -205,11 +271,61 @@ export function S13CoursePreview({ user, state, course, lesson, sources, items, 
               <h3 id="preview-media-title" className="screen-subhead">
                 Also with this lesson
               </h3>
-              <div className="preview-media__grid">
-                {mediaSlots.map((slot) => (
-                  <MediaPlaceholder key={slot.title} {...slot} />
-                ))}
-              </div>
+              {mediaPreview ? (
+                <div className="preview-media__grid">
+                  <div className="preview-placeholder">
+                    <Icon icon={icons.slides} size="md" />
+                    <p className="screen-strong">Module slide deck</p>
+                    <p className="screen-small screen-muted">
+                      Packaged as PPTX and PDF inside the approved course Export ZIP.
+                    </p>
+                    <LinkButton to={mediaPreview.exportTo} variant="quiet" icon={icons.download}>
+                      Open Export
+                    </LinkButton>
+                  </div>
+                  <div className="preview-placeholder">
+                    <Icon icon={icons.handout} size="md" />
+                    <p className="screen-strong">Lesson handout</p>
+                    <p className="screen-small screen-muted">
+                      Packaged as a printable multi-page PDF inside the approved course Export ZIP.
+                    </p>
+                    <LinkButton to={mediaPreview.exportTo} variant="quiet" icon={icons.download}>
+                      Open Export
+                    </LinkButton>
+                  </div>
+                  <div className="preview-placeholder">
+                    <Icon icon={icons.diagram} size="md" />
+                    <p className="screen-strong">Diagrams</p>
+                    {mediaPreview.diagramUrl ? (
+                      <>
+                        <img
+                          className="preview-diagram-img"
+                          src={mediaPreview.diagramUrl}
+                          alt={mediaPreview.diagramTitle ?? `${lesson.title} diagram`}
+                        />
+                        <LinkButton to={mediaPreview.videoWorkspaceTo} variant="quiet" icon={icons.video}>
+                          Open Video workspace
+                        </LinkButton>
+                      </>
+                    ) : (
+                      <>
+                        <p className="screen-small screen-muted">
+                          Generated alongside the lesson storyboard in Video workspace.
+                        </p>
+                        <LinkButton to={mediaPreview.videoWorkspaceTo} variant="quiet" icon={icons.video}>
+                          Open Video workspace
+                        </LinkButton>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="preview-media__grid">
+                  {mediaSlots.map((slot) => (
+                    <MediaPlaceholder key={slot.title} {...slot} />
+                  ))}
+                </div>
+              )}
             </section>
 
             {items.length > 0 && (

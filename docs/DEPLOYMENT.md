@@ -55,7 +55,8 @@ python3 scripts/check_infra_policies.py
 3. **Seed Initial Admin User:** `onebe-${ENV}-database-url` uses Cloud SQL's Unix socket (`?host=/cloudsql/<sql_connection_name>`), which resolves inside Cloud Run containers (`cloud_run.tf`). From a workstation, start `cloud-sql-proxy` on TCP `127.0.0.1:5432` (or mount `/cloudsql`) and pass a TCP proxy DSN, or run via Cloud Run Job override:
    ```sh
    cloud-sql-proxy --port=5432 "<sql_connection_name>" &
-   ONEBE_DATABASE_URL="postgresql+psycopg://onebe:<DB_PASS>@127.0.0.1:5432/onebe" \
+   # Password from: gcloud secrets versions access latest --secret=onebe-${ENV}-db-password
+   ONEBE_DATABASE_URL="postgresql+psycopg://onebe_app:<DB_PASS>@127.0.0.1:5432/onebe" \
      uv run --directory apps/api python -m onebe_api.cli seed-admin \
        --email "<admin-email>" --name "<Admin Name>"
    ```

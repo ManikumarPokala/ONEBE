@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router";
 
-import { api, type User } from "../api";
+import { api, ApiError, type User } from "../api";
 import { Alert } from "../components/Alert/Alert";
 import { LinkButton } from "../components/Button/LinkButton";
 import { icons } from "../components/icons";
 import { PageHeader } from "../components/PageHeader/PageHeader";
-import { S13CoursePreview } from "../screens/S13CoursePreview/S13CoursePreview";
+import { S13CoursePreview, type S13MediaPreview } from "../screens/S13CoursePreview/S13CoursePreview";
 import { emptyCoursePlaceholder, placeholderLesson, useCourseBase } from "./courseHelpers";
 import "./Phase6Pages.css";
 import { ShellLayout } from "./ShellLayout";
@@ -47,6 +47,13 @@ export function PreviewPage({ user }: { user: User }) {
     enabled: Boolean(courseId && resolvedLessonId),
   });
 
+  const assetsQuery = useQuery({
+    queryKey: ["course-assets", courseId],
+    queryFn: () => api.listCourseAssets(courseId),
+    enabled: Boolean(courseId && resolvedLessonId),
+    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 1,
+  });
+
   if (courseQuery.isSuccess && !resolvedLessonId) {
     const title = course.frame?.title ?? course.input.topic;
     return (
@@ -75,6 +82,23 @@ export function PreviewPage({ user }: { user: User }) {
 
   const sources = (packDetailQuery.data?.knowledge_base ?? []).map(({ id, title }) => ({ id, title }));
   const lessonItems = (itemsQuery.data ?? []).filter((item) => item.lesson_id === resolvedLessonId);
+  const lessonAssets = (assetsQuery.data ?? []).filter((asset) => asset.lesson_id === resolvedLessonId);
+  const videoAsset = lessonAssets.find((asset) => asset.kind === "video_mp4");
+  const posterAsset = lessonAssets.find((asset) => asset.kind === "thumbnail_lesson");
+  const vttAsset = lessonAssets.find((asset) => asset.kind === "subtitles_vtt");
+  const diagramAsset = lessonAssets.find((asset) => asset.kind === "diagram_svg");
+  const mediaPreview: S13MediaPreview | undefined = resolvedLessonId
+    ? {
+        videoUrl: videoAsset ? api.resolveAssetContentUrl(videoAsset) : undefined,
+        posterUrl: posterAsset ? api.resolveAssetContentUrl(posterAsset) : undefined,
+        vttUrl: vttAsset ? api.resolveAssetContentUrl(vttAsset) : undefined,
+        videoTitle: videoAsset?.title,
+        diagramUrl: diagramAsset ? api.resolveAssetContentUrl(diagramAsset) : undefined,
+        diagramTitle: diagramAsset?.title,
+        videoWorkspaceTo: `/courses/${courseId}/lessons/${resolvedLessonId}/video`,
+        exportTo: `/courses/${courseId}/export`,
+      }
+    : undefined;
 
   const waitingForLesson = Boolean(resolvedLessonId) && (lessonQuery.isPending || packDetailQuery.isPending);
   const loadState =
@@ -94,6 +118,7 @@ export function PreviewPage({ user }: { user: User }) {
           lesson={lessonQuery.data ?? placeholderLesson(courseId, resolvedLessonId)}
           sources={sources}
           items={lessonItems}
+          mediaPreview={mediaPreview}
           onRetry={() => {
             void courseQuery.refetch();
             if (resolvedLessonId) void lessonQuery.refetch();
