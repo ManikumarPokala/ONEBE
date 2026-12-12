@@ -247,6 +247,91 @@ const SAMPLE_ASSETS: MediaAsset[] = [
   },
 ];
 
+const SAMPLE_STYLES_CATALOG = {
+  default_visual_style: "auto",
+  default_export_profile: "hd_landscape",
+  visual_styles: [
+    {
+      id: "editorial_clean",
+      name: "Editorial Clean (ONEBE)",
+      subject_family: "General & Professional Education",
+      description: "Refined daylight editorial palette.",
+      is_dark: false,
+      transition_style: "dissolve",
+      accent_primary: "#0D6A57",
+      accent_secondary: "#D97706",
+    },
+    {
+      id: "programming_studio",
+      name: "Programming & Systems Studio",
+      subject_family: "Programming & Software Engineering",
+      description: "Dark IDE canvas with code panels.",
+      is_dark: true,
+      transition_style: "slide_left",
+      accent_primary: "#38BDF8",
+      accent_secondary: "#34D399",
+    },
+    {
+      id: "gaming_tactical",
+      name: "Tactical Esports HUD",
+      subject_family: "Gaming & Competitive Strategy",
+      description: "High-contrast tactical HUD grid.",
+      is_dark: true,
+      transition_style: "wipe_left",
+      accent_primary: "#10B981",
+      accent_secondary: "#F59E0B",
+    },
+  ],
+  export_profiles: [
+    {
+      id: "hd_landscape",
+      name: "Full HD 1080p (16:9)",
+      description: "Standard 1920x1080 MP4.",
+      width: 1920,
+      height: 1080,
+      aspect_ratio: "16:9",
+      orientation: "landscape",
+      fps: 30,
+      video_codec: "libx264",
+      audio_codec: "aac",
+      audio_bitrate: "192k",
+      tier: "standard",
+    },
+    {
+      id: "portrait_short",
+      name: "Portrait 1080x1920 (9:16)",
+      description: "Vertical mobile-first layout.",
+      width: 1080,
+      height: 1920,
+      aspect_ratio: "9:16",
+      orientation: "portrait",
+      fps: 30,
+      video_codec: "libx264",
+      audio_codec: "aac",
+      audio_bitrate: "192k",
+      tier: "standard",
+    },
+  ],
+};
+
+const SAMPLE_QUALITY_REPORT = {
+  standard_version: "ONEBE-STD-VID-001@1.0.0",
+  technical_status: "passed" as const,
+  automated_checks: {
+    video: { passed: true, issues: [] },
+    audio: { passed: true, issues: [] },
+    subtitles: { passed: true, issues: [] },
+    visual_quality: { passed: true, issues: [] },
+    educational_quality: { passed: true, issues: [] },
+  },
+  human_review: {
+    status: "pending_human_review",
+    automated_cannot_certify: true,
+    note: "Automated validation checks technical integrity only. Human review is required.",
+    checklist: [],
+  },
+};
+
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -293,6 +378,9 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
 
       if (url === "/api/v1/auth/session") return Promise.resolve(jsonResponse(200, DESIGNER));
       if (url === "/api/v1/game-packs") return Promise.resolve(jsonResponse(200, PACKS));
+      if (url === "/api/v1/media/styles") {
+        return Promise.resolve(jsonResponse(200, SAMPLE_STYLES_CATALOG));
+      }
       if (url === "/api/v1/media/voices") {
         return Promise.resolve(
           jsonResponse(200, {
@@ -676,6 +764,9 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
       if (url === `/api/v1/courses/${COURSE_ID}/assets`) {
         return Promise.resolve(jsonResponse(200, []));
       }
+      if (url === "/api/v1/media/styles") {
+        return Promise.resolve(jsonResponse(200, SAMPLE_STYLES_CATALOG));
+      }
       if (url === "/api/v1/media/voices") {
         return Promise.resolve(
           jsonResponse(200, {
@@ -744,6 +835,11 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
               narration_enabled: true,
               music_enabled: true,
               ducking_applied: true,
+              visual_style: "gaming_tactical",
+              visual_style_auto_detected: false,
+              export_profile: "portrait_short",
+              resolution: "1080x1920",
+              quality_report: SAMPLE_QUALITY_REPORT,
             },
           }),
         );
@@ -766,6 +862,18 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
       await user.click(musicCheckbox);
       expect(screen.getByLabelText("Background music volume")).toBeEnabled();
 
+      // Visual style & export profile controls load from backend catalog
+      const styleSelect = await screen.findByLabelText("Visual style");
+      await waitFor(() => {
+        expect(styleSelect).toHaveValue("auto");
+      });
+      await user.selectOptions(styleSelect, "gaming_tactical");
+      expect(styleSelect).toHaveValue("gaming_tactical");
+
+      const profileSelect = screen.getByLabelText("Export profile");
+      await user.selectOptions(profileSelect, "portrait_short");
+      expect(profileSelect).toHaveValue("portrait_short");
+
       // Preview narration succeeds and mounts audio element
       await user.click(screen.getByRole("button", { name: "Preview narration" }));
       const previewAudio = await screen.findByLabelText("Narration voice preview");
@@ -778,7 +886,7 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
       expect(await screen.findByText("Narration preview failed")).toBeInTheDocument();
       expect(screen.getByText("Kokoro-82M weights unavailable")).toBeInTheDocument();
 
-      // Generate media forwards exact audio mix payload to backend
+      // Generate media forwards exact audio mix + visual style + export profile payload to backend
       await user.click(screen.getByRole("button", { name: "Generate media" }));
       await screen.findByText("Media produced locally");
       expect(produceBodies).toHaveLength(1);
@@ -787,8 +895,13 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
         narration_enabled: true,
         voice: "hf_alpha",
         music_enabled: true,
+        visual_style: "gaming_tactical",
+        export_profile: "portrait_short",
       });
       expect(screen.getByText("Enabled (auto-ducked)")).toBeInTheDocument();
+      expect(screen.getByLabelText("Video quality report")).toBeInTheDocument();
+      expect(screen.getByText("Technical QA: Passed")).toBeInTheDocument();
+      expect(screen.getByText("Human review: Pending")).toBeInTheDocument();
     } finally {
       createObjectUrlSpy.mockRestore();
       revokeObjectUrlSpy.mockRestore();

@@ -13,6 +13,7 @@ import {
   type SceneVisual,
   type StoryboardScene,
   type User,
+  type VideoQualityReport,
 } from "../api";
 import { Alert } from "../components/Alert/Alert";
 import { BoardSchematic } from "../components/BoardSchematic/BoardSchematic";
@@ -106,6 +107,15 @@ function parseTelemetryJson(raw: string): Partial<MediaTelemetry> {
       : {}),
     ...(typeof rec.music_enabled === "boolean" ? { music_enabled: rec.music_enabled } : {}),
     ...(typeof rec.ducking_applied === "boolean" ? { ducking_applied: rec.ducking_applied } : {}),
+    ...(typeof rec.visual_style === "string" ? { visual_style: rec.visual_style } : {}),
+    ...(typeof rec.visual_style_auto_detected === "boolean"
+      ? { visual_style_auto_detected: rec.visual_style_auto_detected }
+      : {}),
+    ...(typeof rec.export_profile === "string" ? { export_profile: rec.export_profile } : {}),
+    ...(typeof rec.resolution === "string" ? { resolution: rec.resolution } : {}),
+    ...(typeof rec.quality_report === "object" && rec.quality_report !== null
+      ? { quality_report: rec.quality_report as VideoQualityReport }
+      : {}),
   };
 }
 
@@ -441,6 +451,11 @@ function VideoWorkspaceInner({
     queryFn: () => api.listMediaVoices(),
   });
 
+  const stylesQuery = useQuery({
+    queryKey: ["media-styles"],
+    queryFn: () => api.listMediaStyles(),
+  });
+
   const [selectedSceneId, setSelectedSceneId] = useState("");
   const [narrationEnabled, setNarrationEnabled] = useState(true);
   const [selectedVoice, setSelectedVoice] = useState("");
@@ -448,6 +463,8 @@ function VideoWorkspaceInner({
   const [narrationVolume, setNarrationVolume] = useState(1.0);
   const [musicEnabled, setMusicEnabled] = useState(false);
   const [musicVolume, setMusicVolume] = useState(0.18);
+  const [selectedVisualStyle, setSelectedVisualStyle] = useState("auto");
+  const [selectedExportProfile, setSelectedExportProfile] = useState("hd_landscape");
   const [previewAudio, setPreviewAudio] = useState<{
     url: string;
     durationSeconds: number;
@@ -535,6 +552,8 @@ function VideoWorkspaceInner({
         narration_volume: narrationVolume,
         music_enabled: musicEnabled,
         music_volume: musicVolume,
+        visual_style: selectedVisualStyle,
+        export_profile: selectedExportProfile,
       }),
     onSuccess: (response) => {
       setLastProduction(response);
@@ -919,6 +938,50 @@ function VideoWorkspaceInner({
                     }}
                   />
                 </div>
+
+                <Select
+                  id="video-visual-style-select"
+                  label="Visual style"
+                  value={selectedVisualStyle}
+                  hint={
+                    stylesQuery.data?.visual_styles.find((s) => s.id === selectedVisualStyle)
+                      ?.description ??
+                    "Automatically selects a subject-appropriate theme and motion treatment."
+                  }
+                  options={[
+                    { value: "auto", label: "Auto (subject-aware)" },
+                    ...(stylesQuery.data?.visual_styles ?? []).map((styleOption) => ({
+                      value: styleOption.id,
+                      label: `${styleOption.name} — ${styleOption.subject_family}`,
+                    })),
+                  ]}
+                  onChange={(event) => {
+                    setSelectedVisualStyle(event.target.value);
+                  }}
+                />
+
+                <Select
+                  id="video-export-profile-select"
+                  label="Export profile"
+                  value={selectedExportProfile}
+                  hint={
+                    stylesQuery.data?.export_profiles.find((p) => p.id === selectedExportProfile)
+                      ?.description ??
+                    "Configurable resolution, aspect ratio, frame rate, and bitrate."
+                  }
+                  options={(stylesQuery.data?.export_profiles ?? [
+                    {
+                      id: "hd_landscape",
+                      name: "Full HD 1080p (16:9)",
+                    },
+                  ]).map((prof) => ({
+                    value: prof.id,
+                    label: prof.name,
+                  }))}
+                  onChange={(event) => {
+                    setSelectedExportProfile(event.target.value);
+                  }}
+                />
               </div>
 
               {previewAudio && (
@@ -1091,6 +1154,28 @@ function VideoWorkspaceInner({
                           },
                         ]
                       : []),
+                    ...(activeTelemetry.visual_style
+                      ? [
+                          {
+                            id: "visual-style",
+                            term: "Visual style",
+                            value: activeTelemetry.visual_style_auto_detected
+                              ? `${activeTelemetry.visual_style} (auto)`
+                              : activeTelemetry.visual_style,
+                          },
+                        ]
+                      : []),
+                    ...(activeTelemetry.export_profile
+                      ? [
+                          {
+                            id: "export-profile",
+                            term: "Export profile",
+                            value: activeTelemetry.resolution
+                              ? `${activeTelemetry.export_profile} (${activeTelemetry.resolution})`
+                              : activeTelemetry.export_profile,
+                          },
+                        ]
+                      : []),
                     ...(activeTelemetry.lexicon_terms_applied !== undefined
                       ? [
                           {
@@ -1105,6 +1190,82 @@ function VideoWorkspaceInner({
                       : []),
                   ]}
                 />
+              )}
+
+              {activeTelemetry?.quality_report && (
+                <div className="screen-stack screen-stack--tight" aria-label="Video quality report">
+                  <div className="p5-qa-card__head">
+                    <h3 className="screen-section-title">
+                      Video quality report ({activeTelemetry.quality_report.standard_version})
+                    </h3>
+                    <div className="screen-actions">
+                      <span
+                        className={`p5-qa-badge ${
+                          activeTelemetry.quality_report.technical_status === "passed"
+                            ? "p5-qa-badge--pass"
+                            : "p5-qa-badge--fail"
+                        }`}
+                      >
+                        Technical QA:{" "}
+                        {activeTelemetry.quality_report.technical_status === "passed"
+                          ? "Passed"
+                          : "Attention needed"}
+                      </span>
+                      <span className="p5-qa-badge p5-qa-badge--pending">
+                        Human review: Pending
+                      </span>
+                      <LinkButton
+                        to={`/courses/${courseId}/review`}
+                        variant="secondary"
+                        icon={icons.review}
+                      >
+                        Review & approve
+                      </LinkButton>
+                    </div>
+                  </div>
+                  <div className="p5-qa-grid">
+                    {(
+                      [
+                        ["Video", activeTelemetry.quality_report.automated_checks.video],
+                        ["Audio", activeTelemetry.quality_report.automated_checks.audio],
+                        ["Subtitles", activeTelemetry.quality_report.automated_checks.subtitles],
+                        [
+                          "Visual layout",
+                          activeTelemetry.quality_report.automated_checks.visual_quality,
+                        ],
+                        [
+                          "Educational structure",
+                          activeTelemetry.quality_report.automated_checks.educational_quality,
+                        ],
+                      ] as const
+                    ).map(([label, section]) => (
+                      <div key={label} className="p5-qa-card">
+                        <div className="p5-qa-card__head">
+                          <span className="screen-strong">{label}</span>
+                          <span
+                            className={`p5-qa-badge ${
+                              section.passed ? "p5-qa-badge--pass" : "p5-qa-badge--fail"
+                            }`}
+                          >
+                            {section.passed ? "Pass" : "Fail"}
+                          </span>
+                        </div>
+                        {section.issues.length > 0 ? (
+                          <ul className="screen-list screen-small">
+                            {section.issues.map((issue) => (
+                              <li key={issue}>{issue}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="screen-small screen-muted">No automated issues detected.</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <p className="screen-caption">
+                    {activeTelemetry.quality_report.human_review.note}
+                  </p>
+                </div>
               )}
 
               {vttAsset && (
@@ -1217,6 +1378,19 @@ function VideoWorkspaceInner({
               }
             >
               <div className="screen-stack">
+                <div className="p5-scene-rendered">
+                  <h3 className="screen-section-title">Live rendered scene preview</h3>
+                  <img
+                    className="p5-scene-live-frame"
+                    src={api.scenePreviewUrl(courseId, selectedScene.id, {
+                      visual_style: selectedVisualStyle,
+                      export_profile: selectedExportProfile,
+                      version: selectedScene.meta.version,
+                    })}
+                    alt={`Rendered preview of Scene ${String(selectedScene.order)} (${selectedVisualStyle})`}
+                  />
+                </div>
+
                 <figure className="video-preview p5-scene-preview">
                   <SceneVisualPreview visual={selectedScene.visual} />
                   <figcaption className="screen-caption">

@@ -590,6 +590,63 @@ export interface PreviewNarrationRequest {
   speed?: number;
 }
 
+export interface VisualStyleOption {
+  id: string;
+  name: string;
+  subject_family: string;
+  description: string;
+  is_dark: boolean;
+  transition_style: "dissolve" | "slide_left" | "wipe_left";
+  accent_primary: string;
+  accent_secondary: string;
+}
+
+export interface ExportProfileOption {
+  id: string;
+  name: string;
+  description: string;
+  width: number;
+  height: number;
+  aspect_ratio: string;
+  orientation: "landscape" | "portrait" | "square";
+  fps: number;
+  video_codec: string;
+  audio_codec: string;
+  audio_bitrate: string;
+  tier: "web_fast" | "standard" | "archival";
+}
+
+export interface VisualCatalogResponse {
+  default_visual_style: string;
+  default_export_profile: string;
+  visual_styles: VisualStyleOption[];
+  export_profiles: ExportProfileOption[];
+}
+
+export interface VideoQualityCheckSection {
+  passed: boolean;
+  issues: string[];
+  [key: string]: unknown;
+}
+
+export interface VideoQualityReport {
+  standard_version: string;
+  technical_status: "passed" | "failed";
+  automated_checks: {
+    video: VideoQualityCheckSection;
+    audio: VideoQualityCheckSection;
+    subtitles: VideoQualityCheckSection;
+    visual_quality: VideoQualityCheckSection;
+    educational_quality: VideoQualityCheckSection;
+  };
+  human_review: {
+    status: string;
+    automated_cannot_certify: boolean;
+    note: string;
+    checklist: { id: string; label: string; status: string }[];
+  };
+}
+
 export interface MediaTelemetry {
   tokens: number;
   gpu_seconds: number;
@@ -603,6 +660,11 @@ export interface MediaTelemetry {
   narration_enabled?: boolean;
   music_enabled?: boolean;
   ducking_applied?: boolean;
+  visual_style?: string;
+  visual_style_auto_detected?: boolean;
+  export_profile?: string;
+  resolution?: string;
+  quality_report?: VideoQualityReport | null;
 }
 
 export interface ProduceMediaRequest {
@@ -615,6 +677,8 @@ export interface ProduceMediaRequest {
   narration_volume?: number;
   music_enabled?: boolean;
   music_volume?: number;
+  visual_style?: string;
+  export_profile?: string;
 }
 
 export interface MediaProductionResponse {

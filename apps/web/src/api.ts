@@ -34,6 +34,8 @@ import type {
   SceneVisual,
   StoryboardScene,
   User,
+  VideoQualityReport,
+  VisualCatalogResponse,
   VoiceCatalogResponse,
   VoiceProfile,
 } from "./screens/types";
@@ -73,6 +75,8 @@ export type {
   SceneVisual,
   StoryboardScene,
   User,
+  VideoQualityReport,
+  VisualCatalogResponse,
   VoiceCatalogResponse,
   VoiceProfile,
 };
@@ -391,6 +395,21 @@ export const api = {
     ),
   listMediaVoices: (): Promise<VoiceCatalogResponse> =>
     request<VoiceCatalogResponse>("GET", "/api/v1/media/voices"),
+  listMediaStyles: (): Promise<VisualCatalogResponse> =>
+    request<VisualCatalogResponse>("GET", "/api/v1/media/styles"),
+  scenePreviewUrl: (
+    courseId: string,
+    sceneId: string,
+    params?: { visual_style?: string; export_profile?: string; version?: number },
+  ): string => {
+    const query = new URLSearchParams();
+    if (params?.visual_style) query.set("visual_style", params.visual_style);
+    if (params?.export_profile) query.set("export_profile", params.export_profile);
+    if (params?.version !== undefined) query.set("v", String(params.version));
+    const suffix = query.toString();
+    const base = `/api/v1/courses/${encodeURIComponent(courseId)}/scenes/${encodeURIComponent(sceneId)}/preview`;
+    return suffix ? `${base}?${suffix}` : base;
+  },
   previewNarration: async (
     courseId: string,
     body?: PreviewNarrationRequest,
