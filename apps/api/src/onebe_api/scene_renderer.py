@@ -12,6 +12,7 @@ import contextlib
 import io
 import itertools
 import math
+import threading
 from collections.abc import Mapping, Sequence
 from functools import cache
 from pathlib import Path
@@ -40,6 +41,7 @@ INFO_TINT = "#E6EEF8"
 GOLD_TINT = "#FDF6E2"
 
 FreeFont = ImageFont.FreeTypeFont | ImageFont.ImageFont
+_FONT_CACHE = threading.local()
 
 
 @cache
@@ -57,26 +59,39 @@ def _resolve_archivo_path() -> Path | None:
     return None
 
 
-@cache
 def _font(size: int, weight: int = 500) -> FreeFont:
+    cache_map: dict[tuple[int, int], FreeFont] | None = getattr(_FONT_CACHE, "fonts", None)
+    if cache_map is None:
+        cache_map = {}
+        _FONT_CACHE.fonts = cache_map
+    key = (size, weight)
+    cached = cache_map.get(key)
+    if cached is not None:
+        return cached
+    loaded: FreeFont | None = None
     font_path = _resolve_archivo_path()
     if font_path is not None:
-        loaded = ImageFont.truetype(str(font_path), size=size)
+        ttf = ImageFont.truetype(str(font_path), size=size)
         with contextlib.suppress(OSError):
-            loaded.set_variation_by_axes([float(weight), 100.0])
-        return loaded
-    for fallback in (
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-        if weight >= 600
-        else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "DejaVuSans.ttf",
-    ):
-        if Path(fallback).is_file() or fallback == "DejaVuSans.ttf":
-            try:
-                return ImageFont.truetype(fallback, size=size)
-            except OSError:
-                continue
-    return ImageFont.load_default()
+            ttf.set_variation_by_axes([float(weight), 100.0])
+        loaded = ttf
+    else:
+        for fallback in (
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+            if weight >= 600
+            else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "DejaVuSans.ttf",
+        ):
+            if Path(fallback).is_file() or fallback == "DejaVuSans.ttf":
+                try:
+                    loaded = ImageFont.truetype(fallback, size=size)
+                    break
+                except OSError:
+                    continue
+        if loaded is None:
+            loaded = ImageFont.load_default()
+    cache_map[key] = loaded
+    return loaded
 
 
 def _text_size(draw: ImageDraw.ImageDraw, text: str, font: FreeFont) -> tuple[float, float]:
@@ -910,7 +925,7 @@ def render_scene_frame(
     _draw_caption_overlay(draw, caption_text, progress=progress)
 
     buf = io.BytesIO()
-    image.save(buf, format="PNG", optimize=True)
+    image.save(buf, format="PNG", compress_level=1)
     return buf.getvalue()
 
 
@@ -933,5 +948,5 @@ def render_branded_thumbnail(
         height=height,
     )
     buf = io.BytesIO()
-    image.save(buf, format="PNG", optimize=True)
+    image.save(buf, format="PNG", compress_level=1)
     return buf.getvalue()
