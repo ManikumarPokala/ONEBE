@@ -1,0 +1,98 @@
+name: Deploy Staging
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    name: Build and deploy to GCP staging
+    # Hard Stop 2 guard: skips cleanly with zero cloud calls until staging GCP vars are configured.
+    if: vars.GCP_PROJECT_ID_STAGING != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID_STAGING }}
+      GCP_REGION: ${{ vars.GCP_REGION_STAGING || 'us-central1' }}
+      WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER_STAGING }}
+      DEPLOYER_SA: ${{ vars.GCP_DEPLOYER_SA_STAGING }}
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Configure Artifact Registry authentication
+        run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+
+      - name: Build and push API, Web, and Media images
+        run: |
+          set -euo pipefail
+          repo="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/onebe-staging"
+          docker buildx build --file apps/api/Dockerfile --tag "${repo}/api:${IMAGE_TAG}" --push .
+          docker buildx build --file apps/web/Dockerfile.prod --tag "${repo}/web:${IMAGE_TAG}" --push .
+          docker buildx build --file services/media/Dockerfile --tag "${repo}/media:${IMAGE_TAG}" --push .
+
+      - name: Run database migration job on Cloud SQL
+        run: |
+          set -euo pipefail
+          repo="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/onebe-staging"
+          gcloud run jobs update onebe-staging-migrate \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --image="${repo}/api:${IMAGE_TAG}"
+          gcloud run jobs execute onebe-staging-migrate \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --wait
+
+      - name: Update staging Cloud Run services and worker jobs
+        run: |
+          set -euo pipefail
+          repo="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/onebe-staging"
+          gcloud run services update onebe-staging-api \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --image="${repo}/api:${IMAGE_TAG}"
+          gcloud run services update onebe-staging-web \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --image="${repo}/web:${IMAGE_TAG}"
+          gcloud run jobs update onebe-staging-worker \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --image="${repo}/api:${IMAGE_TAG}"
+          gcloud run jobs update onebe-staging-media-job \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --image="${repo}/media:${IMAGE_TAG}"
+
+      - name: Verify staging health and database readiness
+        run: |
+          set -euo pipefail
+          api_url="$(gcloud run services describe onebe-staging-api --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)')"
+          web_url="$(gcloud run services describe onebe-staging-web --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)')"
+          curl --fail --silent --show-error "${api_url}/health"
+          curl --fail --silent --show-error "${api_url}/ready"
+          curl --fail --silent --show-error "${web_url}/health"

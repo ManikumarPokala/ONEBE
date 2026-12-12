@@ -16,7 +16,8 @@ from alembic.config import Config
 from pydantic import ValidationError
 from sqlalchemy import create_engine, inspect
 
-from onebe_api.config import Environment, LogFormat, Settings
+from onebe_api.config import Environment, LogFormat, ModelApiStyle, Settings
+from onebe_api.llm.openai_compatible import OpenAICompatibleClient
 from onebe_api.logging_config import CloudJsonFormatter, configure_logging
 from onebe_api.main import create_app
 from onebe_api.models import GamePackOverrideRow, utcnow
@@ -254,3 +255,88 @@ def test_database_backup_restore_and_alembic_rollback_roundtrip(tmp_path: Path) 
     assert "game_pack_overrides" in set(inspect(eng_up).get_table_names())
     assert "platform_settings" in set(inspect(eng_up).get_table_names())
     eng_up.dispose()
+
+
+def test_openai_compatible_fetches_and_caches_gcp_id_token() -> None:
+    id_token_calls = 0
+    chat_auth_headers: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal id_token_calls
+        if request.url.host == "metadata.google.internal":
+            assert request.headers.get("Metadata-Flavor") == "Google"
+            query = parse_qs(urlsplit(str(request.url)).query)
+            assert query.get("audience") == ["https://onebe-staging-vllm.a.run.app"]
+            assert query.get("format") == ["full"]
+            id_token_calls += 1
+            return httpx.Response(200, text="eyJhbGciOiJSUzI1NiJ9.mock-id-token")
+        chat_auth_headers.append(request.headers.get("Authorization", ""))
+        return httpx.Response(
+            200,
+            json={
+                "model": "google/gemma-4-12B-it-qat-w4a16-ct",
+                "choices": [{"message": {"content": '{"ok": true}'}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            },
+        )
+
+    deployed = Settings(
+        env=Environment.STAGING,
+        model_api_style=ModelApiStyle.OPENAI,
+        model_base_url="https://onebe-staging-vllm.a.run.app",
+        model_id="google/gemma-4-12B-it-qat-w4a16-ct",
+    )
+    client = OpenAICompatibleClient.from_settings(deployed, transport=httpx.MockTransport(handler))
+    schema = {
+        "type": "object",
+        "properties": {"ok": {"type": "boolean"}},
+        "required": ["ok"],
+        "additionalProperties": False,
+    }
+    res1 = client.generate_json(
+        system="sys",
+        user="hi",
+        schema=schema,
+        schema_name="Ping",
+        max_tokens=32,
+        temperature=0.0,
+    )
+    res2 = client.generate_json(
+        system="sys",
+        user="hi again",
+        schema=schema,
+        schema_name="Ping",
+        max_tokens=32,
+        temperature=0.0,
+    )
+    client.close()
+
+    assert res1.document == {"ok": True}
+    assert res2.document == {"ok": True}
+    assert id_token_calls == 1
+    assert chat_auth_headers == [
+        "Bearer eyJhbGciOiJSUzI1NiJ9.mock-id-token",
+        "Bearer eyJhbGciOiJSUzI1NiJ9.mock-id-token",
+    ]
+
+    local_cfg = Settings(
+        env=Environment.LOCAL,
+        auth_mode="dev",
+        model_api_style=ModelApiStyle.OPENAI,
+        model_base_url="http://127.0.0.1:8080",
+        model_id="qwen3:8b",
+    )
+    local_client = OpenAICompatibleClient.from_settings(
+        local_cfg, transport=httpx.MockTransport(handler)
+    )
+    local_client.generate_json(
+        system="sys",
+        user="local",
+        schema=schema,
+        schema_name="Ping",
+        max_tokens=32,
+        temperature=0.0,
+    )
+    local_client.close()
+    assert id_token_calls == 1
+    assert chat_auth_headers[-1] == ""

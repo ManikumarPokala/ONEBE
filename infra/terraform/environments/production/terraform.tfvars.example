@@ -1,0 +1,8 @@
+project_id         = "your-onebe-prod-project-id"
+region             = "us-central1"
+billing_account_id = "000000-000000-000000"
+budget_alert_email = "ops@example.com"
+web_origin         = "https://onebe.example.com"
+api_image          = "us-central1-docker.pkg.dev/your-onebe-prod-project-id/onebe-production/api@sha256:replace-with-digest"
+web_image          = "us-central1-docker.pkg.dev/your-onebe-prod-project-id/onebe-production/web@sha256:replace-with-digest"
+media_image        = "us-central1-docker.pkg.dev/your-onebe-prod-project-id/onebe-production/media@sha256:replace-with-digest"

@@ -19,11 +19,13 @@ back with the validation errors, up to `max_schema_retries` more times (ADR 0004
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Any, Self
+from urllib.parse import quote
 
 import httpx
 
@@ -64,6 +66,11 @@ def _count(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
 
+_DEFAULT_METADATA_IDENTITY_URL = (
+    "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity"
+)
+
+
 class OpenAICompatibleClient:
     """The production `ModelClient`. Thread-safe; close it (or use `with`) when done."""
 
@@ -79,6 +86,8 @@ class OpenAICompatibleClient:
         max_schema_retries: int = 2,
         count_gpu_seconds: bool = False,
         context_tokens: int | None = None,
+        gcp_id_token_audience: str | None = None,
+        metadata_url: str = _DEFAULT_METADATA_IDENTITY_URL,
         transport: httpx.BaseTransport | None = None,
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
@@ -103,7 +112,15 @@ class OpenAICompatibleClient:
         self._max_attempts = max_schema_retries + 1
         self._count_gpu_seconds = count_gpu_seconds
         self._context_tokens = context_tokens
+        cleaned_audience = (
+            gcp_id_token_audience.strip().rstrip("/") if gcp_id_token_audience else ""
+        )
+        self._gcp_id_token_audience: str | None = cleaned_audience or None
+        self._metadata_url = metadata_url
         self._clock = clock
+        self._token_lock = threading.Lock()
+        self._cached_id_token: str | None = None
+        self._id_token_expires_at: float = 0.0
         self._http = httpx.Client(
             base_url=self._base_url,
             timeout=httpx.Timeout(timeout_seconds, connect=connect_timeout_seconds),
@@ -119,6 +136,9 @@ class OpenAICompatibleClient:
         if settings.model_base_url is None or settings.model_id is None:
             msg = "ONEBE_MODEL_BASE_URL and ONEBE_MODEL_ID must both be set to use a model server"
             raise ModelConfigurationError(msg)
+        audience: str | None = None
+        if settings.is_deployed and settings.model_base_url.startswith("https://"):
+            audience = settings.model_base_url.rstrip("/")
         return cls(
             base_url=settings.model_base_url,
             model_id=settings.model_id,
@@ -129,6 +149,7 @@ class OpenAICompatibleClient:
             max_schema_retries=settings.model_schema_retries,
             count_gpu_seconds=settings.model_gpu_seconds_counted,
             context_tokens=settings.model_context_tokens,
+            gcp_id_token_audience=audience,
             transport=transport,
         )
 
@@ -310,9 +331,38 @@ class OpenAICompatibleClient:
         )
         return self._parse_openai(body)
 
+    def _auth_headers(self) -> dict[str, str]:
+        if not self._gcp_id_token_audience:
+            return {}
+        with self._token_lock:
+            now = self._clock()
+            if self._cached_id_token and now < self._id_token_expires_at:
+                return {"Authorization": f"Bearer {self._cached_id_token}"}
+            encoded_aud = quote(self._gcp_id_token_audience, safe="")
+            url = f"{self._metadata_url}?audience={encoded_aud}&format=full"
+            response = self._http.get(
+                url,
+                headers={"Metadata-Flavor": "Google"},
+                timeout=self._connect_timeout_seconds,
+            )
+            try:
+                response.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                msg = f"GCE metadata identity endpoint returned HTTP {exc.response.status_code}"
+                raise ModelConnectionError(msg) from exc
+            token = response.text.strip()
+            if not token:
+                msg = "GCE metadata identity endpoint returned an empty token"
+                raise ModelConnectionError(msg)
+            self._cached_id_token = token
+            # Cloud Run identity tokens have a 60-minute lifetime; refresh after 45 minutes.
+            self._id_token_expires_at = self._clock() + 2700.0
+            return {"Authorization": f"Bearer {token}"}
+
     def _post(self, timeout: httpx.Timeout, path: str, payload: dict[str, Any]) -> dict[str, Any]:
         try:
-            response = self._http.post(path, json=payload, timeout=timeout)
+            headers = self._auth_headers()
+            response = self._http.post(path, json=payload, headers=headers, timeout=timeout)
         except httpx.TimeoutException as exc:
             msg = (
                 f"model server at {self._base_url} did not answer within "

@@ -1,0 +1,50 @@
+{
+  "taskGroups": [
+    {
+      "taskSpec": {
+        "runnables": [
+          {
+            "container": {
+              "imageUri": "${media_image}",
+              "commands": [
+                "python",
+                "-c",
+                "import onebe_media.theme as t; t.load_theme(); print('batch media worker initialized')"
+              ]
+            },
+            "environment": {
+              "variables": {
+                "ONEBE_ENV": "${environment}",
+                "ONEBE_GCS_BUCKET": "${media_bucket}"
+              }
+            }
+          }
+        ],
+        "computeResource": {
+          "cpuMilli": 8000,
+          "memoryMib": 16384
+        },
+        "maxRetryCount": 2,
+        "maxRunDuration": "1800s"
+      },
+      "taskCount": 1,
+      "parallelism": 1
+    }
+  ],
+  "allocationPolicy": {
+    "instances": [
+      {
+        "policy": {
+          "machineType": "c2d-highcpu-8",
+          "provisioningModel": "SPOT"
+        }
+      }
+    ],
+    "serviceAccount": {
+      "email": "${service_account}"
+    }
+  },
+  "logsPolicy": {
+    "destination": "CLOUD_LOGGING"
+  }
+}
