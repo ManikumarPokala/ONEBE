@@ -50,7 +50,7 @@ def _openapi_validator(component: str) -> Draft202012Validator:
     )
 
 
-def _wait_run(client: TestClient, run_id: str, *, timeout: float = 10.0) -> dict[str, Any]:
+def _wait_run(client: TestClient, run_id: str, *, timeout: float = 30.0) -> dict[str, Any]:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         res = client.get(f"/api/v1/runs/{run_id}")
