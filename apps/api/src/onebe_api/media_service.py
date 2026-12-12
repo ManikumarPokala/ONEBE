@@ -54,7 +54,9 @@ from onebe_api.models import (
     new_id,
     utcnow,
 )
+from onebe_api.motion_engine import TimelineSlideInput, build_animated_scene_frames
 from onebe_api.scene_renderer import (
+    MotionState,
     compose_scene_frame,
     render_branded_thumbnail,
     render_scene_base,
@@ -73,6 +75,17 @@ from onebe_api.tts import (
     list_approved_voices,
     pcm16_to_wav_bytes,
     resolve_voice_profile,
+)
+from onebe_api.video_qa import evaluate_video_quality
+from onebe_api.visual_styles import (
+    DEFAULT_EXPORT_PROFILE_ID,
+    EXPORT_PROFILE_MAP,
+    ExportProfile,
+    VisualStyleSpec,
+    extract_lesson_text_summary,
+    get_visual_catalog,
+    resolve_export_profile,
+    resolve_visual_style,
 )
 
 
@@ -473,10 +486,11 @@ def render_thumbnail_png(
     kicker: str = "ONEBE",
     width: int = 1280,
     height: int = 720,
+    style: VisualStyleSpec | None = None,
 ) -> bytes:
-    """Render a branded 16:9 PNG thumbnail matching the ONEBE title card template."""
+    """Render a branded 16:9 PNG thumbnail matching the resolved subject visual treatment."""
     return render_branded_thumbnail(
-        title, subtitle=subtitle, kicker=kicker, width=width, height=height
+        title, subtitle=subtitle, kicker=kicker, width=width, height=height, style=style
     )
 
 
@@ -488,8 +502,11 @@ def render_lesson_mp4(
     poster_png: bytes | None = None,
     vtt_text: str | None = None,
     already_mastered: bool = False,
+    export_profile: ExportProfile | None = None,
 ) -> tuple[bytes, bool]:
-    """Assemble a 1080p30 H.264/AAC (48 kHz stereo) MP4 with multi-scene frames and subtitles."""
+    """Assemble a configurable H.264/AAC (48 kHz stereo) MP4 with animated frames and subtitles."""
+    prof = export_profile or EXPORT_PROFILE_MAP[DEFAULT_EXPORT_PROFILE_ID]
+    target_fps = prof.fps
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         return _MINIMAL_MP4_BYTES, False
@@ -506,7 +523,7 @@ def render_lesson_mp4(
                 frame_path.write_bytes(frame_bytes)
                 safe_path = frame_path.as_posix().replace("'", "'\\''")
                 concat_lines.append(f"file '{safe_path}'")
-                concat_lines.append(f"duration {max(1.0 / FPS, frame_dur):.6f}")
+                concat_lines.append(f"duration {max(1.0 / target_fps, frame_dur):.6f}")
                 last_path = frame_path
             if last_path is not None:
                 safe_last = last_path.as_posix().replace("'", "'\\''")
@@ -517,24 +534,25 @@ def render_lesson_mp4(
             video_filter = [
                 "-vf",
                 (
+                    f"scale={prof.width}:{prof.height}:flags=lanczos,"
                     "format=yuv420p,"
                     "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,"
-                    f"fps={FPS}"
+                    f"fps={target_fps}"
                 ),
             ]
             # Bounded concat + finite WAV: do not pass -shortest or subtitles.vtt truncates
             # trailing scene padding after the final spoken caption cue.
-            duration_args = ["-t", f"{max(1.0 / FPS, duration_s):.3f}"]
+            duration_args = ["-t", f"{max(1.0 / target_fps, duration_s):.3f}"]
         elif poster_png:
             poster_path = tmp_dir / "poster.png"
             poster_path.write_bytes(poster_png)
-            video_inputs = ["-loop", "1", "-framerate", str(FPS), "-i", str(poster_path)]
+            video_inputs = ["-loop", "1", "-framerate", str(target_fps), "-i", str(poster_path)]
             video_filter = [
                 "-vf",
                 (
-                    "scale=1920:1080:flags=lanczos,format=yuv420p,"
+                    f"scale={prof.width}:{prof.height}:flags=lanczos,format=yuv420p,"
                     "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,"
-                    f"fps={FPS}"
+                    f"fps={target_fps}"
                 ),
             ]
             duration_args = ["-shortest"]
@@ -543,7 +561,10 @@ def render_lesson_mp4(
                 "-f",
                 "lavfi",
                 "-i",
-                f"color=c=#F2F5F4:s=1920x1080:r={FPS}:d={max(1.0, duration_s):.3f}",
+                (
+                    f"color=c=#F2F5F4:s={prof.width}x{prof.height}:"
+                    f"r={target_fps}:d={max(1.0, duration_s):.3f}"
+                ),
             ]
             video_filter = ["-pix_fmt", "yuv420p"]
             duration_args = ["-t", f"{max(1.0, duration_s):.3f}"]
@@ -560,9 +581,9 @@ def render_lesson_mp4(
             sub_args = ["-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
 
         audio_filter = (
-            f"aresample={SAMPLE_RATE},apad"
+            f"aresample={prof.sample_rate},apad"
             if already_mastered
-            else f"loudnorm=I=-16:TP=-1.5:LRA=11,aresample={SAMPLE_RATE},apad"
+            else f"loudnorm=I=-16:TP=-1.5:LRA=11,aresample={prof.sample_rate},apad"
         )
 
         cmd = [
@@ -578,7 +599,7 @@ def render_lesson_mp4(
             *map_args,
             *video_filter,
             "-c:v",
-            "libx264",
+            prof.video_codec,
             "-profile:v",
             "high",
             "-preset",
@@ -586,9 +607,9 @@ def render_lesson_mp4(
             "-tune",
             "stillimage",
             "-crf",
-            "20",
+            str(prof.crf),
             "-g",
-            str(FPS * 5),
+            str(target_fps * 5),
             "-x264-params",
             "scenecut=0:bframes=0:ref=1:rc-lookahead=0:threads=2",
             "-color_primaries",
@@ -600,13 +621,13 @@ def render_lesson_mp4(
             "-af",
             audio_filter,
             "-c:a",
-            "aac",
+            prof.audio_codec,
             "-ar",
-            str(SAMPLE_RATE),
+            str(prof.sample_rate),
             "-ac",
-            "2",
+            str(prof.channels),
             "-b:a",
-            "192k",
+            prof.audio_bitrate,
             *sub_args,
             *duration_args,
             "-movflags",
@@ -681,6 +702,86 @@ class MediaService:
             "ready": ready,
             "voices": list_approved_voices(),
         }
+
+    def get_visual_catalog(self) -> dict[str, Any]:
+        """Return backend-supported subject visual styles and technical export profiles."""
+        return get_visual_catalog()
+
+    def render_scene_preview(
+        self,
+        course_id: str,
+        scene_id: str,
+        *,
+        visual_style: str = "auto",
+        export_profile: str = DEFAULT_EXPORT_PROFILE_ID,
+    ) -> tuple[bytes, str, str]:
+        """Render a live PNG preview of one storyboard scene in the selected style & format."""
+        try:
+            profile = resolve_export_profile(export_profile)
+        except ValueError as exc:
+            raise CourseValidationError(str(exc)) from exc
+
+        with self._factory() as session:
+            course, pack = self._require_course_and_pack(session, self._packs, course_id)
+            scene_row = session.execute(
+                select(StoryboardSceneRow).where(
+                    StoryboardSceneRow.id == scene_id,
+                    StoryboardSceneRow.course_id == course.id,
+                )
+            ).scalar_one_or_none()
+            if scene_row is None:
+                raise SceneNotFoundError(f"Scene {scene_id} not found on course {course_id}")
+            lesson_row = session.get(LessonRow, scene_row.lesson_id)
+            lesson_doc = deepcopy(lesson_row.doc) if lesson_row is not None else {}
+            lesson_title = str(lesson_doc.get("title") or "Lesson")
+            course_title = str(course.title or course.topic)
+            total_scenes = len(
+                session.scalars(
+                    select(StoryboardSceneRow.id).where(
+                        StoryboardSceneRow.course_id == course.id,
+                        StoryboardSceneRow.lesson_id == scene_row.lesson_id,
+                    )
+                ).all()
+            )
+            scene_doc = deepcopy(scene_row.scene_doc)
+            scene_order = scene_row.scene_order
+            pack_name = pack.name
+
+        try:
+            style, _ = resolve_visual_style(
+                visual_style,
+                course_title=course_title,
+                lesson_title=lesson_title,
+                lesson_text=extract_lesson_text_summary(lesson_doc),
+                domain_hint=pack_name,
+            )
+        except ValueError as exc:
+            raise CourseValidationError(str(exc)) from exc
+
+        preview_profile = (
+            EXPORT_PROFILE_MAP["web_fast_720p"]
+            if profile.orientation == "landscape" and profile.width > 1280
+            else profile
+        )
+        segs = (scene_doc.get("narration") or {}).get("segments") or []
+        sample_caption = str(segs[0].get("text") or "")[:96] if segs else None
+        base = render_scene_base(
+            scene_doc,
+            lesson_title=lesson_title,
+            course_title=course_title,
+            scene_index=scene_order,
+            total_scenes=max(1, total_scenes),
+            style=style,
+            profile=preview_profile,
+            motion=MotionState(entrance=1.0, route_progress=1.0, pulse_phase=0.25),
+        )
+        png = compose_scene_frame(
+            base,
+            caption_text=sample_caption,
+            progress=scene_order / float(max(1, total_scenes)),
+            style=style,
+        )
+        return png, style.id, profile.id
 
     def preview_narration(
         self,
@@ -1153,6 +1254,11 @@ class MediaService:
         forced_scene_ids: set[str] | None,
         tts_provider: TtsProvider | None = None,
         audio_options: AudioMixOptions | None = None,
+        visual_style: VisualStyleSpec | None = None,
+        visual_style_auto_detected: bool = True,
+        export_profile: ExportProfile | None = None,
+        lesson_doc: Mapping[str, Any] | None = None,
+        domain_hint: str = "",
     ) -> tuple[
         list[tuple[str | None, str, str, str, str, bytes, dict[str, Any]]],
         set[str],
@@ -1163,13 +1269,29 @@ class MediaService:
     ]:
         opts = audio_options or AudioMixOptions()
         provider: TtsProvider = tts_provider or FakeTtsProvider()
+        prof = export_profile or EXPORT_PROFILE_MAP[DEFAULT_EXPORT_PROFILE_ID]
+        if visual_style is None:
+            style, style_cls = resolve_visual_style(
+                "auto",
+                course_title=course_title,
+                lesson_title=lesson_title,
+                lesson_text=extract_lesson_text_summary(lesson_doc),
+                domain_hint=domain_hint,
+            )
+            style_auto = style_cls.auto_detected
+        else:
+            style = visual_style
+            style_auto = visual_style_auto_detected
+
         reused_count = 0
         rendered_count = 0
         current_fps: dict[str, str] = {}
         for s_id, _s_order, fp, _s_doc in scenes:
-            current_fps[s_id] = fp
+            composite_fp = f"{fp}:{style.id}:{prof.id}"
+            current_fps[s_id] = composite_fp
             force_this = forced_scene_ids is not None and s_id in forced_scene_ids
-            if reuse_clips and not force_this and prior_fps.get(s_id) == fp:
+            prior_val = prior_fps.get(s_id)
+            if reuse_clips and not force_this and prior_val in {composite_fp, fp}:
                 reused_count += 1
             else:
                 rendered_count += 1
@@ -1229,39 +1351,54 @@ class MediaService:
             kicker=course_title or "ONEBE",
             width=1280,
             height=720,
+            style=style,
         )
         total_scene_count = len(scene_docs)
-        base_cache: dict[int, Any] = {}
-        scene_frames: list[tuple[bytes, float]] = []
-        for slide in timeline:
-            base_img = base_cache.get(slide.scene_index)
-            if base_img is None:
-                base_img = render_scene_base(
-                    slide.scene_doc,
-                    lesson_title=lesson_title,
-                    course_title=course_title,
-                    scene_index=slide.scene_index,
-                    total_scenes=total_scene_count,
-                )
-                base_cache[slide.scene_index] = base_img
-            scene_frames.append(
-                (
-                    compose_scene_frame(
-                        base_img,
-                        caption_text=slide.caption_text,
-                        progress=slide.progress,
-                    ),
-                    slide.duration_s,
-                )
+        motion_inputs = [
+            TimelineSlideInput(
+                scene_index=slide.scene_index,
+                scene_doc=slide.scene_doc,
+                caption_text=slide.caption_text,
+                duration_s=slide.duration_s,
+                progress=slide.progress,
             )
-        mp4_bytes, rendered_1080p = render_lesson_mp4(
+            for slide in timeline
+        ]
+        motion_res = build_animated_scene_frames(
+            motion_inputs,
+            lesson_title=lesson_title,
+            course_title=course_title,
+            total_scenes=total_scene_count,
+            style=style,
+            profile=prof,
+            fast_mode=(provider.name == "fake"),
+        )
+        mp4_bytes, rendered_video = render_lesson_mp4(
             total_dur_s,
             master_wav,
-            scene_frames=scene_frames,
+            scene_frames=motion_res.frames,
             poster_png=thumb_bytes,
             vtt_text=vtt_text,
             already_mastered=bool(mix_meta.get("mixed_with_ffmpeg")),
+            export_profile=prof,
         )
+        quality_report = evaluate_video_quality(
+            mp4_bytes=mp4_bytes,
+            mp4_rendered_by_ffmpeg=rendered_video,
+            narration_wav=raw_narration_wav,
+            vtt_text=vtt_text,
+            scenes=scene_docs,
+            speech_windows=narration_res.speech_windows,
+            audio_options=opts,
+            visual_style=style,
+            export_profile=prof,
+            layout_reports=motion_res.layout_reports,
+            transition_count=motion_res.transition_count,
+            animated_keyframe_count=motion_res.animated_keyframe_count,
+            lesson_doc=lesson_doc,
+            require_real_speech=provider.name != "fake",
+        )
+        resolution_str = f"{prof.width}x{prof.height}" if rendered_video else "fallback_container"
 
         prefix = f"courses/{course_id}/lessons/{lesson_id}"
         audio_asset_bytes = raw_narration_wav if raw_narration_wav is not None else master_wav
@@ -1297,8 +1434,8 @@ class MediaService:
                 None,
                 "video_mp4",
                 (
-                    f"{lesson_title} — Lesson Video (1080p MP4)"
-                    if rendered_1080p
+                    f"{lesson_title} — Lesson Video ({prof.name})"
+                    if rendered_video
                     else f"{lesson_title} — Lesson Video (MP4)"
                 ),
                 "video/mp4",
@@ -1306,8 +1443,13 @@ class MediaService:
                 mp4_bytes,
                 {
                     "duration_s": total_dur_s,
-                    "fps": FPS,
-                    "resolution": "1920x1080" if rendered_1080p else "fallback_container",
+                    "fps": prof.fps,
+                    "resolution": resolution_str,
+                    "export_profile": prof.id,
+                    "visual_style": style.id,
+                    "visual_style_auto_detected": style_auto,
+                    "transition_count": motion_res.transition_count,
+                    "animated_keyframe_count": motion_res.animated_keyframe_count,
                     "speech_engine": speech_engine,
                     "tts_provider": narration_res.tts_provider,
                     "voice": narration_res.voice,
@@ -1319,6 +1461,7 @@ class MediaService:
                     "ducking_applied": bool(mix_meta.get("ducking_applied")),
                     "reused_scene_count": reused_count,
                     "rendered_scene_count": rendered_count,
+                    "technical_qa_status": quality_report["technical_status"],
                 },
             ),
             (
@@ -1328,7 +1471,7 @@ class MediaService:
                 "image/png",
                 f"{prefix}/thumbnail.png",
                 thumb_bytes,
-                {"width": 1280, "height": 720},
+                {"width": 1280, "height": 720, "visual_style": style.id},
             ),
         ]
         active_map_scene_ids: set[str] = set()
@@ -1364,8 +1507,15 @@ class MediaService:
             "narration_enabled": opts.narration_enabled,
             "music_enabled": opts.music_enabled,
             "ducking_applied": bool(mix_meta.get("ducking_applied")),
+            "visual_style": style.id,
+            "visual_style_auto_detected": style_auto,
+            "export_profile": prof.id,
+            "resolution": resolution_str,
+            "transition_count": motion_res.transition_count,
+            "animated_keyframe_count": motion_res.animated_keyframe_count,
             "chunks_synthesized": narration_res.chunks_synthesized,
             "audio_verification": audio_verification_meta,
+            "quality_report": quality_report,
             "tokens": 0,
             "gpu_seconds": 0.0,
         }
@@ -1398,6 +1548,8 @@ class MediaService:
         scene_ids: Sequence[str] | None = None,
         reuse_clips: bool = True,
         audio_options: AudioMixOptions | None = None,
+        visual_style: str = "auto",
+        export_profile: str = DEFAULT_EXPORT_PROFILE_ID,
     ) -> dict[str, Any]:
         started = time.perf_counter()
         now = utcnow()
@@ -1405,6 +1557,9 @@ class MediaService:
         raw_opts = audio_options or AudioMixOptions(voice=self._default_voice)
         try:
             resolved_voice = resolve_voice_profile(raw_opts.voice).id
+            resolved_profile = resolve_export_profile(export_profile)
+            if visual_style.strip().lower() not in {"", "auto"}:
+                resolve_visual_style(visual_style)
         except ValueError as exc:
             raise CourseValidationError(str(exc)) from exc
         opts = AudioMixOptions(
@@ -1416,7 +1571,13 @@ class MediaService:
             music_volume=raw_opts.music_volume,
         )
         targets: list[
-            tuple[str, str, list[tuple[str, int, str, dict[str, Any]]], dict[str, str]]
+            tuple[
+                str,
+                str,
+                dict[str, Any],
+                list[tuple[str, int, str, dict[str, Any]]],
+                dict[str, str],
+            ]
         ] = []
 
         # Phase 1 (short DB session): read course/lessons, seed missing storyboards, snapshot data.
@@ -1496,6 +1657,7 @@ class MediaService:
                     (
                         lesson_row.id,
                         str(lesson_row.doc.get("title", "Lesson")),
+                        deepcopy(lesson_row.doc),
                         scene_snaps,
                         prior_fps,
                     )
@@ -1505,12 +1667,20 @@ class MediaService:
                 session.commit()
 
         # Phase 2 (no DB connection held): run TTS/FFmpeg/SVG/PNG rendering without blocking pool.
+        course_style, course_style_cls = resolve_visual_style(
+            visual_style,
+            course_title=course_title,
+            lesson_title=targets[0][1] if targets else "",
+            lesson_text=extract_lesson_text_summary(targets[0][2]) if targets else "",
+            domain_hint=pack_name,
+        )
         course_thumb = render_thumbnail_png(
             course_title,
             subtitle=f"{pack_name} (Patch {pack_patch})",
             kicker="ONEBE Course",
             width=1280,
             height=720,
+            style=course_style,
         )
         total_scenes = 0
         total_reused = 0
@@ -1525,7 +1695,13 @@ class MediaService:
         ] = []
 
         def _render_target(
-            target: tuple[str, str, list[tuple[str, int, str, dict[str, Any]]], dict[str, str]],
+            target: tuple[
+                str,
+                str,
+                dict[str, Any],
+                list[tuple[str, int, str, dict[str, Any]]],
+                dict[str, str],
+            ],
         ) -> tuple[
             str,
             list[tuple[str | None, str, str, str, str, bytes, dict[str, Any]]],
@@ -1535,8 +1711,16 @@ class MediaService:
             int,
             list[str],
             bool,
+            dict[str, Any],
         ]:
-            target_lid, target_title, scene_snaps, prior_fps = target
+            target_lid, target_title, target_doc, scene_snaps, prior_fps = target
+            lesson_style, lesson_cls = resolve_visual_style(
+                visual_style,
+                course_title=course_title,
+                lesson_title=target_title,
+                lesson_text=extract_lesson_text_summary(target_doc),
+                domain_hint=pack_name,
+            )
             planned, active_map_ids, reused, rendered, terms, tel = self._compute_lesson_bundle(
                 course_id=course_id,
                 course_title=course_title,
@@ -1549,6 +1733,11 @@ class MediaService:
                 forced_scene_ids=forced,
                 tts_provider=self._tts,
                 audio_options=opts,
+                visual_style=lesson_style,
+                visual_style_auto_detected=lesson_cls.auto_detected,
+                export_profile=resolved_profile,
+                lesson_doc=target_doc,
+                domain_hint=pack_name,
             )
             return (
                 target_lid,
@@ -1559,6 +1748,7 @@ class MediaService:
                 rendered,
                 terms,
                 bool(tel.get("ducking_applied")),
+                tel,
             )
 
         if len(targets) > 1:
@@ -1568,6 +1758,7 @@ class MediaService:
             computed = [_render_target(target) for target in targets]
 
         any_ducked = False
+        last_tel: dict[str, Any] = {}
         for (
             target_lid,
             planned,
@@ -1577,12 +1768,14 @@ class MediaService:
             rendered,
             terms,
             ducked,
+            tel,
         ) in computed:
             total_scenes += n_scenes
             total_reused += reused
             total_rendered += rendered
             all_terms.extend(terms)
             any_ducked = any_ducked or ducked
+            last_tel = tel
             rendered_bundles.append((target_lid, planned, active_map_ids))
 
         # Phase 3 (short DB write transaction): persist artifacts, refresh QA, and audit log.
@@ -1659,6 +1852,16 @@ class MediaService:
                     "narration_enabled": opts.narration_enabled,
                     "music_enabled": opts.music_enabled,
                     "ducking_applied": any_ducked,
+                    "visual_style": str(last_tel.get("visual_style") or course_style.id),
+                    "visual_style_auto_detected": bool(
+                        last_tel.get("visual_style_auto_detected", course_style_cls.auto_detected)
+                    ),
+                    "export_profile": resolved_profile.id,
+                    "resolution": str(
+                        last_tel.get("resolution")
+                        or f"{resolved_profile.width}x{resolved_profile.height}"
+                    ),
+                    "quality_report": last_tel.get("quality_report"),
                 },
             }
 
@@ -1806,6 +2009,8 @@ class MediaService:
                 forced_scene_ids={scene_row.id},
                 tts_provider=self._tts,
                 audio_options=AudioMixOptions(voice=self._default_voice),
+                lesson_doc=lesson_row.doc,
+                domain_hint=pack.name,
             )
             self._upsert_computed_lesson_assets(
                 session,
