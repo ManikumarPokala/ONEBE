@@ -160,7 +160,7 @@ def test_export_builds_verifiable_zip_and_history(client: TestClient) -> None:
                             check=False,
                         )
                         assert probe.returncode == 0, (
-                            f"ffprobe failed on {entry['archive_path']}: {probe.stderr}"
+                            f"ffprobe failed on {entry['path']}: {probe.stderr}"
                         )
                         streams = json.loads(probe.stdout).get("streams", [])
                         assert any(

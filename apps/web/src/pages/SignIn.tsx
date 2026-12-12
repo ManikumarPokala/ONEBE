@@ -59,7 +59,7 @@ export function SignIn() {
             <p className="hint">Course production for esports coaching teams.</p>
           </header>
           {oauthError && (
-            <Alert tone="danger" announce title="Sign-in didn't finish">
+            <Alert tone="danger" title="Sign-in didn't finish">
               Google didn&apos;t confirm your account. Try again, or ask an Admin on your team for an invite.
             </Alert>
           )}

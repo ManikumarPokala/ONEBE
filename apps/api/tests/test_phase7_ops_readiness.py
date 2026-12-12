@@ -418,3 +418,60 @@ def test_create_app_wires_cloud_run_job_runner_when_deployed_with_worker_job(
         == "projects/onebe-prod/locations/us-central1/jobs/onebe-production-worker"
     )
     app.state.run_runner.shutdown()
+
+
+def test_worker_dispatch_failure_recovers_queued_run_and_returns_503() -> None:
+    from fastapi.testclient import TestClient
+
+    from .conftest import sign_in
+    from .test_agents_and_courses import _sample_input
+
+    class _FlakyRunner:
+        def __init__(self) -> None:
+            self.fail_next = True
+            self.scheduled: list[str] = []
+
+        def schedule(self, run_id: str) -> None:
+            if self.fail_next:
+                self.fail_next = False
+                raise RuntimeError("Cloud Run API 503")
+            self.scheduled.append(run_id)
+
+        def shutdown(self) -> None:
+            pass
+
+    app = create_app(Settings(env=Environment.LOCAL, auth_mode="dev"))
+    runner = _FlakyRunner()
+    app.state.courses._runner = runner
+
+    with TestClient(app) as client:
+        headers = sign_in(client, "designer")
+        created = client.post(
+            "/api/v1/courses",
+            headers=headers,
+            json=_sample_input("bgmi", "BGMI Recovery Test"),
+        )
+        assert created.status_code == 201
+        course_id = created.json()["id"]
+
+        failed_dispatch = client.post(
+            f"/api/v1/courses/{course_id}/runs",
+            headers=headers,
+            json={"stage": "plan"},
+        )
+        assert failed_dispatch.status_code == 503
+        assert failed_dispatch.headers["content-type"] == "application/problem+json"
+
+        course = client.get(f"/api/v1/courses/{course_id}").json()
+        assert course["status"] == "draft"
+        runs = app.state.courses.list_runs(course_id)
+        assert len(runs) == 1
+        assert runs[0]["status"] == "failed"
+
+        retried = client.post(
+            f"/api/v1/courses/{course_id}/runs",
+            headers=headers,
+            json={"stage": "plan"},
+        )
+        assert retried.status_code == 202
+        assert len(runner.scheduled) == 1
