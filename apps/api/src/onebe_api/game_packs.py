@@ -282,10 +282,10 @@ class GamePackRegistry:
         return cls(loaded)
 
     def list_packs(self, *, include_disabled: bool = False) -> list[GamePack]:
+        if include_disabled:
+            return list(self._packs.values())
         overrides = self._current_overrides()
-        return [
-            p for p in self._packs.values() if include_disabled or overrides.get(p.id, p.enabled)
-        ]
+        return [p for p in self._packs.values() if overrides.get(p.id, p.enabled)]
 
     def list_summaries(self, *, include_disabled: bool = False) -> list[dict[str, Any]]:
         overrides = self._current_overrides()

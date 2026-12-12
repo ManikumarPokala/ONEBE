@@ -363,6 +363,7 @@ class AdminSettingsService:
 
     def get_cost_summary(self, *, month: str | None = None) -> dict[str, Any]:
         month_str, start_dt, end_dt = _month_bounds(month)
+        all_pack_ids = [pack.id for pack in self._packs.list_packs(include_disabled=True)]
         with self._factory() as session:
             cfg = self._effective_model_config(session)
             gpu_rate = float(cfg.get("gpu_rate_usd_per_hour", 0.8))
@@ -371,9 +372,7 @@ class AdminSettingsService:
 
             courses = list(session.scalars(select(CourseRow)).all())
             courses_by_id = {c.id: c for c in courses}
-            courses_per_pack: dict[str, int] = {
-                pack.id: 0 for pack in self._packs.list_packs(include_disabled=True)
-            }
+            courses_per_pack: dict[str, int] = dict.fromkeys(all_pack_ids, 0)
             for c in courses:
                 courses_per_pack[c.game] = courses_per_pack.get(c.game, 0) + 1
 
