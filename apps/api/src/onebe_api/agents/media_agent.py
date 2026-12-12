@@ -31,9 +31,17 @@ def _iso_utc() -> str:
 
 
 def _safe_short(text: str, max_len: int, fallback: str) -> str:
+    """Shorten text cleanly on word boundaries without mid-word truncation."""
     cleaned = " ".join(text.split()).strip()
     if not cleaned:
         return fallback
+    if len(cleaned) <= max_len:
+        return cleaned
+    window = cleaned[: max_len + 1]
+    if " " in window:
+        trimmed = window.rsplit(" ", 1)[0].rstrip(",;:-")
+        if trimmed:
+            return trimmed
     return cleaned[:max_len].strip() or fallback
 
 
@@ -317,18 +325,25 @@ class MediaProductionAgent:
         # 2. Core Explanation & Worked Examples (complete lesson body in sentence order)
         body_paras: list[str] = list(exp_paragraphs[1:])
         bullet_texts: list[str] = []
+        # Extract concise key concepts from body paragraphs first, then worked examples,
+        # so the Key Concepts scene always has 3-5 balanced points instead of 1 orphan bullet.
+        for para in exp_paragraphs[1:]:
+            sents = split_into_sentences(para)
+            if sents and len(bullet_texts) < 4:
+                bullet_texts.append(sents[0])
         for ex in examples:
             ex_title = str(ex.get("title") or "").strip()
             ex_body = str(ex.get("body") or "").strip()
-            if ex_title:
+            if ex_title and ex_title not in bullet_texts:
                 bullet_texts.append(ex_title)
             combined = f"Example: {ex_title}. {ex_body}".strip() if ex_title else ex_body
             if combined:
                 body_paras.append(combined)
 
-        if not bullet_texts:
-            for sent in split_into_sentences(explanation)[:4]:
-                bullet_texts.append(sent)
+        if len(bullet_texts) < 3:
+            for sent in split_into_sentences(explanation):
+                if sent not in bullet_texts and len(bullet_texts) < 4:
+                    bullet_texts.append(sent)
         if not bullet_texts:
             bullet_texts = [f"Apply {lesson_title} fundamentals consistently."]
 
@@ -339,7 +354,16 @@ class MediaProductionAgent:
                     "id": f"pt_{idx + 1}",
                     "text": _safe_short(txt, 115, f"Key point {idx + 1}"),
                 }
-                for idx, txt in enumerate(bullet_texts[:6])
+                for idx, txt in enumerate(bullet_texts[:5])
+            ]
+            bullet_beats = [
+                {
+                    "at_segment": f"n{min(len(body_segs), idx + 1)}",
+                    "element_id": item["id"],
+                    "action": "appear",
+                    "offset_ms": 0 if idx == 0 else 150,
+                }
+                for idx, item in enumerate(bullet_items)
             ]
             _append_scene(
                 purpose="Explain core concepts and worked examples from the lesson script",
@@ -349,13 +373,7 @@ class MediaProductionAgent:
                     "heading": _safe_short(f"{lesson_title}: Key Concepts", 96, "Key Concepts"),
                     "items": bullet_items,
                 },
-                beats=[
-                    {
-                        "at_segment": "n1",
-                        "element_id": bullet_items[0]["id"],
-                        "action": "appear",
-                    }
-                ],
+                beats=bullet_beats,
             )
 
         # 3. Tactical Breakdowns & Generic Schematic (Guardrail 3 compliant)
@@ -462,9 +480,11 @@ class MediaProductionAgent:
                 drill_paras.append(" ".join(d_instrs))
                 for inst in d_instrs:
                     if len(step_labels) < 4:
-                        step_labels.append(_safe_short(inst, 44, "Execute step"))
+                        step_labels.append(_safe_short(inst, 72, "Execute step"))
             if d_crit:
                 drill_paras.append(f"Success criteria: {d_crit}")
+                if len(step_labels) < 4:
+                    step_labels.append(_safe_short(d_crit, 72, "Verify success criteria"))
         for routine in routines:
             r_title = str(routine.get("title") or "").strip()
             r_freq = str(routine.get("frequency") or "").strip()
@@ -482,6 +502,8 @@ class MediaProductionAgent:
                 else:
                     desc += "."
                 drill_paras.append(desc)
+                if len(step_labels) < 4:
+                    step_labels.append(_safe_short(r_title, 72, "Repeat daily routine"))
         if not drill_paras:
             drill_paras = [
                 f"Follow the {drill_title} sequence: scan lanes, anchor cover, "
