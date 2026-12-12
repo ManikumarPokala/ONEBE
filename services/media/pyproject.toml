@@ -8,6 +8,7 @@ dependencies = [
   "python-pptx>=1.0",
   "reportlab>=4.0",
   "fonttools>=4.50",
+  "onnxruntime>=1.20",
   "pydantic>=2.14",
 ]
 
@@ -52,7 +53,7 @@ strict = true
 warn_unused_ignores = false
 
 [[tool.mypy.overrides]]
-module = ["manim.*", "manimpango.*", "pptx.*", "reportlab.*", "svgelements.*", "pypdfium2.*", "fontTools.*", "lxml.*"]
+module = ["manim.*", "manimpango.*", "pptx.*", "reportlab.*", "svgelements.*", "pypdfium2.*", "fontTools.*", "lxml.*", "onnxruntime.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

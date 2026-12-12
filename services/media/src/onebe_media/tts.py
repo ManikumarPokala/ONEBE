@@ -15,6 +15,7 @@ import re
 import shutil
 import struct
 import subprocess
+import threading
 import wave
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -212,35 +213,266 @@ class FakeTtsProvider:
 
 
 class KokoroTtsProvider:
-    """Adapter for Kokoro-82M (`[term](/IPA/)`). Requires local CLI/runtime (`B-007`)."""
+    """Adapter for Kokoro-82M (`[term](/IPA/)`) via ONNX Runtime (`onnxruntime`) or CLI."""
 
     name: str = "kokoro"
     lexicon_style: TtsStyle = "kokoro"
 
-    def __init__(self, *, cli_bin: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        cli_bin: str | None = None,
+        model_dir: Path | str | None = None,
+    ) -> None:
         self.cli_bin = cli_bin or os.environ.get("KOKORO_TTS_BIN")
+        env_dir = os.environ.get("ONEBE_TTS_MODEL_DIR") or os.environ.get("KOKORO_MODEL_DIR")
+        self.model_dir = Path(model_dir) if model_dir else (Path(env_dir) if env_dir else None)
+        self._lock = threading.Lock()
+        self._session: Any | None = None
+        self._voices: dict[str, Any] | None = None
+        self._tokens_name: str = "tokens"
 
-    def synthesize_segment(self, text: str, out_wav: Path, *, voice: str = "af_heart") -> float:
+    def _resolve_model_dir(self) -> Path | None:
+        if self.model_dir is not None:
+            cand = self.model_dir
+            if cand.is_dir() and (cand / "voices-v1.0.bin").is_file():
+                for fname in (
+                    "kokoro-v1.0.onnx",
+                    "kokoro-v1.0.fp16.onnx",
+                    "kokoro-v1.0.int8.onnx",
+                ):
+                    if (cand / fname).is_file():
+                        return cand
+            return None
+        repo_root = Path(__file__).resolve().parents[4]
+        candidates = [
+            Path.cwd() / ".data" / "models" / "kokoro",
+            repo_root / ".data" / "models" / "kokoro",
+            Path("/app/models/kokoro"),
+        ]
+        for cand in candidates:
+            if cand.is_dir() and (cand / "voices-v1.0.bin").is_file():
+                for fname in ("kokoro-v1.0.onnx", "kokoro-v1.0.fp16.onnx", "kokoro-v1.0.int8.onnx"):
+                    if (cand / fname).is_file():
+                        return cand
+        return None
+
+    def _ensure_session(self) -> tuple[Any, dict[str, Any], str]:
+        with self._lock:
+            if self._session is not None and self._voices is not None:
+                return self._session, self._voices, self._tokens_name
+            resolved = self._resolve_model_dir()
+            if resolved is None or importlib.util.find_spec("onnxruntime") is None:
+                raise RuntimeError(
+                    "Kokoro-82M ONNX weights or onnxruntime are not configured (ADR 0006); "
+                    "run `python3 scripts/download_kokoro_models.py` or set ONEBE_TTS_MODEL_DIR."
+                )
+            import numpy as np
+            import onnxruntime as ort
+
+            onnx_path = next(
+                resolved / fname
+                for fname in ("kokoro-v1.0.onnx", "kokoro-v1.0.fp16.onnx", "kokoro-v1.0.int8.onnx")
+                if (resolved / fname).is_file()
+            )
+            session = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+            input_names = [inp.name for inp in session.get_inputs()]
+            tokens_name = "input_ids" if "input_ids" in input_names else "tokens"
+            with np.load(str(resolved / "voices-v1.0.bin")) as voices_npz:
+                voices = {
+                    str(k): np.asarray(voices_npz[k], dtype=np.float32) for k in voices_npz.files
+                }
+            self._session = session
+            self._voices = voices
+            self._tokens_name = tokens_name
+            return session, voices, tokens_name
+
+    def synthesize_segment(self, text: str, out_wav: Path, *, voice: str = "bf_emma") -> float:
         out_wav.parent.mkdir(parents=True, exist_ok=True)
         if self.cli_bin and shutil.which(self.cli_bin):
             res = subprocess.run(  # noqa: S603
                 [self.cli_bin, "--voice", voice, "--text", text, "--output", str(out_wav)],
                 capture_output=True,
                 text=True,
+                timeout=60,
                 check=False,
             )
             if res.returncode != 0:
                 raise RuntimeError(f"Kokoro CLI failed ({res.returncode}): {res.stderr[-2000:]}")
             sr, raw = _read_wav_frames(out_wav)
             return (len(raw) // 2) / sr
-        if importlib.util.find_spec("kokoro") is None:
-            raise RuntimeError(
-                "Kokoro-82M runtime is not installed in this environment (ADR 0006 / B-007); "
-                "configure KOKORO_TTS_BIN or use FakeTtsProvider for deterministic local runs."
+
+        espeak = shutil.which("espeak-ng")
+        if not espeak:
+            raise RuntimeError("espeak-ng binary is required for Kokoro-82M IPA phonemization")
+
+        import numpy as np
+
+        session, voices, tokens_name = self._ensure_session()
+        voice_table = voices.get(voice)
+        if voice_table is None:
+            raise RuntimeError(f"Voice {voice!r} not found in voices-v1.0.bin")
+
+        vocab = {
+            ";": 1,
+            ":": 2,
+            ",": 3,
+            ".": 4,
+            "!": 5,
+            "?": 6,
+            "—": 9,
+            "…": 10,
+            " ": 16,
+            "ʣ": 18,
+            "ʥ": 19,
+            "ʦ": 20,
+            "ʨ": 21,
+            "A": 24,
+            "I": 25,
+            "O": 31,
+            "Q": 33,
+            "S": 35,
+            "T": 36,
+            "W": 39,
+            "Y": 41,
+            "ᵊ": 42,
+            "a": 43,
+            "b": 44,
+            "c": 45,
+            "d": 46,
+            "e": 47,
+            "f": 48,
+            "h": 50,
+            "i": 51,
+            "j": 52,
+            "k": 53,
+            "l": 54,
+            "m": 55,
+            "n": 56,
+            "o": 57,
+            "p": 58,
+            "q": 59,
+            "r": 60,
+            "s": 61,
+            "t": 62,
+            "u": 63,
+            "v": 64,
+            "w": 65,
+            "x": 66,
+            "y": 67,
+            "z": 68,
+            "ɑ": 69,
+            "ɐ": 70,
+            "ɒ": 71,
+            "æ": 72,
+            "β": 75,
+            "ɔ": 76,
+            "ɕ": 77,
+            "ç": 78,
+            "ɖ": 80,
+            "ð": 81,
+            "ʤ": 82,
+            "ə": 83,
+            "ɚ": 85,
+            "ɛ": 86,
+            "ɜ": 87,
+            "ɟ": 90,
+            "ɡ": 92,
+            "ɥ": 99,
+            "ɨ": 101,
+            "ɪ": 102,
+            "ʝ": 103,
+            "ɯ": 110,
+            "ɰ": 111,
+            "ŋ": 112,
+            "ɳ": 113,
+            "ɲ": 114,
+            "ɴ": 115,
+            "ø": 116,
+            "ɸ": 118,
+            "θ": 119,
+            "œ": 120,
+            "ɹ": 123,
+            "ɾ": 125,
+            "ɻ": 126,
+            "ʁ": 128,
+            "ɽ": 129,
+            "ʂ": 130,
+            "ʃ": 131,
+            "ʈ": 132,
+            "ʧ": 133,
+            "ʊ": 135,
+            "ʋ": 136,
+            "ʌ": 138,
+            "ɣ": 139,
+            "ɤ": 140,
+            "χ": 142,
+            "ʎ": 143,
+            "ʒ": 147,
+            "ʔ": 148,
+            "ˈ": 156,
+            "ˌ": 157,
+            "ː": 158,
+            "ʰ": 162,
+            "ʲ": 164,
+            "ᵻ": 177,
+        }
+        espeak_lang = "en-us" if voice.startswith(("af_", "am_")) else "en-gb"
+
+        def _espeak_span(span: str) -> str:
+            proc = subprocess.run(  # noqa: S603
+                [espeak, "--ipa", "-q", "-v", espeak_lang, "--", span],
+                capture_output=True,
+                text=True,
+                timeout=20,
+                check=False,
             )
-        raise RuntimeError(
-            "Kokoro Python runtime needs explicit pipeline configuration (weights not bundled)."
+            if proc.returncode != 0:
+                raise RuntimeError(f"espeak-ng failed ({proc.returncode}): {proc.stderr[-500:]}")
+            return " ".join(proc.stdout.split())
+
+        lex_re = re.compile(r"\[[^\]]+\]\(/([^/]+)/\)")
+        parts: list[str] = []
+        pos = 0
+        for m in lex_re.finditer(text):
+            if m.start() > pos:
+                chunk = text[pos : m.start()].strip()
+                if chunk:
+                    parts.append(_espeak_span(chunk))
+            parts.append(m.group(1))
+            pos = m.end()
+        if pos < len(text):
+            tail = text[pos:].strip()
+            if tail:
+                parts.append(_espeak_span(tail))
+        ipa = " ".join(parts).replace("\u200d", "").replace("dʒ", "ʤ").replace("tʃ", "ʧ")
+        ipa = ipa.replace("g", "ɡ").replace("r", "ɹ")
+        token_ids = [vocab[ch] for ch in ipa if ch in vocab][:510]
+        if not token_ids:
+            raise RuntimeError("Kokoro phonemization produced zero valid tokens")
+        style_vec = voice_table[min(len(token_ids), voice_table.shape[0] - 1)].reshape(1, 256)
+        outputs = session.run(
+            None,
+            {
+                tokens_name: np.asarray([[0, *token_ids, 0]], dtype=np.int64),
+                "style": style_vec,
+                "speed": np.asarray([1.0], dtype=np.float32),
+            },
         )
+        if not outputs:
+            raise RuntimeError("Kokoro ONNX inference returned no audio outputs")
+        wav_24k = np.asarray(outputs[0], dtype=np.float64).reshape(-1)
+        if wav_24k.size == 0:
+            raise RuntimeError("Kokoro ONNX inference returned empty waveform")
+        dst_len = max(1, round(wav_24k.size * (SAMPLE_RATE / 24_000.0)))
+        wav_48k = np.interp(
+            np.linspace(0.0, 1.0, dst_len, endpoint=True),
+            np.linspace(0.0, 1.0, wav_24k.size, endpoint=True),
+            wav_24k,
+        )
+        pcm = np.clip(np.round(wav_48k * 32767.0), -32767, 32767).astype(np.int16)
+        _write_pcm_wav(out_wav, pcm.tolist(), SAMPLE_RATE)
+        return pcm.size / float(SAMPLE_RATE)
 
 
 class PiperTtsProvider:
