@@ -176,6 +176,10 @@ resource "google_cloud_run_v2_service" "api" {
         name  = "ONEBE_ENGINE_INLINE_EXECUTION"
         value = "false"
       }
+      env {
+        name  = "ONEBE_WORKER_JOB_NAME"
+        value = "projects/${var.project_id}/locations/${var.region}/jobs/${local.prefix}-worker"
+      }
 
       env {
         name = "ONEBE_SESSION_SECRET"

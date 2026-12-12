@@ -11,7 +11,7 @@ from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal, Protocol, cast
 
 from fastapi import Request
 from sqlalchemy import delete, desc, select
@@ -230,6 +230,14 @@ class ThreadSafeInlineDispatcher:
             return self._queue[0][0] if self._queue else None
 
 
+class RunScheduler(Protocol):
+    """Schedules queued workflow runs (inline background thread or Cloud Run Job trigger)."""
+
+    def schedule(self, run_id: str) -> None: ...
+
+    def shutdown(self) -> None: ...
+
+
 class InlineRunRunner:
     """Single-worker background thread executing inline workflow runs cleanly."""
 
@@ -415,7 +423,7 @@ class CourseService:
         engine: WorkflowEngine,
         game_packs: GamePackRegistry,
         schemas_dir: Path,
-        runner: InlineRunRunner | None = None,
+        runner: RunScheduler | None = None,
         on_scene_regeneration: Callable[..., dict[str, Any]] | None = None,
     ) -> None:
         self._factory = session_factory

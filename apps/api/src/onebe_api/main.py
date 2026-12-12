@@ -15,10 +15,12 @@ from onebe_api import __version__, errors
 from onebe_api.admin_settings import AdminSettingsService
 from onebe_api.agents import MediaProductionAgent, build_phase3_registry, build_phase3_schemas
 from onebe_api.audit import AuditService
+from onebe_api.cloud_run_jobs import CloudRunJobRunner
 from onebe_api.config import AuthMode, Settings, get_settings
 from onebe_api.courses import (
     CourseService,
     InlineRunRunner,
+    RunScheduler,
     ThreadSafeInlineDispatcher,
     build_process_model_client,
 )
@@ -133,7 +135,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             dispatcher=dispatcher,
             settings=EngineSettings(),
         )
-        run_runner: InlineRunRunner | None = InlineRunRunner(
+        run_runner: RunScheduler | None = InlineRunRunner(
             session_factory=session_factory,
             engine=workflow_engine,
             dispatcher=dispatcher,
@@ -150,7 +152,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             schemas=phase3_schemas,
         )
         workflow_engine = runtime.engine
-        run_runner = None
+        run_runner = (
+            CloudRunJobRunner(job_name=settings.worker_job_name)
+            if settings.worker_job_name
+            else None
+        )
 
     object_storage: ObjectStorage
     if settings.gcs_bucket:

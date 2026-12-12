@@ -227,7 +227,7 @@ class AdminSettingsService:
             "model_id": self._settings.model_id,
             "monthly_budget_usd": 500.0,
             "platform_monthly_usd": 42.0,
-            "gpu_rate_usd_per_hour": 0.8,
+            "gpu_rate_usd_per_hour": 1.05,
         }
         stored = session.get(PlatformSettingRow, _MODEL_CONFIG_KEY)
         if stored is None or not isinstance(stored.value_doc, dict):

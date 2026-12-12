@@ -47,10 +47,15 @@ describe("ONEBE skeleton journey", () => {
     fetchMock.mockReset();
   });
 
-  it("sends a signed-out visitor from home to sign-in", async () => {
+  it("sends a signed-out visitor from home to sign-in with Google OIDC and OAuth error alert", async () => {
     fetchMock.mockResolvedValue(unauthorized());
-    renderAt("/");
+    renderAt("/sign-in?error=oauth_denied");
     expect(await screen.findByRole("heading", { name: "Sign in to ONEBE" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in with Google" })).toHaveAttribute(
+      "href",
+      "/api/v1/auth/google/start",
+    );
+    expect(screen.getByText("Sign-in didn't finish")).toBeInTheDocument();
   });
 
   it("signs in with the chosen role, shows home, then signs out with the CSRF token", async () => {

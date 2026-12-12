@@ -419,8 +419,10 @@ def render_thumbnail_png(
     )
 
 
-def render_lesson_mp4(duration_s: float, wav_bytes: bytes) -> tuple[bytes, bool]:
-    """Assemble a 1080p30 H.264/AAC MP4 when FFmpeg is present, else return MP4 fallback bytes."""
+def render_lesson_mp4(
+    duration_s: float, wav_bytes: bytes, *, poster_png: bytes | None = None
+) -> tuple[bytes, bool]:
+    """Assemble a 1080p30 H.264/AAC MP4 (EBU R128 loudnorm) when FFmpeg is present."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         return _MINIMAL_MP4_BYTES, False
@@ -429,32 +431,43 @@ def render_lesson_mp4(duration_s: float, wav_bytes: bytes) -> tuple[bytes, bool]
         wav_path = tmp_dir / "narration.wav"
         mp4_path = tmp_dir / "lesson.mp4"
         wav_path.write_bytes(wav_bytes)
+        if poster_png:
+            poster_path = tmp_dir / "poster.png"
+            poster_path.write_bytes(poster_png)
+            video_inputs = ["-loop", "1", "-framerate", str(FPS), "-i", str(poster_path)]
+            video_filter = ["-vf", "scale=1920:1080:flags=lanczos,format=yuv420p"]
+        else:
+            video_inputs = [
+                "-f",
+                "lavfi",
+                "-i",
+                f"color=c=#F2F5F4:s=1920x1080:r={FPS}:d={max(1.0, duration_s):.3f}",
+            ]
+            video_filter = ["-pix_fmt", "yuv420p"]
         cmd = [
             ffmpeg,
             "-y",
             "-hide_banner",
             "-loglevel",
             "error",
-            "-f",
-            "lavfi",
-            "-i",
-            f"color=c=#F2F5F4:s=1920x1080:r={FPS}:d={max(1.0, duration_s):.3f}",
+            *video_inputs,
             "-i",
             str(wav_path),
+            *video_filter,
             "-c:v",
             "libx264",
             "-preset",
             "ultrafast",
             "-tune",
             "stillimage",
-            "-pix_fmt",
-            "yuv420p",
             "-color_primaries",
             "bt709",
             "-color_trc",
             "bt709",
             "-colorspace",
             "bt709",
+            "-af",
+            "loudnorm=I=-16:TP=-1:LRA=11",
             "-c:a",
             "aac",
             "-b:a",
@@ -924,8 +937,10 @@ class MediaService:
 
         scene_docs = [s_doc for _s_id, _s_order, _fp, s_doc in scenes]
         vtt_text, wav_bytes, applied_terms, total_dur_s = build_webvtt_and_wav(scene_docs, lexicon)
-        mp4_bytes, rendered_1080p = render_lesson_mp4(total_dur_s, wav_bytes)
         thumb_bytes = render_thumbnail_png(f"{lesson_id}:{lesson_title}")
+        mp4_bytes, rendered_1080p = render_lesson_mp4(
+            total_dur_s, wav_bytes, poster_png=thumb_bytes
+        )
 
         prefix = f"courses/{course_id}/lessons/{lesson_id}"
         planned: list[tuple[str | None, str, str, str, str, bytes, dict[str, Any]]] = [

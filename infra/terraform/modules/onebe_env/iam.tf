@@ -135,6 +135,14 @@ resource "google_cloud_run_v2_service_iam_member" "api_public_invoker" {
   member   = "allUsers"
 }
 
+resource "google_cloud_run_v2_job_iam_member" "api_runs_worker" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_job.worker.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.api.email}"
+}
+
 # Workload Identity Federation (OIDC, zero long-lived JSON keys) for GitHub Actions CI/CD
 resource "google_iam_workload_identity_pool" "github" {
   project                   = var.project_id

@@ -187,6 +187,8 @@ def validate_terraform_tree(tf_root: Path = TERRAFORM_ROOT) -> list[str]:
         problems.append("cloud_run.tf: API and worker must attach Direct VPC Egress (ALL_TRAFFIC)")
     if "ONEBE_GOOGLE_REDIRECT_URI" not in cloud_run_text:
         problems.append("cloud_run.tf: API service must set ONEBE_GOOGLE_REDIRECT_URI")
+    if "ONEBE_WORKER_JOB_NAME" not in cloud_run_text:
+        problems.append("cloud_run.tf: API service must set ONEBE_WORKER_JOB_NAME")
 
     db_text = (module_dir / "database.tf").read_text(encoding="utf-8")
     for required_fragment, reason in (
@@ -206,6 +208,8 @@ def validate_terraform_tree(tf_root: Path = TERRAFORM_ROOT) -> list[str]:
     iam_text = (module_dir / "iam.tf").read_text(encoding="utf-8")
     if "web_public_invoker" not in iam_text or "api_public_invoker" not in iam_text:
         problems.append("iam.tf: web and api require explicit Cloud Run invoker IAM grants")
+    if "api_runs_worker" not in iam_text:
+        problems.append("iam.tf: api SA requires roles/run.invoker on worker job")
 
     monitoring_text = (module_dir / "monitoring.tf").read_text(encoding="utf-8")
     for required_fragment, reason in (

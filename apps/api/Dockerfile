@@ -12,7 +12,10 @@ COPY apps/api/src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim AS runtime
-RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin onebe
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends ffmpeg \
+  && rm -rf /var/lib/apt/lists/* \
+  && useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin onebe
 WORKDIR /app
 COPY --from=build /opt/venv /opt/venv
 COPY apps/api/alembic.ini ./alembic.ini
