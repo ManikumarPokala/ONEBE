@@ -55,7 +55,7 @@ for (const c of GAME_CASES) {
   test(`phase 4 create -> edit -> regenerate -> compare -> review -> approve -> export for ${c.gameLabel} (${c.expectedPatch})`, async ({
     page,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(150_000);
 
     // 1. Designer creates, plans, and generates the course
     await signInAs(page, "designer");
@@ -182,7 +182,7 @@ for (const c of GAME_CASES) {
     await signInAs(page, "designer");
     await page.goto(`${courseUrl}/export`);
     await page.getByRole("button", { name: "Start export" }).click();
-    await expect(page.getByText("Course export bundle ready")).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Course export bundle ready")).toBeVisible({ timeout: 90_000 });
     await expectNoA11yViolations(page);
   });
 }

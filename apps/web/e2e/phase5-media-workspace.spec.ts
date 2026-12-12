@@ -97,9 +97,23 @@ for (const c of GAME_CASES) {
     expect(courseIdMatch).not.toBeNull();
     const courseId = courseIdMatch?.[1] ?? "";
 
-    // 2. Navigate to Videos workspace from Course sidebar and generate media
+    // 2. Navigate to Videos workspace from Course sidebar, configure audio/preview, and generate media
     await page.getByRole("navigation", { name: "Course" }).getByRole("link", { name: "Videos" }).click();
     await expect(page).toHaveURL(/\/courses\/crs_.*\/lessons\/les_.*\/video$/);
+
+    // Select an approved voice, enable background music ducking, and preview narration before MP4 generation
+    await expect(page.getByLabel("Approved voice")).toBeVisible();
+    await page.getByLabel("Approved voice").selectOption("hf_alpha");
+    await page.getByLabel("Enable background music").check();
+    const previewPromise = page.waitForResponse(
+      (res) =>
+        res.url().includes(`/courses/${courseId}/media/preview-narration`) &&
+        res.request().method() === "POST" &&
+        res.status() === 200,
+    );
+    await page.getByRole("button", { name: "Preview narration" }).click();
+    await previewPromise;
+    await expect(page.getByLabel("Narration voice preview")).toBeVisible();
 
     const mediaPromise = page.waitForResponse(
       (res) => res.url().includes(`/courses/${courseId}/media`) && res.request().method() === "POST" && res.status() === 200,
@@ -108,6 +122,7 @@ for (const c of GAME_CASES) {
     await mediaPromise;
 
     await expect(page.getByText("Media produced locally")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("Enabled (auto-ducked)")).toBeVisible();
     await expect(page.getByText("0 s ($0.00)")).toBeVisible();
     await expect(page.locator("video")).toHaveAttribute("src", /\/api\/v1\/assets\/ast_.*\/content/);
     await expect(page.locator("video track")).toHaveAttribute("src", /\/api\/v1\/assets\/ast_.*\/content/);

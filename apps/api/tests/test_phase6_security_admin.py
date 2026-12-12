@@ -367,7 +367,7 @@ def test_deployed_mode_model_settings_enforcement() -> None:
     initial = admin_svc.get_model_settings()
     assert initial["models_in_use"][0]["model_id"] == "unconfigured"
     assert "Multi-scene 1080p Pillow + FFmpeg assembly" in initial["models_in_use"][1]["name"]
-    assert "eSpeak NG speech synthesis" in initial["models_in_use"][2]["name"]
+    assert "Kokoro-82M neural TTS via ONNX Runtime" in initial["models_in_use"][2]["name"]
 
     for bad_style in (ModelApiStyle.FAKE, ModelApiStyle.OLLAMA):
         with pytest.raises(HTTPException) as exc_info:

@@ -293,6 +293,44 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
 
       if (url === "/api/v1/auth/session") return Promise.resolve(jsonResponse(200, DESIGNER));
       if (url === "/api/v1/game-packs") return Promise.resolve(jsonResponse(200, PACKS));
+      if (url === "/api/v1/media/voices") {
+        return Promise.resolve(
+          jsonResponse(200, {
+            provider: "kokoro",
+            default_voice: "bf_emma",
+            ready: true,
+            voices: [
+              {
+                id: "bf_emma",
+                label: "Emma (British / Neutral)",
+                accent: "en-gb",
+                gender: "female",
+                description: "Clear instructor voice.",
+              },
+              {
+                id: "hf_alpha",
+                label: "Ananya (South Asian English)",
+                accent: "en-in",
+                gender: "female",
+                description: "South Asian female timbre.",
+              },
+            ],
+          }),
+        );
+      }
+      if (url === `/api/v1/courses/${COURSE_ID}/media/preview-narration` && (init?.method ?? "GET") === "POST") {
+        return Promise.resolve(
+          new Response(new Uint8Array([0x52, 0x49, 0x46, 0x46]), {
+            status: 200,
+            headers: {
+              "content-type": "audio/wav",
+              "x-onebe-audio-duration": "2.400",
+              "x-onebe-tts-provider": "kokoro",
+              "x-onebe-voice": "hf_alpha",
+            },
+          }),
+        );
+      }
       if (url === `/api/v1/courses/${COURSE_ID}`) return Promise.resolve(jsonResponse(200, COURSE));
       if (url === `/api/v1/courses/${COURSE_ID}/history`) return Promise.resolve(jsonResponse(200, []));
       if (url === `/api/v1/courses/${COURSE_ID}/lessons/${LES1_ID}/scenes`) {
@@ -614,5 +652,146 @@ describe("Phase 5 live Video Workspace (S10) and Asset Library (S11)", () => {
       expect(screen.getByLabelText("Type")).toHaveValue("");
       expect(screen.getByLabelText("Search files")).toHaveValue("");
     });
+  });
+
+  it("exposes functional voiceover, background music ducking, narration preview, and error states", async () => {
+    const user = userEvent.setup();
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:preview-wav");
+    const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+
+    const produceBodies: Record<string, unknown>[] = [];
+    let previewShouldFail = false;
+
+    fetchMock.mockImplementation((input, init) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+      const method = init?.method ?? "GET";
+
+      if (url === "/api/v1/auth/session") return Promise.resolve(jsonResponse(200, DESIGNER));
+      if (url === "/api/v1/game-packs") return Promise.resolve(jsonResponse(200, PACKS));
+      if (url === `/api/v1/courses/${COURSE_ID}`) return Promise.resolve(jsonResponse(200, COURSE));
+      if (url === `/api/v1/courses/${COURSE_ID}/history`) return Promise.resolve(jsonResponse(200, []));
+      if (url === `/api/v1/courses/${COURSE_ID}/lessons/${LES1_ID}/scenes`) {
+        return Promise.resolve(jsonResponse(200, makeScenes(1)));
+      }
+      if (url === `/api/v1/courses/${COURSE_ID}/assets`) {
+        return Promise.resolve(jsonResponse(200, []));
+      }
+      if (url === "/api/v1/media/voices") {
+        return Promise.resolve(
+          jsonResponse(200, {
+            provider: "kokoro",
+            default_voice: "bf_emma",
+            ready: true,
+            voices: [
+              {
+                id: "bf_emma",
+                label: "Emma (British / Neutral)",
+                accent: "en-gb",
+                gender: "female",
+                description: "Clear instructor voice.",
+              },
+              {
+                id: "hf_alpha",
+                label: "Ananya (South Asian English)",
+                accent: "en-in",
+                gender: "female",
+                description: "South Asian female timbre.",
+              },
+            ],
+          }),
+        );
+      }
+      if (url === `/api/v1/courses/${COURSE_ID}/media/preview-narration` && (init?.method ?? "GET") === "POST") {
+        if (previewShouldFail) {
+          return Promise.resolve(
+            jsonResponse(503, {
+              type: "about:blank",
+              title: "Service Unavailable",
+              status: 503,
+              detail: "Kokoro-82M weights unavailable",
+            }),
+          );
+        }
+        return Promise.resolve(
+          new Response(new Uint8Array([0x52, 0x49, 0x46, 0x46]), {
+            status: 200,
+            headers: {
+              "content-type": "audio/wav",
+              "x-onebe-audio-duration": "3.200",
+              "x-onebe-tts-provider": "kokoro",
+              "x-onebe-voice": "hf_alpha",
+            },
+          }),
+        );
+      }
+      if (url === `/api/v1/courses/${COURSE_ID}/media` && method === "POST") {
+        produceBodies.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
+        return Promise.resolve(
+          jsonResponse(200, {
+            course_id: COURSE_ID,
+            scenes_count: 2,
+            assets: SAMPLE_ASSETS,
+            telemetry: {
+              tokens: 0,
+              gpu_seconds: 0,
+              render_seconds: 2.1,
+              reused_scene_count: 0,
+              rendered_scene_count: 2,
+              lexicon_terms_applied: ["BGMI"],
+              tts_provider: "kokoro",
+              voice: "hf_alpha",
+              speed: 1.0,
+              narration_enabled: true,
+              music_enabled: true,
+              ducking_applied: true,
+            },
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse(404, { type: "about:blank", title: "Not found", status: 404 }));
+    });
+
+    try {
+      renderAt(`/courses/${COURSE_ID}/lessons/${LES1_ID}/video`);
+
+      const voiceSelect = await screen.findByLabelText("Approved voice");
+      await waitFor(() => {
+        expect(voiceSelect).toHaveValue("bf_emma");
+      });
+      await user.selectOptions(voiceSelect, "hf_alpha");
+      expect(voiceSelect).toHaveValue("hf_alpha");
+
+      const musicCheckbox = screen.getByLabelText("Enable background music");
+      expect(screen.getByLabelText("Background music volume")).toBeDisabled();
+      await user.click(musicCheckbox);
+      expect(screen.getByLabelText("Background music volume")).toBeEnabled();
+
+      // Preview narration succeeds and mounts audio element
+      await user.click(screen.getByRole("button", { name: "Preview narration" }));
+      const previewAudio = await screen.findByLabelText("Narration voice preview");
+      expect(previewAudio).toHaveAttribute("src", "blob:preview-wav");
+      expect(screen.getByText(/kokoro · hf_alpha · 3\.2 s/)).toBeInTheDocument();
+
+      // Preview failure renders clear error alert
+      previewShouldFail = true;
+      await user.click(screen.getByRole("button", { name: "Preview narration" }));
+      expect(await screen.findByText("Narration preview failed")).toBeInTheDocument();
+      expect(screen.getByText("Kokoro-82M weights unavailable")).toBeInTheDocument();
+
+      // Generate media forwards exact audio mix payload to backend
+      await user.click(screen.getByRole("button", { name: "Generate media" }));
+      await screen.findByText("Media produced locally");
+      expect(produceBodies).toHaveLength(1);
+      expect(produceBodies[0]).toMatchObject({
+        lesson_id: LES1_ID,
+        narration_enabled: true,
+        voice: "hf_alpha",
+        music_enabled: true,
+      });
+      expect(screen.getByText("Enabled (auto-ducked)")).toBeInTheDocument();
+    } finally {
+      createObjectUrlSpy.mockRestore();
+      revokeObjectUrlSpy.mockRestore();
+    }
   });
 });

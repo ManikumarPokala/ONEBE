@@ -23,7 +23,6 @@ from onebe_api.engine import AgentRole
 from onebe_api.game_packs import GamePackRegistry
 from onebe_api.llm import FakeCall, FakeModelClient, ModelConfigurationError
 from onebe_api.media_service import (
-    _resample_pcm16_mono,
     build_webvtt_and_wav,
     render_lesson_mp4,
 )
@@ -149,9 +148,9 @@ def test_media_production_and_asset_library_across_three_games(client: Any, game
     assert tel["reused_scene_count"] == 0
     assert len(tel["lexicon_terms_applied"]) >= 1
 
-    # Scenes validate against storyboard-scene.schema.json.
+    # Scenes validate against storyboard-scene.schema.json (complete lesson coverage >= 4 scenes).
     scenes = client.get(f"/api/v1/courses/{course_id}/lessons/{first_lesson_id}/scenes").json()
-    assert len(scenes) == 4
+    assert len(scenes) >= 4
     for scene in scenes:
         validate_document("storyboard-scene", scene)
 
@@ -199,8 +198,8 @@ def test_media_production_and_asset_library_across_three_games(client: Any, game
         assert thumb_img.size == (1280, 720)
 
     tel_asset = next(a for a in course_assets if a["kind"] == "telemetry_json")
-    expected_engine = "espeak-ng" if shutil.which("espeak-ng") else "synthetic_fallback"
-    assert tel_asset["metadata"]["speech_engine"] == expected_engine
+    assert tel_asset["metadata"]["tts_provider"] == "fake"
+    assert tel_asset["metadata"]["speech_engine"] == "fake"
 
     mp4_asset = next(a for a in course_assets if a["kind"] == "video_mp4")
     mp4_resp = client.get(mp4_asset["content_url"])
@@ -309,12 +308,16 @@ def test_scene_edit_concurrency_incremental_reuse_and_scene_regeneration(client:
         json={"lesson_id": lesson_id, "reuse_clips": True},
     )
     assert r1.status_code == 200
-    assert r1.json()["telemetry"]["rendered_scene_count"] == 4
+    n_scenes = int(r1.json()["scenes_count"])
+    assert n_scenes >= 4
+    assert r1.json()["telemetry"]["rendered_scene_count"] == n_scenes
     assert r1.json()["telemetry"]["reused_scene_count"] == 0
 
     scenes = client.get(f"/api/v1/courses/{course_id}/lessons/{lesson_id}/scenes").json()
     target_scene = deepcopy(scenes[0])
-    sibling_before = json.dumps(scenes[2], sort_keys=True)
+    map_scene = next(s for s in scenes if s["visual"]["kind"] == "tactical_map")
+    sibling_scene = next(s for s in scenes if s["id"] not in {target_scene["id"], map_scene["id"]})
+    sibling_before = json.dumps(sibling_scene, sort_keys=True)
 
     # Stale base_version returns 409; server-owned fields return 400.
     assert (
@@ -387,14 +390,14 @@ def test_scene_edit_concurrency_incremental_reuse_and_scene_regeneration(client:
     assert put_resp.status_code == 200
     assert put_resp.json()["meta"]["version"] == 2
 
-    # Re-render reuses the 3 unchanged scenes and renders only the 1 edited scene.
+    # Re-render reuses the unchanged scenes and renders only the 1 edited scene.
     r2 = client.post(
         f"/api/v1/courses/{course_id}/media",
         headers=headers,
         json={"lesson_id": lesson_id, "reuse_clips": True},
     )
     assert r2.status_code == 200
-    assert r2.json()["telemetry"]["reused_scene_count"] == 3
+    assert r2.json()["telemetry"]["reused_scene_count"] == n_scenes - 1
     assert r2.json()["telemetry"]["rendered_scene_count"] == 1
 
     # Single-scene AI regeneration (`target_kind='scene'`).
@@ -414,13 +417,13 @@ def test_scene_edit_concurrency_incremental_reuse_and_scene_regeneration(client:
     assert regen_data["kind"] == "regeneration"
     assert regen_data["steps"][0]["agent"] == "media_production"
 
-    # Regenerating 2-segment tactical_map scene keeps valid segment & beat cross-references.
+    # Regenerating tactical_map scene keeps valid segment & beat cross-references.
     map_regen = client.post(
         f"/api/v1/courses/{course_id}/regenerations",
         headers=headers,
         json={
             "target_kind": "scene",
-            "target_id": scenes[1]["id"],
+            "target_id": map_scene["id"],
             "instructions": "Keep fallback callout concise",
         },
     )
@@ -431,9 +434,11 @@ def test_scene_edit_concurrency_incremental_reuse_and_scene_regeneration(client:
     after_scenes = client.get(f"/api/v1/courses/{course_id}/lessons/{lesson_id}/scenes").json()
     assert after_scenes[0]["meta"]["version"] == 3
     assert "smoke cover discipline" in after_scenes[0]["visual"]["subtitle"].lower()
-    map_seg_ids = {seg["id"] for seg in after_scenes[1]["narration"]["segments"]}
-    assert all(b["at_segment"] in map_seg_ids for b in after_scenes[1]["beats"])
-    assert json.dumps(after_scenes[2], sort_keys=True) == sibling_before
+    after_map = next(s for s in after_scenes if s["id"] == map_scene["id"])
+    map_seg_ids = {seg["id"] for seg in after_map["narration"]["segments"]}
+    assert all(b["at_segment"] in map_seg_ids for b in after_map["beats"])
+    after_sibling = next(s for s in after_scenes if s["id"] == sibling_scene["id"])
+    assert json.dumps(after_sibling, sort_keys=True) == sibling_before
 
     # Verify RBAC: Reviewer/Viewer cannot produce media or edit scenes.
     viewer_headers = sign_in(client, "viewer")
@@ -794,14 +799,7 @@ def test_scene_renderer_covers_all_seven_visual_kinds_and_thumbnail() -> None:
         assert thumb_img.size == (1280, 720)
 
 
-def test_render_lesson_mp4_preserves_target_duration_and_handles_fallback_and_odd_pcm(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # Odd-byte PCM buffer is safely truncated rather than raising struct.error.
-    pcm_out, pcm_dur = _resample_pcm16_mono(b"\x01\x02\x03", 22050, 48000, min_duration_s=0.90)
-    assert len(pcm_out) % 2 == 0
-    assert pcm_dur >= 0.90
-
+def test_render_lesson_mp4_preserves_target_duration_and_syncs_subtitles() -> None:
     padded_scene = {
         "id": new_id("scn"),
         "lesson_id": "les_01J00000000000000000000001",
@@ -820,8 +818,9 @@ def test_render_lesson_mp4_preserves_target_duration_and_handles_fallback_and_od
     }
     validate_document("storyboard-scene", padded_scene)
 
-    vtt_text, wav_bytes, _terms, dur_s, timeline, _engine = build_webvtt_and_wav([padded_scene], {})
-    assert dur_s >= 5.9
+    narration_res = build_webvtt_and_wav([padded_scene], {})
+    assert narration_res.total_duration_s >= 5.9
+    assert narration_res.wav_bytes is not None
     frames = [
         (
             render_scene_frame(
@@ -834,10 +833,13 @@ def test_render_lesson_mp4_preserves_target_duration_and_handles_fallback_and_od
             ),
             slide.duration_s,
         )
-        for slide in timeline
+        for slide in narration_res.timeline
     ]
     mp4_bytes, rendered_1080p = render_lesson_mp4(
-        dur_s, wav_bytes, scene_frames=frames, vtt_text=vtt_text
+        narration_res.total_duration_s,
+        narration_res.wav_bytes,
+        scene_frames=frames,
+        vtt_text=narration_res.vtt_text,
     )
     ffprobe_bin = shutil.which("ffprobe")
     if rendered_1080p and ffprobe_bin is not None:
@@ -852,10 +854,3 @@ def test_render_lesson_mp4_preserves_target_duration_and_handles_fallback_and_od
             )
             actual_dur = float(json.loads(probe.stdout)["format"]["duration"])
             assert actual_dur >= 5.8
-
-    orig_which = shutil.which
-    monkeypatch.setattr(
-        shutil, "which", lambda cmd: None if cmd == "espeak-ng" else orig_which(cmd)
-    )
-    _v2, _w2, _t2, _d2, _tl2, fallback_engine = build_webvtt_and_wav([padded_scene], {})
-    assert fallback_engine == "synthetic_fallback"

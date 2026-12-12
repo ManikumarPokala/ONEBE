@@ -398,10 +398,14 @@ def test_tactical_map_names_and_no_avatars_guardrails() -> None:
     assert check_no_avatars([{"id": "bad", "visual": {"kind": "avatar_presenter"}}]) != []
 
 
-def test_tts_provider_swap_guards_when_unconfigured(tmp_path: Path) -> None:
+def test_tts_provider_swap_guards_when_unconfigured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     unused = tmp_path / "unused.wav"
+    kokoro = KokoroTtsProvider(cli_bin="nonexistent-kokoro-cli", model_dir=tmp_path / "missing")
+    monkeypatch.setattr(kokoro, "_resolve_model_dir", lambda: None)
     with pytest.raises(RuntimeError):
-        KokoroTtsProvider(cli_bin="nonexistent-kokoro-cli").synthesize_segment("Hello", unused)
+        kokoro.synthesize_segment("Hello", unused)
     with pytest.raises(RuntimeError):
         PiperTtsProvider(cli_bin="nonexistent-piper-cli", model_path=None).synthesize_segment(
             "Hello", unused
