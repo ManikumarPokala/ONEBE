@@ -942,7 +942,7 @@ function VideoWorkspaceInner({
               }
             >
               <div className="screen-stack">
-                <figure className="video-preview">
+                <figure className="video-preview p5-scene-preview">
                   <SceneVisualPreview visual={selectedScene.visual} />
                   <figcaption className="screen-caption">
                     Schema-validated schematic preview from the storyboard spec (Guardrail 3 compliant, zero extracted game assets).

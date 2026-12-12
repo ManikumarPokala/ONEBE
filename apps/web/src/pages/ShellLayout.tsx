@@ -18,6 +18,9 @@ function buildGlobalNav(user: User): NavItem[] {
   }
   items.push({ to: "/assets", label: "Assets", icon: icons.assets });
   items.push({ to: "/history", label: "History", icon: icons.history });
+  if (user.roles.includes("admin")) {
+    items.push({ to: "/settings", label: "Settings", icon: icons.settings });
+  }
   return items;
 }
 

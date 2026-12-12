@@ -8,6 +8,7 @@ import { icons } from "../components/icons";
 import { PageHeader } from "../components/PageHeader/PageHeader";
 import { S13CoursePreview } from "../screens/S13CoursePreview/S13CoursePreview";
 import { emptyCoursePlaceholder, placeholderLesson, useCourseBase } from "./courseHelpers";
+import "./Phase6Pages.css";
 import { ShellLayout } from "./ShellLayout";
 
 export { AssessmentsPage } from "./AssessmentsEditorPage";
@@ -85,18 +86,20 @@ export function PreviewPage({ user }: { user: User }) {
 
   return (
     <ShellLayout user={user} course={courseQuery.data} activeRun={activeRun}>
-      <S13CoursePreview
-        user={user}
-        state={loadState}
-        course={course}
-        lesson={lessonQuery.data ?? placeholderLesson(courseId, resolvedLessonId)}
-        sources={sources}
-        items={lessonItems}
-        onRetry={() => {
-          void courseQuery.refetch();
-          if (resolvedLessonId) void lessonQuery.refetch();
-        }}
-      />
+      <div className="p6-screen">
+        <S13CoursePreview
+          user={user}
+          state={loadState}
+          course={course}
+          lesson={lessonQuery.data ?? placeholderLesson(courseId, resolvedLessonId)}
+          sources={sources}
+          items={lessonItems}
+          onRetry={() => {
+            void courseQuery.refetch();
+            if (resolvedLessonId) void lessonQuery.refetch();
+          }}
+        />
+      </div>
     </ShellLayout>
   );
 }

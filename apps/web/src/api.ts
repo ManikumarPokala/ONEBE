@@ -101,6 +101,114 @@ export interface GamePackDetail {
   knowledge_base: GamePackKnowledgeEntry[];
 }
 
+export interface ExportManifestCounts {
+  lessons: number;
+  assessments: number;
+  handouts_pdf: number;
+  slide_decks_pptx: number;
+  slide_decks_pdf: number;
+  videos_mp4: number;
+  subtitles_vtt: number;
+  diagrams_svg: number;
+  thumbnails_png: number;
+}
+
+export interface ExportJobDetail extends ExportJob {
+  course_version?: number;
+  created_at?: string;
+  size_bytes?: number;
+  sha256?: string;
+  manifest_summary?: ExportManifestCounts;
+  error?: string | null;
+}
+
+export interface UserRecord {
+  id: string;
+  email: string;
+  display_name: string;
+  roles: Role[];
+  active: boolean;
+  google_bound: boolean;
+  created_at: string;
+  last_login_at: string | null;
+}
+
+export interface UserInvite {
+  email: string;
+  display_name: string;
+  roles: Role[];
+}
+
+export interface UserUpdate {
+  display_name?: string;
+  roles?: Role[];
+  active?: boolean;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actor_id: string | null;
+  actor_email: string | null;
+  action: string;
+  target_kind: string;
+  target_id: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AuditLogPage {
+  items: AuditLogEntry[];
+  next_cursor: string | null;
+}
+
+export type ModelApiStyle = "fake" | "openai" | "ollama";
+
+export interface ModelInUse {
+  role: string;
+  name: string;
+  model_id: string;
+  licence: string;
+}
+
+export interface ModelSettings {
+  model_api_style: ModelApiStyle;
+  model_base_url: string | null;
+  model_id: string | null;
+  monthly_budget_usd: number;
+  platform_monthly_usd: number;
+  gpu_rate_usd_per_hour: number;
+  models_in_use: ModelInUse[];
+}
+
+export interface ModelSettingsUpdate {
+  model_api_style: ModelApiStyle;
+  model_base_url: string | null;
+  model_id: string | null;
+  monthly_budget_usd: number;
+  platform_monthly_usd: number;
+  gpu_rate_usd_per_hour: number;
+}
+
+export interface CourseCostRow {
+  course_id: string;
+  course: string;
+  runs: number;
+  gpu_seconds: number;
+  tokens_in: number;
+  tokens_out: number;
+  est_cost_usd: number;
+}
+
+export interface CostSummary {
+  month: string;
+  budget_usd: number;
+  platform_usd: number;
+  course_total_usd: number;
+  total_usd: number;
+  rows: CourseCostRow[];
+  courses_per_pack: Record<string, number>;
+}
+
 /** RFC 9457 problem details. */
 export interface Problem {
   type: string;
@@ -166,8 +274,32 @@ export const api = {
   logout: (): Promise<void> => request<undefined>("POST", "/api/v1/auth/logout"),
 
   listGamePacks: (): Promise<GamePackSummary[]> => request<GamePackSummary[]>("GET", "/api/v1/game-packs"),
+  listAllGamePacks: (): Promise<GamePackSummary[]> =>
+    request<GamePackSummary[]>("GET", "/api/v1/game-packs?include_disabled=true"),
   getGamePack: (packId: string): Promise<GamePackDetail> =>
     request<GamePackDetail>("GET", `/api/v1/game-packs/${encodeURIComponent(packId)}`),
+  setGamePackEnabled: (packId: string, enabled: boolean): Promise<GamePackSummary> =>
+    request<GamePackSummary>("PUT", `/api/v1/game-packs/${encodeURIComponent(packId)}`, { enabled }),
+
+  listUsers: (): Promise<UserRecord[]> => request<UserRecord[]>("GET", "/api/v1/users"),
+  inviteUser: (body: UserInvite): Promise<UserRecord> => request<UserRecord>("POST", "/api/v1/users", body),
+  updateUser: (userId: string, body: UserUpdate): Promise<UserRecord> =>
+    request<UserRecord>("PUT", `/api/v1/users/${encodeURIComponent(userId)}`, body),
+  listAuditLogs: (params?: { limit?: number; action?: string; cursor?: string }): Promise<AuditLogPage> => {
+    const query = new URLSearchParams();
+    if (params?.limit !== undefined) query.set("limit", String(params.limit));
+    if (params?.action) query.set("action", params.action);
+    if (params?.cursor) query.set("cursor", params.cursor);
+    const suffix = query.toString();
+    return request<AuditLogPage>("GET", suffix ? `/api/v1/audit-logs?${suffix}` : "/api/v1/audit-logs");
+  },
+  getModelSettings: (): Promise<ModelSettings> => request<ModelSettings>("GET", "/api/v1/settings/models"),
+  updateModelSettings: (body: ModelSettingsUpdate): Promise<ModelSettings> =>
+    request<ModelSettings>("PUT", "/api/v1/settings/models", body),
+  getCostSummary: (month?: string): Promise<CostSummary> => {
+    const suffix = month ? `?month=${encodeURIComponent(month)}` : "";
+    return request<CostSummary>("GET", `/api/v1/settings/cost${suffix}`);
+  },
 
   listCourses: (params?: { limit?: number; cursor?: string }): Promise<CoursePage> => {
     const query = new URLSearchParams();
@@ -229,10 +361,16 @@ export const api = {
     request<QaReview>("POST", `/api/v1/courses/${encodeURIComponent(courseId)}/reviews`, body),
   submitForReview: (courseId: string): Promise<Course> =>
     request<Course>("POST", `/api/v1/courses/${encodeURIComponent(courseId)}/submit-review`),
-  startExport: (courseId: string): Promise<ExportJob> =>
-    request<ExportJob>("POST", `/api/v1/courses/${encodeURIComponent(courseId)}/exports`),
-  getExport: (exportId: string): Promise<ExportJob> =>
-    request<ExportJob>("GET", `/api/v1/exports/${encodeURIComponent(exportId)}`),
+  listCourseExports: (courseId: string): Promise<ExportJobDetail[]> =>
+    request<ExportJobDetail[]>("GET", `/api/v1/courses/${encodeURIComponent(courseId)}/exports`),
+  startExport: (courseId: string): Promise<ExportJobDetail> =>
+    request<ExportJobDetail>("POST", `/api/v1/courses/${encodeURIComponent(courseId)}/exports`),
+  getExport: (exportId: string): Promise<ExportJobDetail> =>
+    request<ExportJobDetail>("GET", `/api/v1/exports/${encodeURIComponent(exportId)}`),
+  resolveExportDownloadUrl: (exportJob: Pick<ExportJob, "id" | "download_url">): string =>
+    exportJob.download_url && /^\/api\/v1\/exports\/[A-Za-z0-9_-]+\/download$/.test(exportJob.download_url)
+      ? exportJob.download_url
+      : `/api/v1/exports/${encodeURIComponent(exportJob.id)}/download`,
 
   listLessonScenes: (courseId: string, lessonId: string): Promise<StoryboardScene[]> =>
     request<StoryboardScene[]>(

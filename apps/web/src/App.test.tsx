@@ -115,7 +115,8 @@ describe("ONEBE skeleton journey", () => {
   it("shows an error, not a blank page, when the API is down", async () => {
     fetchMock.mockResolvedValue(json(503, { type: "about:blank", title: "Unavailable", status: 503 }));
     renderAt("/");
-    expect(await screen.findByRole("alert")).toHaveTextContent("The service is unavailable");
+    expect(await screen.findByRole("heading", { name: "ONEBE didn't load" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
   it("gives unknown pages a way back", async () => {

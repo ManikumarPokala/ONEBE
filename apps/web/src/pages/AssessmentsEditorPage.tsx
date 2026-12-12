@@ -23,6 +23,7 @@ import { S09Assessments } from "../screens/S09Assessments/S09Assessments";
 import type { AssessmentOption, AssessmentType, SaveState, SkillLevel } from "../screens/types";
 import { emptyCoursePlaceholder, useCourseBase } from "./courseHelpers";
 import { extractProblemMessage, isCourseEditable } from "./errorHelpers";
+import "./Phase6Pages.css";
 import { ShellLayout } from "./ShellLayout";
 
 function claimEdits(item?: AssessmentItem): ClaimEdit[] | undefined {
@@ -366,7 +367,8 @@ function AssessmentsEditorInner({ courseId, user }: { courseId: string; user: Us
 
   return (
     <ShellLayout user={user} course={courseQuery.data} activeRun={activeRun}>
-      <S09Assessments
+      <div className="p6-screen">
+        <S09Assessments
         user={user}
         state={loadState}
         course={course}
@@ -731,6 +733,7 @@ function AssessmentsEditorInner({ courseId, user }: { courseId: string; user: Us
           </div>
         </Dialog>
       </S09Assessments>
+      </div>
     </ShellLayout>
   );
 }

@@ -283,7 +283,7 @@ export function AssetLibraryPage({ user }: { user: User }) {
             parent={{ to: "/", label: "Back to courses" }}
           />
         ) : (
-          <section className="screen-stack" aria-labelledby="asset-list">
+          <section className="screen-stack p5-assets-section" aria-labelledby="asset-list">
             <div className="screen-toolbar">
               <h2 id="asset-list" className="screen-section-title">
                 {assetsQuery.isLoading ? "Files" : `${String(assets.length)} files`}

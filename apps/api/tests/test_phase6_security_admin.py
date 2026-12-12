@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 from collections.abc import Generator
 from contextlib import contextmanager
 from typing import Any, cast
@@ -451,3 +452,32 @@ def test_full_rbac_matrix_across_core_routes() -> None:
             == 403
         )
         assert c.post(f"/api/v1/courses/{course_id}/exports", headers=admin_csrf).status_code == 403
+
+
+def test_concurrent_admin_settings_reads_do_not_deadlock_writes() -> None:
+    """Concurrent /settings GETs (incl. cost summary) must not leak StaticPool locks."""
+    settings = Settings(env=Environment.TEST, auth_mode=AuthMode.DEV, _env_file=None)
+    with TestClient(create_app(settings)) as c:
+        admin_csrf = sign_in(c, "admin")
+        endpoints = [
+            "/api/v1/users",
+            "/api/v1/audit-logs?limit=25",
+            "/api/v1/settings/models",
+            "/api/v1/game-packs?include_disabled=true",
+            "/api/v1/settings/cost",
+        ]
+        with concurrent.futures.ThreadPoolExecutor(max_workers=5) as ex:
+            futures = [ex.submit(c.get, path) for path in endpoints]
+            statuses = [fut.result(timeout=5.0).status_code for fut in futures]
+        assert statuses == [200, 200, 200, 200, 200]
+
+        invited = c.post(
+            "/api/v1/users",
+            headers=admin_csrf,
+            json={
+                "email": "concurrent-coach@onebe.local",
+                "display_name": "Concurrent Coach",
+                "roles": ["designer"],
+            },
+        )
+        assert invited.status_code == 201, invited.text
