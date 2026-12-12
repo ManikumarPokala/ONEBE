@@ -204,7 +204,12 @@ class Settings(BaseSettings):
         """Validate GCS bucket and endpoint URLs; deployed envs require https."""
         if self.gcs_bucket is not None:
             cleaned = self.gcs_bucket.strip()
-            if not cleaned or cleaned != self.gcs_bucket or "/" in cleaned:
+            if (
+                not cleaned
+                or cleaned != self.gcs_bucket
+                or "/" in cleaned
+                or any(c.isspace() for c in cleaned)
+            ):
                 msg = "ONEBE_GCS_BUCKET must be a clean bucket name without whitespace or '/'"
                 raise ValueError(msg)
         parts = urlsplit(self.gcs_endpoint)

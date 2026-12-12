@@ -122,10 +122,10 @@ class GcsHttpObjectStorage:
             raise ValueError("GCS bucket name must be a non-empty bucket identifier")
         self._bucket = cleaned_bucket
         self._endpoint = endpoint.rstrip("/")
-        self._static_token = auth_token
+        cleaned_token = auth_token.strip() if auth_token is not None else ""
+        self._static_token: str | None = cleaned_token or None
         self._metadata_url = metadata_url
-        self._timeout = timeout_seconds
-        self._transport = transport
+        self._http = httpx.Client(timeout=timeout_seconds, transport=transport)
         self._lock = threading.Lock()
         self._cached_token: str | None = None
         self._token_expires_at: float = 0.0
@@ -134,8 +134,8 @@ class GcsHttpObjectStorage:
     def bucket(self) -> str:
         return self._bucket
 
-    def _client(self) -> httpx.Client:
-        return httpx.Client(timeout=self._timeout, transport=self._transport)
+    def close(self) -> None:
+        self._http.close()
 
     def _auth_headers(self) -> dict[str, str]:
         if self._static_token:
@@ -143,21 +143,20 @@ class GcsHttpObjectStorage:
         if self._endpoint.startswith("http://"):
             # Local GCS emulators (for example fake-gcs-server) run over HTTP without GCE metadata.
             return {}
-        now = time.monotonic()
         with self._lock:
+            now = time.monotonic()
             if self._cached_token and now < self._token_expires_at:
                 return {"Authorization": f"Bearer {self._cached_token}"}
-            with self._client() as client:
-                response = client.get(
-                    self._metadata_url,
-                    headers={"Metadata-Flavor": "Google"},
-                )
-                response.raise_for_status()
-                payload = response.json()
+            response = self._http.get(
+                self._metadata_url,
+                headers={"Metadata-Flavor": "Google"},
+            )
+            response.raise_for_status()
+            payload = response.json()
             token = str(payload["access_token"])
             expires_in = float(payload.get("expires_in", 3600))
             self._cached_token = token
-            self._token_expires_at = now + max(expires_in - 60.0, 0.0)
+            self._token_expires_at = time.monotonic() + max(expires_in - 60.0, 0.0)
             return {"Authorization": f"Bearer {token}"}
 
     def _object_url(self, normalized_key: str) -> str:
@@ -177,9 +176,8 @@ class GcsHttpObjectStorage:
             **self._auth_headers(),
             "Content-Type": "application/octet-stream",
         }
-        with self._client() as client:
-            response = client.post(url, headers=headers, content=data)
-            response.raise_for_status()
+        response = self._http.post(url, headers=headers, content=data)
+        response.raise_for_status()
         digest = hashlib.sha256(data).hexdigest()
         return StoredObject(key=normalized, size_bytes=len(data), sha256=digest)
 
@@ -187,12 +185,11 @@ class GcsHttpObjectStorage:
         normalized = normalize_storage_key(key)
         url = f"{self._object_url(normalized)}?alt=media"
         headers = self._auth_headers()
-        with self._client() as client:
-            response = client.get(url, headers=headers)
-            if response.status_code == 404:
-                raise FileNotFoundError(f"Object not found in GCS: {key!r}")
-            response.raise_for_status()
-            return response.content
+        response = self._http.get(url, headers=headers)
+        if response.status_code == 404:
+            raise FileNotFoundError(f"Object not found in GCS: {key!r}")
+        response.raise_for_status()
+        return response.content
 
     def exists(self, key: str) -> bool:
         try:
@@ -201,19 +198,17 @@ class GcsHttpObjectStorage:
             return False
         url = self._object_url(normalized)
         headers = self._auth_headers()
-        with self._client() as client:
-            response = client.get(url, headers=headers)
-            if response.status_code == 404:
-                return False
-            response.raise_for_status()
-            return True
+        response = self._http.get(url, headers=headers)
+        if response.status_code == 404:
+            return False
+        response.raise_for_status()
+        return True
 
     def delete(self, key: str) -> None:
         normalized = normalize_storage_key(key)
         url = self._object_url(normalized)
         headers = self._auth_headers()
-        with self._client() as client:
-            response = client.delete(url, headers=headers)
-            if response.status_code == 404:
-                return
-            response.raise_for_status()
+        response = self._http.delete(url, headers=headers)
+        if response.status_code == 404:
+            return
+        response.raise_for_status()

@@ -12,7 +12,16 @@ _RESERVED_RECORD_KEYS = frozenset(logging.makeLogRecord({}).__dict__.keys()) | {
     "message",
     "asctime",
 }
-_SENSITIVE_FRAGMENTS = ("secret", "token", "password", "authorization", "cookie", "key")
+_SENSITIVE_FRAGMENTS = (
+    "secret",
+    "token",
+    "password",
+    "authorization",
+    "cookie",
+    "api_key",
+    "private_key",
+    "access_key",
+)
 
 
 def _safe_extra_fields(record: logging.LogRecord) -> dict[str, Any]:

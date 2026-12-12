@@ -7,6 +7,11 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
+- Phase 7.1 cloud runtime readiness (`apps/api/`, `apps/web/`, `services/media/`, `E19-S01`, `E19-S03`, `E19-S04`, `E19-S06`):
+  - Added `GcsHttpObjectStorage` (`apps/api/src/onebe_api/storage.py`) using pooled `httpx.Client` requests against the GCS JSON API with GCE metadata token caching, key normalization (`normalize_storage_key`), and emulator HTTP support, wired via `ONEBE_GCS_BUCKET` in `config.py` and `main.py`.
+  - Added `CloudJsonFormatter` and `configure_logging` (`apps/api/src/onebe_api/logging_config.py`) wired into both the API server (`main.py`) and worker (`worker.py`) for structured Google Cloud Logging output in `staging`/`production`.
+  - Updated `apps/api/Dockerfile` to honor `${PORT:-8000}` and added production container builds (`apps/web/Dockerfile.prod` + `apps/web/nginx.conf`, non-root `services/media/Dockerfile` with zero downloaded TTS weights).
+  - Hardened `_wait_run` default timeout (`30.0` s) and added `apps/api/tests/test_phase7_ops_readiness.py` covering GCS CRUD/token caching, JSON logging, database backup/restore, and Alembic rollback round-trips.
 - Phase 6 completion delivery report (`docs/delivery/sprints/PHASE_6_REPORT.md`), STRIDE security threat model (`docs/SECURITY.md`, `E03-S06`), and synchronized documentation (`README.md`, `docs/UI_UX_GUIDELINES.md`, `docs/delivery/TRACEABILITY.md`, `docs/delivery/BLOCKERS.md`).
 - Phase 6.3 Export UI, Admin Settings UI, Error/Access Screens, and Full Navigation & Accessibility Audit (`apps/web/`, `E03-S02`, `E03-S03`, `E14-S02`, `E20-S01`–`E20-S04`):
   - Extended `apps/web/src/api.ts` with Phase 6 export history/download (`listCourseExports`, `resolveExportDownloadUrl`), Admin user & audit log (`listUsers`, `inviteUser`, `updateUser`, `listAuditLogs`), game pack availability (`listAllGamePacks`, `setGamePackEnabled`), and self-hosted model/cost endpoints (`getModelSettings`, `updateModelSettings`, `getCostSummary`).

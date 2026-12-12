@@ -53,6 +53,10 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         runner = getattr(app.state, "run_runner", None)
         if runner is not None:
             runner.shutdown()
+        storage = getattr(app.state, "storage", None)
+        close_fn = getattr(storage, "close", None)
+        if callable(close_fn):
+            close_fn()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:

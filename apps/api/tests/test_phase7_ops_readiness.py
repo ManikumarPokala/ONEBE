@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+import sys
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -156,8 +157,13 @@ def test_settings_gcs_and_log_format_validation() -> None:
     with pytest.raises(ValidationError, match="ONEBE_GCS_BUCKET"):
         Settings(env=Environment.LOCAL, auth_mode="dev", gcs_bucket="bad/bucket")
 
+    with pytest.raises(ValidationError, match="ONEBE_GCS_BUCKET"):
+        Settings(env=Environment.LOCAL, auth_mode="dev", gcs_bucket="my bucket")
 
-def test_create_app_wires_gcs_storage_and_cloud_json_formatter() -> None:
+
+def test_create_app_wires_gcs_storage_and_cloud_json_formatter(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     app_local = create_app(Settings(env=Environment.LOCAL, auth_mode="dev"))
     assert isinstance(app_local.state.storage, LocalFilesystemStorage)
 
@@ -171,14 +177,17 @@ def test_create_app_wires_gcs_storage_and_cloud_json_formatter() -> None:
     )
     assert isinstance(app_gcs.state.storage, GcsHttpObjectStorage)
     assert app_gcs.state.storage.bucket == "onebe-staging-media"
+    app_gcs.state.storage.close()
 
-    configure_logging("INFO", json_format=True)
+    with caplog.at_level(logging.INFO, logger="onebe_api.test"):
+        configure_logging("INFO", json_format=True)
+        logging.getLogger("onebe_api.test").info("caplog intact")
+        assert "caplog intact" in caplog.text
+
     formatter = CloudJsonFormatter()
     try:
         raise RuntimeError("boom")
     except RuntimeError:
-        import sys
-
         record = logging.LogRecord(
             name="onebe_api.test",
             level=logging.WARNING,
@@ -189,15 +198,20 @@ def test_create_app_wires_gcs_storage_and_cloud_json_formatter() -> None:
             exc_info=sys.exc_info(),
         )
         record.run_id = "run_01ABC"
+        record.storage_key = "courses/crs_1/handout.pdf"
         record.api_secret = "never-log-me"
+        record.api_key = "never-log-key"
     parsed = json.loads(formatter.format(record))
     assert parsed["severity"] == "WARNING"
     assert parsed["logger"] == "onebe_api.test"
     assert parsed["message"] == "run settled"
     assert parsed["run_id"] == "run_01ABC"
+    assert parsed["storage_key"] == "courses/crs_1/handout.pdf"
     assert "api_secret" not in parsed
+    assert "api_key" not in parsed
     assert "RuntimeError: boom" in parsed["exception"]
     assert parsed["timestamp"].endswith("Z")
+    configure_logging("INFO", json_format=False)
 
 
 def test_database_backup_restore_and_alembic_rollback_roundtrip(tmp_path: Path) -> None:
