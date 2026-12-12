@@ -20,6 +20,7 @@ import type {
   MediaAssetKind,
   MediaProductionResponse,
   MediaTelemetry,
+  PreviewNarrationRequest,
   ProduceMediaRequest,
   QaReport,
   QaReview,
@@ -33,6 +34,8 @@ import type {
   SceneVisual,
   StoryboardScene,
   User,
+  VoiceCatalogResponse,
+  VoiceProfile,
 } from "./screens/types";
 
 export type {
@@ -56,6 +59,7 @@ export type {
   MediaAssetKind,
   MediaProductionResponse,
   MediaTelemetry,
+  PreviewNarrationRequest,
   ProduceMediaRequest,
   QaReport,
   QaReview,
@@ -69,6 +73,8 @@ export type {
   SceneVisual,
   StoryboardScene,
   User,
+  VoiceCatalogResponse,
+  VoiceProfile,
 };
 
 /** Role names as people read them (docs/UI_UX_GUIDELINES.md wording rules), in display order. */
@@ -383,6 +389,40 @@ export const api = {
       `/api/v1/courses/${encodeURIComponent(courseId)}/scenes/${encodeURIComponent(sceneId)}`,
       edit,
     ),
+  listMediaVoices: (): Promise<VoiceCatalogResponse> =>
+    request<VoiceCatalogResponse>("GET", "/api/v1/media/voices"),
+  previewNarration: async (
+    courseId: string,
+    body?: PreviewNarrationRequest,
+  ): Promise<{ blob: Blob; durationSeconds: number; provider: string; voice: string }> => {
+    const headers: Record<string, string> = {
+      Accept: "audio/wav, application/problem+json",
+      "Content-Type": "application/json",
+    };
+    const token = readCookie(CSRF_COOKIE);
+    if (token) headers["X-CSRF-Token"] = token;
+    const response = await fetch(
+      `/api/v1/courses/${encodeURIComponent(courseId)}/media/preview-narration`,
+      {
+        method: "POST",
+        headers,
+        credentials: "same-origin",
+        body: JSON.stringify(body ?? {}),
+      },
+    );
+    if (!response.ok) {
+      const isProblem = response.headers.get("content-type")?.includes("json") ?? false;
+      throw new ApiError(response.status, isProblem ? ((await response.json()) as Problem) : null);
+    }
+    const blob = await response.blob();
+    const rawDur = Number(response.headers.get("x-onebe-audio-duration") ?? "0");
+    return {
+      blob,
+      durationSeconds: Number.isFinite(rawDur) ? rawDur : 0,
+      provider: response.headers.get("x-onebe-tts-provider") ?? "kokoro",
+      voice: response.headers.get("x-onebe-voice") ?? body?.voice ?? "",
+    };
+  },
   produceMedia: (courseId: string, body?: ProduceMediaRequest): Promise<MediaProductionResponse> =>
     request<MediaProductionResponse>(
       "POST",
