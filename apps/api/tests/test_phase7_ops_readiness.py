@@ -16,6 +16,7 @@ from alembic.config import Config
 from pydantic import ValidationError
 from sqlalchemy import create_engine, inspect
 
+from onebe_api.cloud_run_jobs import CloudRunJobRunner
 from onebe_api.config import Environment, LogFormat, ModelApiStyle, Settings
 from onebe_api.llm.openai_compatible import OpenAICompatibleClient
 from onebe_api.logging_config import CloudJsonFormatter, configure_logging
@@ -340,3 +341,137 @@ def test_openai_compatible_fetches_and_caches_gcp_id_token() -> None:
     local_client.close()
     assert id_token_calls == 1
     assert chat_auth_headers[-1] == ""
+
+
+def test_cloud_run_job_runner_dispatches_worker_and_caches_token() -> None:
+    metadata_calls = 0
+    run_calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal metadata_calls
+        if request.url.host == "metadata.google.internal":
+            assert request.headers.get("Metadata-Flavor") == "Google"
+            metadata_calls += 1
+            return httpx.Response(200, json={"access_token": "run-tok", "expires_in": 3600})
+        assert request.headers.get("Authorization") == "Bearer run-tok"
+        run_calls.append(f"{request.method} {request.url.path}")
+        return httpx.Response(200, json={"name": "op-123"})
+
+    runner = CloudRunJobRunner(
+        job_name="projects/onebe-prod/locations/us-central1/jobs/onebe-production-worker",
+        transport=httpx.MockTransport(handler),
+    )
+    runner.schedule("run_01A")
+    runner.schedule("run_01B")
+    runner.shutdown()
+
+    assert metadata_calls == 1
+    assert run_calls == [
+        "POST /v2/projects/onebe-prod/locations/us-central1/jobs/onebe-production-worker:run",
+        "POST /v2/projects/onebe-prod/locations/us-central1/jobs/onebe-production-worker:run",
+    ]
+
+    with pytest.raises(ValueError, match="job_name"):
+        CloudRunJobRunner(job_name="invalid-job-name")
+
+    with pytest.raises(ValidationError, match="ONEBE_WORKER_JOB_NAME"):
+        Settings(env=Environment.PRODUCTION, worker_job_name="not-a-valid-job")
+
+    valid_cfg = Settings(
+        env=Environment.PRODUCTION,
+        worker_job_name="projects/onebe-prod/locations/us-central1/jobs/onebe-production-worker",
+    )
+    assert valid_cfg.worker_job_name is not None
+
+
+def test_create_app_wires_cloud_run_job_runner_when_deployed_with_worker_job(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from onebe_api.engine import WorkflowEngine
+    from onebe_api.engine.runtime import EngineRuntime
+
+    fake_engine = object()
+    fake_runtime = EngineRuntime(
+        engine=fake_engine,  # type: ignore[arg-type]
+        app=object(),  # type: ignore[arg-type]
+        session_factory=object(),  # type: ignore[arg-type]
+    )
+    monkeypatch.setattr(
+        "onebe_api.main.build_runtime",
+        lambda *_args, **_kwargs: fake_runtime,
+    )
+    monkeypatch.setattr(
+        "onebe_api.main.get_engine",
+        lambda _url: create_engine("sqlite+pysqlite:///:memory:"),
+    )
+    assert WorkflowEngine is not None
+
+    cfg = Settings(
+        env=Environment.PRODUCTION,
+        database_url="sqlite+pysqlite:///:memory:",
+        worker_job_name="projects/onebe-prod/locations/us-central1/jobs/onebe-production-worker",
+    )
+    app = create_app(cfg)
+    assert isinstance(app.state.run_runner, CloudRunJobRunner)
+    assert (
+        app.state.run_runner.job_name
+        == "projects/onebe-prod/locations/us-central1/jobs/onebe-production-worker"
+    )
+    app.state.run_runner.shutdown()
+
+
+def test_worker_dispatch_failure_recovers_queued_run_and_returns_503() -> None:
+    from fastapi.testclient import TestClient
+
+    from .conftest import sign_in
+    from .test_agents_and_courses import _sample_input
+
+    class _FlakyRunner:
+        def __init__(self) -> None:
+            self.fail_next = True
+            self.scheduled: list[str] = []
+
+        def schedule(self, run_id: str) -> None:
+            if self.fail_next:
+                self.fail_next = False
+                raise RuntimeError("Cloud Run API 503")
+            self.scheduled.append(run_id)
+
+        def shutdown(self) -> None:
+            pass
+
+    app = create_app(Settings(env=Environment.LOCAL, auth_mode="dev"))
+    runner = _FlakyRunner()
+    app.state.courses._runner = runner
+
+    with TestClient(app) as client:
+        headers = sign_in(client, "designer")
+        created = client.post(
+            "/api/v1/courses",
+            headers=headers,
+            json=_sample_input("bgmi", "BGMI Recovery Test"),
+        )
+        assert created.status_code == 201
+        course_id = created.json()["id"]
+
+        failed_dispatch = client.post(
+            f"/api/v1/courses/{course_id}/runs",
+            headers=headers,
+            json={"stage": "plan"},
+        )
+        assert failed_dispatch.status_code == 503
+        assert failed_dispatch.headers["content-type"] == "application/problem+json"
+
+        course = client.get(f"/api/v1/courses/{course_id}").json()
+        assert course["status"] == "draft"
+        runs = app.state.courses.list_runs(course_id)
+        assert len(runs) == 1
+        assert runs[0]["status"] == "failed"
+
+        retried = client.post(
+            f"/api/v1/courses/{course_id}/runs",
+            headers=headers,
+            json={"stage": "plan"},
+        )
+        assert retried.status_code == 202
+        assert len(runner.scheduled) == 1

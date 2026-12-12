@@ -227,7 +227,7 @@ class AdminSettingsService:
             "model_id": self._settings.model_id,
             "monthly_budget_usd": 500.0,
             "platform_monthly_usd": 42.0,
-            "gpu_rate_usd_per_hour": 0.8,
+            "gpu_rate_usd_per_hour": 1.05,
         }
         stored = session.get(PlatformSettingRow, _MODEL_CONFIG_KEY)
         if stored is None or not isinstance(stored.value_doc, dict):
@@ -366,7 +366,7 @@ class AdminSettingsService:
         all_pack_ids = [pack.id for pack in self._packs.list_packs(include_disabled=True)]
         with self._factory() as session:
             cfg = self._effective_model_config(session)
-            gpu_rate = float(cfg.get("gpu_rate_usd_per_hour", 0.8))
+            gpu_rate = float(cfg.get("gpu_rate_usd_per_hour", 1.05))
             platform_usd = round(float(cfg.get("platform_monthly_usd", 42.0)), 2)
             budget_usd = round(float(cfg.get("monthly_budget_usd", 500.0)), 2)
 

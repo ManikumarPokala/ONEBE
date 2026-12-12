@@ -11,7 +11,7 @@ from collections.abc import Callable, Mapping, Sequence
 from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal, Protocol, cast
 
 from fastapi import Request
 from sqlalchemy import delete, desc, select
@@ -140,6 +140,10 @@ class AssetNotFoundError(CourseError, LookupError):
     """Raised when the requested media asset does not exist."""
 
 
+class WorkerDispatchError(CourseError):
+    """Raised when dispatching a queued run to the external worker fails (503)."""
+
+
 _ID_RE = re.compile(r"^[a-z]{2,5}_[0-9A-HJKMNP-TV-Z]{26}$")
 _REGEN_REQUIRED_KEYS = frozenset({"target_kind", "target_id"})
 _REGEN_ALLOWED_KEYS = _REGEN_REQUIRED_KEYS | {"instructions"}
@@ -228,6 +232,14 @@ class ThreadSafeInlineDispatcher:
     def next_due(self) -> datetime | None:
         with self._lock:
             return self._queue[0][0] if self._queue else None
+
+
+class RunScheduler(Protocol):
+    """Schedules queued workflow runs (inline background thread or Cloud Run Job trigger)."""
+
+    def schedule(self, run_id: str) -> None: ...
+
+    def shutdown(self) -> None: ...
 
 
 class InlineRunRunner:
@@ -415,7 +427,7 @@ class CourseService:
         engine: WorkflowEngine,
         game_packs: GamePackRegistry,
         schemas_dir: Path,
-        runner: InlineRunRunner | None = None,
+        runner: RunScheduler | None = None,
         on_scene_regeneration: Callable[..., dict[str, Any]] | None = None,
     ) -> None:
         self._factory = session_factory
@@ -424,6 +436,34 @@ class CourseService:
         self._schemas_dir = schemas_dir
         self._runner = runner
         self._on_scene_regeneration = on_scene_regeneration
+
+    def _schedule_or_recover(self, *, run_id: str, course_id: str, prior_status: str) -> None:
+        if self._runner is None:
+            return
+        try:
+            self._runner.schedule(run_id)
+        except Exception as exc:
+            logger.exception(
+                "Failed to dispatch workflow worker for run %s (course %s)", run_id, course_id
+            )
+            with self._factory() as session:
+                now = utcnow()
+                run_row = session.get(RunRow, run_id)
+                if run_row is not None and run_row.status == RunStatus.QUEUED.value:
+                    run_row.status = RunStatus.FAILED.value
+                    run_row.finished_at = now
+                    run_row.telemetry = {
+                        **(run_row.telemetry or {}),
+                        "dispatch_error": str(exc)[:300],
+                    }
+                course_row = session.get(CourseRow, course_id)
+                if course_row is not None and course_row.status in {"planning", "generating"}:
+                    course_row.status = prior_status
+                    course_row.updated_at = now
+                session.commit()
+            raise WorkerDispatchError(
+                f"Unable to dispatch workflow worker for run {run_id}"
+            ) from exc
 
     def _validate(self, schema_name: str, document: dict[str, Any]) -> None:
         try:
@@ -1037,6 +1077,7 @@ class CourseService:
                 steps = build_full_steps(plan_doc=course.plan_doc, input_doc=course.input_doc)
                 kind = RunKind.FULL
                 next_status = "generating"
+            prior_status = course.status
             # Set course status inside the same transaction committed by engine.start_run so an
             # external worker cannot complete before this transaction commits and get clobbered.
             course.status = next_status
@@ -1054,8 +1095,7 @@ class CourseService:
             except RunConflictError as exc:
                 raise CourseStateError(str(exc)) from exc
 
-        if self._runner is not None:
-            self._runner.schedule(view.id)
+        self._schedule_or_recover(run_id=view.id, course_id=course_id, prior_status=prior_status)
         return _format_run(view)
 
     def request_regeneration(
@@ -1129,6 +1169,7 @@ class CourseService:
                 target_kind=target_kind,
                 target_id=target_id,
             )
+            prior_status = course.status
             course.status = "generating"
             course.updated_at = utcnow()
             try:
@@ -1145,8 +1186,7 @@ class CourseService:
             except (RegenerationSourceError, RunConflictError) as exc:
                 raise CourseStateError(str(exc)) from exc
 
-        if self._runner is not None:
-            self._runner.schedule(view.id)
+        self._schedule_or_recover(run_id=view.id, course_id=course_id, prior_status=prior_status)
         return _format_run(view)
 
     @staticmethod
@@ -1284,6 +1324,7 @@ class CourseService:
                 raise CourseStateError(
                     f"Cannot resume run {run_id}: a newer run ({latest_run_id}) exists"
                 )
+            prior_status = course.status
             course.status = "planning" if kind_val == RunKind.PLAN.value else "generating"
             course.updated_at = utcnow()
             try:
@@ -1291,8 +1332,7 @@ class CourseService:
             except (RunStateError, RunConflictError) as exc:
                 raise CourseStateError(str(exc)) from exc
 
-        if self._runner is not None:
-            self._runner.schedule(view.id)
+        self._schedule_or_recover(run_id=view.id, course_id=course_id, prior_status=prior_status)
         return _format_run(view)
 
     def list_runs(self, course_id: str) -> list[dict[str, Any]]:

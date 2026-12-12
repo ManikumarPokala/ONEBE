@@ -159,9 +159,15 @@ def test_export_builds_verifiable_zip_and_history(client: TestClient) -> None:
                             text=True,
                             check=False,
                         )
-                        if probe.returncode == 0:
-                            streams = json.loads(probe.stdout).get("streams", [])
-                            assert any(s.get("codec_type") == "video" for s in streams)
+                        assert probe.returncode == 0, (
+                            f"ffprobe failed on {entry['path']}: {probe.stderr}"
+                        )
+                        streams = json.loads(probe.stdout).get("streams", [])
+                        assert any(
+                            s.get("codec_type") == "video" and s.get("codec_name") == "h264"
+                            for s in streams
+                        )
+                        assert any(s.get("codec_type") == "audio" for s in streams)
 
         assert manifest["counts"]["lessons"] >= 1
         assert manifest["counts"]["handouts_pdf"] == manifest["counts"]["lessons"]

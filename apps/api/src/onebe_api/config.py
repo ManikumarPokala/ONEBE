@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import secrets
 from enum import StrEnum
 from functools import lru_cache
@@ -42,6 +43,7 @@ class LogFormat(StrEnum):
 
 # A base URL that already ends in an API path would produce doubled paths in requests.
 _ENDPOINT_PATHS = ("/v1", "/chat/completions", "/api/chat", "/api/generate")
+_CLOUD_RUN_JOB_RE = r"^projects/[a-zA-Z0-9-]+/locations/[a-z0-9-]+/jobs/[a-z0-9-]+$"
 
 
 def _env_files() -> tuple[Path, ...]:
@@ -109,6 +111,7 @@ class Settings(BaseSettings):
     # handing off solely to an external `onebe_api.worker` process. Defaults to True in local/test
     # so API dev and E2E run out of the box, and False in staging/production (Cloud Run Jobs).
     engine_inline_execution: bool | None = None
+    worker_job_name: str | None = None
 
     _ephemeral_secret: str = PrivateAttr(default_factory=lambda: secrets.token_urlsafe(32))
 
@@ -228,6 +231,14 @@ class Settings(BaseSettings):
         if self.is_deployed and parts.scheme != "https":
             msg = "ONEBE_GCS_ENDPOINT must use https in deployed environments"
             raise ValueError(msg)
+        if self.worker_job_name is not None:
+            cleaned_job = self.worker_job_name.strip()
+            if not re.match(_CLOUD_RUN_JOB_RE, cleaned_job) or cleaned_job != self.worker_job_name:
+                msg = (
+                    "ONEBE_WORKER_JOB_NAME must match "
+                    "projects/<project>/locations/<region>/jobs/<job>"
+                )
+                raise ValueError(msg)
         return self
 
     @property

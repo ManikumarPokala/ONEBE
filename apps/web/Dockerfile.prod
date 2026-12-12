@@ -10,6 +10,8 @@ RUN corepack install
 COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile --filter @onebe/web
 COPY apps/web apps/web
+ARG VITE_AUTH_MODE=google
+ENV VITE_AUTH_MODE=${VITE_AUTH_MODE}
 RUN pnpm --filter @onebe/web build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime

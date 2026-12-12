@@ -143,6 +143,13 @@ a {
   line-height: var(--onebe-font-style-small-line-height);
 }
 
+.sign-in__dev {
+  display: grid;
+  gap: var(--onebe-space-16);
+  padding-top: var(--onebe-space-16);
+  border-top: var(--onebe-border-width-default) solid var(--onebe-color-border-subtle);
+}
+
 @media (max-width: 767px) {
   .sign-in {
     grid-template-columns: 1fr;
