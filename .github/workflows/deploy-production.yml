@@ -1,0 +1,132 @@
+name: Deploy Production
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Deployment action (deploy new release or rollback traffic)
+        required: true
+        type: choice
+        default: deploy
+        options:
+          - deploy
+          - rollback
+      image_tag:
+        description: Immutable Git SHA tag verified on staging (required for deploy)
+        required: false
+        type: string
+        default: ""
+      rollback_revision:
+        description: Target Cloud Run API revision name (required for rollback)
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-production:
+    name: Controlled production deploy / rollback (Hard Stop 3 gated)
+    if: vars.GCP_PROJECT_ID_PRODUCTION != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # Requires manual GitHub Environment reviewer sign-off (Hard Stop 3).
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID_PRODUCTION }}
+      GCP_REGION: ${{ vars.GCP_REGION_PRODUCTION || 'us-central1' }}
+      WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER_PRODUCTION }}
+      DEPLOYER_SA: ${{ vars.GCP_DEPLOYER_SA_PRODUCTION }}
+      ACTION: ${{ inputs.action }}
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      ROLLBACK_REVISION: ${{ inputs.rollback_revision }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f # v2
+
+      - name: Deploy new digest-pinned release with pre-deploy backup and smoke check
+        if: env.ACTION == 'deploy'
+        run: |
+          set -euo pipefail
+          if [[ ! "${IMAGE_TAG}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::IMAGE_TAG must be a 40-character commit SHA promoted from staging"
+            exit 1
+          fi
+          repo="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/onebe-production"
+          api_digest="$(gcloud artifacts docker images describe "${repo}/api:${IMAGE_TAG}" --format='value(image_summary.digest)')"
+          web_digest="$(gcloud artifacts docker images describe "${repo}/web:${IMAGE_TAG}" --format='value(image_summary.digest)')"
+          media_digest="$(gcloud artifacts docker images describe "${repo}/media:${IMAGE_TAG}" --format='value(image_summary.digest)')"
+
+          gcloud sql backups create \
+            --instance=onebe-production-pg16 \
+            --project="${GCP_PROJECT_ID}" \
+            --description="Pre-deploy backup for ${IMAGE_TAG}"
+
+          gcloud run jobs update onebe-production-migrate \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --image="${repo}/api@${api_digest}"
+          gcloud run jobs execute onebe-production-migrate \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --wait
+
+          gcloud run services update onebe-production-api \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --image="${repo}/api@${api_digest}" \
+            --no-traffic \
+            --tag=smoke
+
+          smoke_url="$(gcloud run services describe onebe-production-api --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.traffic[tag=smoke].url)')"
+          curl --fail --silent --show-error "${smoke_url}/health"
+          curl --fail --silent --show-error "${smoke_url}/ready"
+
+          gcloud run services update-traffic onebe-production-api \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --to-tags=smoke=100
+          gcloud run services update onebe-production-web \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --image="${repo}/web@${web_digest}"
+          gcloud run jobs update onebe-production-worker \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --image="${repo}/api@${api_digest}"
+          gcloud run jobs update onebe-production-media-job \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --image="${repo}/media@${media_digest}"
+
+      - name: Roll back production API traffic to previous Cloud Run revision
+        if: env.ACTION == 'rollback'
+        run: |
+          set -euo pipefail
+          if [[ ! "${ROLLBACK_REVISION}" =~ ^onebe-production-api-[a-z0-9-]+$ ]]; then
+            echo "::error::ROLLBACK_REVISION must match ^onebe-production-api-[a-z0-9-]+$"
+            exit 1
+          fi
+          gcloud run services update-traffic onebe-production-api \
+            --project="${GCP_PROJECT_ID}" \
+            --region="${GCP_REGION}" \
+            --to-revisions="${ROLLBACK_REVISION}=100"
+          api_url="$(gcloud run services describe onebe-production-api --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.url)')"
+          curl --fail --silent --show-error "${api_url}/health"
+          curl --fail --silent --show-error "${api_url}/ready"

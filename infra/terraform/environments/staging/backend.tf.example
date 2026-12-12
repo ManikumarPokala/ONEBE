@@ -1,0 +1,7 @@
+# Copy to backend.tf after Hard Stop 2 approval and GCS state bucket creation.
+terraform {
+  backend "gcs" {
+    bucket = "your-onebe-staging-tfstate"
+    prefix = "onebe/staging"
+  }
+}
