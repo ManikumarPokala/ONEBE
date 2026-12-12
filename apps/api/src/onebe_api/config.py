@@ -32,6 +32,14 @@ class ModelApiStyle(StrEnum):
     FAKE = "fake"  # deterministic in-process fake: tests and CI, never deployed
 
 
+class LogFormat(StrEnum):
+    """Log output formatting (plain text locally, Cloud Logging JSON in GCP)."""
+
+    AUTO = "auto"
+    JSON = "json"
+    TEXT = "text"
+
+
 # A base URL that already ends in an API path would produce doubled paths in requests.
 _ENDPOINT_PATHS = ("/v1", "/chat/completions", "/api/chat", "/api/generate")
 
@@ -51,8 +59,10 @@ class Settings(BaseSettings):
 
     # Secure by default (ADR 0008): an unconfigured process is production with Google sign-in,
     # so dev sign-in exists only where ONEBE_ENV and ONEBE_AUTH_MODE are both set on purpose.
+    # Runtime & Logging
     env: Environment = Environment.PRODUCTION
     log_level: str = "INFO"
+    log_format: LogFormat = LogFormat.AUTO
     web_origin: str = "http://localhost:5173"
     auth_mode: AuthMode = AuthMode.GOOGLE
     database_url: str | None = None
@@ -69,10 +79,13 @@ class Settings(BaseSettings):
     google_discovery_url: str = "https://accounts.google.com/.well-known/openid-configuration"
     # Optional comma-separated domain allow-filter: narrows who may be listed, never grants access.
     allowed_email_domains: str = ""
-    # Optional overrides for game packs, JSON schema directories, and local object storage.
+    # Optional overrides for game packs, JSON schema directories, and object storage.
     game_packs_dir: str | None = None
     contracts_schemas_dir: str | None = None
     media_storage_dir: str | None = None
+    gcs_bucket: str | None = None
+    gcs_endpoint: str = "https://storage.googleapis.com"
+    gcs_auth_token: str | None = None
     # Shared model server (ADR 0005, ADR 0015). No endpoint or model is assumed: a client is
     # built only when both are set explicitly, so nothing calls a model by accident.
     model_api_style: ModelApiStyle = ModelApiStyle.OPENAI
@@ -185,6 +198,45 @@ class Settings(BaseSettings):
             msg = "ONEBE_MODEL_ID must be a non-blank model name without surrounding spaces"
             raise ValueError(msg)
         return self
+
+    @model_validator(mode="after")
+    def _validate_gcs_settings(self) -> Settings:
+        """Validate GCS bucket and endpoint URLs; deployed envs require https."""
+        if self.gcs_bucket is not None:
+            cleaned = self.gcs_bucket.strip()
+            if (
+                not cleaned
+                or cleaned != self.gcs_bucket
+                or "/" in cleaned
+                or any(c.isspace() for c in cleaned)
+            ):
+                msg = "ONEBE_GCS_BUCKET must be a clean bucket name without whitespace or '/'"
+                raise ValueError(msg)
+        parts = urlsplit(self.gcs_endpoint)
+        valid_endpoint = (
+            parts.scheme in {"http", "https"}
+            and bool(parts.hostname)
+            and not parts.username
+            and not parts.password
+            and not parts.query
+            and not parts.fragment
+            and not any(c.isspace() for c in self.gcs_endpoint)
+        )
+        if not valid_endpoint:
+            msg = "ONEBE_GCS_ENDPOINT must be a clean http(s) URL without credentials or query"
+            raise ValueError(msg)
+        if self.is_deployed and parts.scheme != "https":
+            msg = "ONEBE_GCS_ENDPOINT must use https in deployed environments"
+            raise ValueError(msg)
+        return self
+
+    @property
+    def structured_logging_enabled(self) -> bool:
+        if self.log_format is LogFormat.JSON:
+            return True
+        if self.log_format is LogFormat.TEXT:
+            return False
+        return self.is_deployed
 
     @property
     def is_deployed(self) -> bool:

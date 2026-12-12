@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -35,13 +34,14 @@ from onebe_api.engine.config import EngineSettings
 from onebe_api.engine.runtime import build_runtime
 from onebe_api.export_service import ExportService
 from onebe_api.game_packs import GamePackRegistry, resolve_game_packs_dir
+from onebe_api.logging_config import configure_logging
 from onebe_api.media_service import MediaService
 from onebe_api.oidc import GoogleOIDCClient
 from onebe_api.routes import admin, auth, courses, exports, game_packs, media, runs, system
 from onebe_api.schemas import resolve_schemas_dir
 from onebe_api.security import DatabaseSessionStore
 from onebe_api.security_headers import SecurityHeadersMiddleware
-from onebe_api.storage import LocalFilesystemStorage
+from onebe_api.storage import GcsHttpObjectStorage, LocalFilesystemStorage, ObjectStorage
 from onebe_api.users import UserService
 
 
@@ -53,11 +53,15 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
         runner = getattr(app.state, "run_runner", None)
         if runner is not None:
             runner.shutdown()
+        storage = getattr(app.state, "storage", None)
+        close_fn = getattr(storage, "close", None)
+        if callable(close_fn):
+            close_fn()
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
-    logging.basicConfig(level=settings.log_level)
+    configure_logging(settings.log_level, json_format=settings.structured_logging_enabled)
     # Interactive docs only where people develop; the contract lives in contracts/openapi.yaml.
     docs = not settings.is_deployed
     app = FastAPI(
@@ -148,18 +152,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         workflow_engine = runtime.engine
         run_runner = None
 
-    if settings.media_storage_dir:
-        storage_root = Path(settings.media_storage_dir)
-    elif ephemeral_sqlite:
-        storage_root = Path(tempfile.mkdtemp(prefix="onebe-media-"))
+    object_storage: ObjectStorage
+    if settings.gcs_bucket:
+        object_storage = GcsHttpObjectStorage(
+            bucket=settings.gcs_bucket,
+            endpoint=settings.gcs_endpoint,
+            auth_token=settings.gcs_auth_token,
+        )
     else:
-        candidate = Path(".data/media")
-        try:
-            candidate.mkdir(parents=True, exist_ok=True)
-            storage_root = candidate
-        except OSError:
-            storage_root = Path(tempfile.gettempdir()) / "onebe-media"
-    object_storage = LocalFilesystemStorage(storage_root)
+        if settings.media_storage_dir:
+            storage_root = Path(settings.media_storage_dir)
+        elif ephemeral_sqlite:
+            storage_root = Path(tempfile.mkdtemp(prefix="onebe-media-"))
+        else:
+            candidate = Path(".data/media")
+            try:
+                candidate.mkdir(parents=True, exist_ok=True)
+                storage_root = candidate
+            except OSError:
+                storage_root = Path(tempfile.gettempdir()) / "onebe-media"
+        object_storage = LocalFilesystemStorage(storage_root)
     media_agent = cast(MediaProductionAgent, phase3_registry.get("media_production"))
     media_service = MediaService(
         session_factory=session_factory,

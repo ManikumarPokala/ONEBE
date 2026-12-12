@@ -21,6 +21,7 @@ from onebe_api.engine.config import QUEUE, EngineSettings
 from onebe_api.engine.runtime import build_runtime
 from onebe_api.engine.schemas import SchemaRegistry
 from onebe_api.game_packs import GamePackRegistry, resolve_game_packs_dir
+from onebe_api.logging_config import configure_logging
 from onebe_api.schemas import resolve_schemas_dir
 
 logger = logging.getLogger("onebe_api.worker")
@@ -57,9 +58,7 @@ def run(
 ) -> int:
     """Run the worker. The optional arguments let tests run it with fake agents."""
     cfg = settings or Settings()
-    logging.basicConfig(
-        level=cfg.log_level.upper(), format="%(asctime)s %(levelname)s %(name)s %(message)s"
-    )
+    configure_logging(cfg.log_level, json_format=cfg.structured_logging_enabled)
     engine_settings = engine_settings or EngineSettings()
     if concurrency is not None:
         engine_settings = EngineSettings(
