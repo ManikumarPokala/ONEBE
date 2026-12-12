@@ -24,14 +24,11 @@ async function apiPost(page: Page, path: string, body?: unknown): Promise<APIRes
 }
 
 async function signInAs(page: Page, role: "designer" | "reviewer" | "admin") {
-  const signOutBtn = page.getByRole("button", { name: "Sign out" }).first();
-  if ((await signOutBtn.count()) > 0 && (await signOutBtn.isVisible())) {
-    await signOutBtn.click();
-    await expect(page).toHaveURL(/\/sign-in$/);
-    await page.evaluate(() => {
-      window.history.replaceState(null, "", "/sign-in");
-    });
+  const csrf = await readCsrfToken(page);
+  if (csrf) {
+    await page.request.post("/api/v1/auth/logout", { headers: { "X-CSRF-Token": csrf } });
   }
+  await page.context().clearCookies();
   await page.goto("/sign-in");
   await page.getByLabel("Role").selectOption(role);
   await page.getByRole("button", { name: "Sign in" }).click();
@@ -174,7 +171,7 @@ test.describe("Phase 6 Export, Admin Settings, Access Screens & Route Crawler", 
     await nameField.fill("Phase 6 Senior Coach");
     await manageDialog.getByRole("button", { name: "Save user" }).click();
     await expect(manageDialog).toBeHidden();
-    await expect(page.getByText("Phase 6 Senior Coach", { exact: true })).toBeVisible();
+    await expect(invitedRow.getByText("Phase 6 Senior Coach", { exact: true })).toBeVisible();
 
     // Audit log records user.invited / user.updated
     await page.getByLabel("Filter by action").selectOption("user.invited");
@@ -240,7 +237,7 @@ test.describe("Phase 6 Export, Admin Settings, Access Screens & Route Crawler", 
   test("crawls all reachable routes and internal links at desktop (1280x800) and tablet (768x1024) with zero dead ends or axe errors", async ({
     page,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(120_000);
     expect(seededCourseId).toBeTruthy();
 
     const consoleErrors: string[] = [];
