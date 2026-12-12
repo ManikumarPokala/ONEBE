@@ -572,7 +572,7 @@ def render_lesson_mp4(
             video_filter = [
                 "-vf",
                 (
-                    "scale=1920:1080:flags=fast_bilinear,format=yuv420p,"
+                    "scale=1920:1080:flags=lanczos,format=yuv420p,"
                     "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,"
                     f"fps={FPS}"
                 ),

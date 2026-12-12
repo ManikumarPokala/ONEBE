@@ -948,5 +948,5 @@ def render_branded_thumbnail(
         height=height,
     )
     buf = io.BytesIO()
-    image.save(buf, format="PNG", compress_level=1)
+    image.save(buf, format="PNG", optimize=True)
     return buf.getvalue()
