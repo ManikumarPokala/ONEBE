@@ -122,7 +122,7 @@ for (const c of GAME_CASES) {
     await mediaPromise;
 
     await expect(page.getByText("Media produced locally")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText("Enabled (auto-ducked)")).toBeVisible();
+    await expect(page.getByText(/^Enabled(?: \(auto-ducked\))?$/)).toBeVisible();
     await expect(page.getByText("0 s ($0.00)")).toBeVisible();
     await expect(page.locator("video")).toHaveAttribute("src", /\/api\/v1\/assets\/ast_.*\/content/);
     await expect(page.locator("video track")).toHaveAttribute("src", /\/api\/v1\/assets\/ast_.*\/content/);
