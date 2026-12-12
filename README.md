@@ -15,8 +15,8 @@ ONEBE is not a learning management system, a student enrolment or payment system
 | 3 Generation core | Game packs, wizard, durable step engine, 9-agent pipeline | Done (`PHASE_3_REPORT.md`) |
 | 4 Editing & review | Editors, targeted regeneration, version compare, QA & Domain Reviewer approval | Done (`PHASE_4_REPORT.md`) |
 | 5 Media production | Manim/FFmpeg 1080p MP4, pluggable TTS/lexicons, WebVTT, Video Workspace (`S10`), Asset Library (`S11`) | Done (`PHASE_5_REPORT.md`) |
-| 6 Export & hardening | Export ZIP (`S14`, manifest schema), Admin Settings (`S16`–`S18`), `SECURITY.md`, security headers, route/a11y audit | Complete on PR #59 (stops at Hard Stop 2 for PO review) |
-| 7 Deployment | Staging & production on GCP, backups, Cloud Run GPU scaling | Waiting on Hard Stop 2 & `B-003` |
+| 6 Export & hardening | Export ZIP (`S14`, manifest schema), Admin Settings (`S16`–`S18`), `SECURITY.md`, security headers, route/a11y audit | Done (`PHASE_6_REPORT.md`) |
+| 7 Deployment & release prep | GCS HTTP storage, JSON logging, Terraform IaC (`infra/terraform/`), CI/CD workflows, `CloudRunJobRunner`, Google OIDC sign-in UI, FFmpeg runtime, ops runbooks, `FINAL_REVIEW.md`, `RELEASE_REPORT.md` | Offline deliverables complete (`PHASE_7_REPORT.md`, **Hard Stop 2 & 3 awaiting PO sign-off**) |
 
 This table shows only what exists in the repository today. A phase report with evidence links is written at the end of each phase in `docs/delivery/sprints/`.
 

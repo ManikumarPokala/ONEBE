@@ -1,18 +1,20 @@
 # Security Threat Model and Hardening Review (`E03-S06`)
 
-- Owner: **ws:quality** & **ws:platform** · Baseline: `main` (`f6f1c4b`, Phase 6) · Status: Verified across CI & local verification.
+- Owner: **ws:quality** & **ws:platform** · Baseline: `main` (`5dc3a71`, Phase 7 pre-deploy) · Status: Verified across CI & local verification (`$0.00` GCP spend; live GCP apply gated by Hard Stop 2).
 - Related architecture decisions: [ADR 0008 (Authentication)](adr/0008-authentication.md), [ADR 0003 (Database & Storage)](adr/0003-database-and-object-storage.md), [ADR 0015 (Local Model Server)](adr/0015-local-development-model-server.md), [ADR 0016 (Game Pack Registry)](adr/0016-game-pack-registry.md).
 
 ## 1. System Trust Boundaries & Assets
 
 | Asset / Surface | Trust Boundary | Sensitivity | Primary Control |
 | --- | --- | --- | --- |
-| Google OIDC login & session cookies | Public internet → `apps/api/routes/auth.py` | High (session hijack / unauthorized login) | Server-side opaque SHA-256 session store (`SessionRow`), PKCE `code_verifier`, allow-list check + `google_sub` immutable binding (`users.py`), `HttpOnly`, `SameSite=Lax`, `Secure` (deployed), dev login blocked outside `local`/`test`. |
+| Google OIDC login & session cookies | Public internet → `apps/api/src/onebe_api/routes/auth.py` | High (session hijack / unauthorized login) | Server-side opaque SHA-256 session store (`SessionRow`), PKCE `code_verifier`, allow-list check + `google_sub` immutable binding (`users.py`), `HttpOnly`, `SameSite=Lax`, `Secure` (deployed), dev login blocked outside `local`/`test`. |
 | Unsafe API mutations (`POST`, `PUT`, `DELETE`) | Browser → FastAPI routes | High (CSRF) | Double-submit `X-CSRF-Token` verified via `secrets.compare_digest` on byte encodings in `csrf.py` (`verify_csrf`). |
 | Role-protected API endpoints | Authenticated user → API routes | High (privilege escalation / Viewer mutation / Admin content write) | Strict FastAPI `Depends(require_roles(...))` across all endpoints, verified statically by `tests/test_route_guards.py` and functionally across all 4 roles (`admin`, `designer`, `reviewer`, `viewer`) in `tests/test_phase6_security_admin.py`. |
 | Export ZIP assembly & asset storage | Server → LocalFilesystemStorage / GCS + ZIP stream | Medium-High (path traversal, XSS in HTML exports, ZIP slip) | `LocalFilesystemStorage` rejects empty, absolute, `..`, backslash, or escaped paths (`storage.py`); `ExportService` escapes HTML via `html.escape`, validates against `contracts/schemas/export-manifest.schema.json` (which enforces safe relative POSIX paths), and validates download IDs cleanly. |
 | Self-hosted LLM / model endpoint config | Admin Settings UI → `AdminSettingsService` | High (SSRF / paid-AI spend policy Rule 1) | `validate_model_base_url` restricts scheme to `http(s)` (https-only when deployed), strips whitespace, and rejects credentials, query strings, fragments, `/v1` suffixes, invalid ports, and hosted paid-AI vendor hostnames (`_is_denied_paid_ai_host`) without storing literal vendor hosts; `check_no_paid_ai.py` enforces in CI. |
 | Security Audit Log | Internal service mutations → `audit_logs` | Medium-High (repudiation / forensic integrity) | Append-only `AuditLogRow` entries built via `audit.build_entry()` and committed atomically inside primary SQLAlchemy transactions (`users.py`, `admin_settings.py`, `courses.py`, `export_service.py`, `media_service.py`). |
+| Deployed GCS Object Storage & Model Server Egress | API / Worker → GCS JSON API & internal `vllm` Cloud Run | High (bucket public exposure / unauthenticated GPU access) | GCS buckets enforce `public_access_prevention = "enforced"` & uniform bucket-level access (`storage.tf`); `OpenAICompatibleClient` mints GCE OIDC ID tokens for internal `vllm` (`INGRESS_TRAFFIC_INTERNAL_ONLY`) over Direct VPC Egress (`network.tf`), and `CloudRunJobRunner` uses least-privilege `roles/run.invoker` on `onebe-{env}-worker` (`iam.tf`). |
+| CI/CD Cloud Deployment Auth | GitHub Actions → GCP (`staging` & `production`) | High (long-lived credential leak / unauthorized prod launch) | Passwordless Workload Identity Federation (`iam.tf`, zero static SA JSON keys), pinned SHA GitHub Actions verified by `zizmor`, and manual GitHub Environment reviewer gate on `production` (`Hard Stop 3`). |
 
 ## 2. STRIDE Threat Model Summary
 
@@ -35,4 +37,4 @@
 | Automated secret, dependency vulnerability, licence, & paid-AI CI scans | Continuous | Gitleaks full-history scan, OSV-Scanner (`python`/`npm`), `check_licences.py` (504 packages), `check_no_paid_ai.py`, `test_route_guards.py`, and Playwright `@axe-core/playwright` all pass green in CI on `main`. | **Passing** |
 
 - **Open critical/high security findings**: **0**.
-- **GCP / Cloud Secret Manager / IAM deployment checks (`E03-S04`, `E19-S01`)**: Deferred to Phase 7 infrastructure execution (gated by `B-003` and Hard Stop 2).
+- **GCP / Cloud Secret Manager / IAM deployment status (`E03-S04`, `E19-S01`)**: Infrastructure-as-Code modules (`infra/terraform/`), WIF bindings, Secret Manager references, security/cost policy CI gates (`scripts/check_infra_policies.py`), and hardened workflows (`.github/workflows/deploy-{staging,production}.yml`, `zizmor` 0 findings) are implemented and offline-verified (`#60`–`#62`); live `terraform apply` and runtime GCP penetration/smoke checks wait on **Hard Stop 2** (`B-003`).
