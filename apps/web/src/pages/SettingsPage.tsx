@@ -60,13 +60,17 @@ const AUDIT_ACTION_OPTIONS = [
   { value: "", label: "All actions" },
   { value: "user.invited", label: "user.invited" },
   { value: "user.updated", label: "user.updated" },
-  { value: "auth.dev_login", label: "auth.dev_login" },
-  { value: "auth.google_login", label: "auth.google_login" },
-  { value: "auth.logout", label: "auth.logout" },
+  { value: "auth.sign_in", label: "auth.sign_in" },
+  { value: "auth.sign_in_refused", label: "auth.sign_in_refused" },
+  { value: "auth.sign_out", label: "auth.sign_out" },
   { value: "game_pack.updated", label: "game_pack.updated" },
   { value: "settings.models_updated", label: "settings.models_updated" },
-  { value: "review.submitted", label: "review.submitted" },
+  { value: "course.submitted_for_review", label: "course.submitted_for_review" },
+  { value: "course.review_approved", label: "course.review_approved" },
+  { value: "course.review_changes_requested", label: "course.review_changes_requested" },
+  { value: "course.review_rejected", label: "course.review_rejected" },
   { value: "export.completed", label: "export.completed" },
+  { value: "export.failed", label: "export.failed" },
 ];
 
 const MODEL_STYLE_OPTIONS: { value: ModelApiStyle; label: string }[] = [

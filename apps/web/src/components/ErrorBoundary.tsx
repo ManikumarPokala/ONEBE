@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { useLocation } from "react-router";
 
 import { S20FullPage } from "../screens/S20ErrorRecovery/S20ErrorRecovery";
 
@@ -34,4 +35,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     }
     return this.props.children;
   }
+}
+
+/** Resets ErrorBoundary state automatically when navigating (for example clicking "Go to home"). */
+export function RouteErrorBoundary({ children }: ErrorBoundaryProps) {
+  const { pathname } = useLocation();
+  return <ErrorBoundary key={pathname}>{children}</ErrorBoundary>;
 }

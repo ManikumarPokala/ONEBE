@@ -42,11 +42,17 @@ function summarizePackage(
   job: ExportJobDetail | undefined,
 ): { id: string; icon: (typeof icons)["manifest"]; title: string; detail: string }[] {
   const counts = job?.manifest_summary;
-  const videoCount = counts?.videos_mp4 ?? assets.filter((a) => a.kind === "video_mp4").length;
-  const vttCount = counts?.subtitles_vtt ?? assets.filter((a) => a.kind === "subtitles_vtt").length;
-  const deckCount = counts?.slide_decks_pptx ?? assets.filter((a) => a.kind === "slide_deck_pptx").length;
-  const handoutCount = counts?.handouts_pdf ?? assets.filter((a) => a.kind === "handout_pdf").length;
-  const diagramCount = counts?.diagrams_svg ?? assets.filter((a) => a.kind === "diagram_svg").length;
+  const videoCount = counts ? counts.videos_mp4 : assets.filter((a) => a.kind === "video_mp4").length;
+  const vttCount = counts
+    ? counts.subtitles_vtt
+    : assets.filter((a) => a.kind === "subtitles_vtt").length || videoCount;
+  const deckCount = counts
+    ? counts.slide_decks_pptx
+    : assets.filter((a) => a.kind === "slide_deck_pptx").length || moduleCount;
+  const handoutCount = counts
+    ? counts.handouts_pdf
+    : assets.filter((a) => a.kind === "handout_pdf").length || lessonCount;
+  const diagramCount = counts ? counts.diagrams_svg : assets.filter((a) => a.kind === "diagram_svg").length;
 
   return [
     {
@@ -58,31 +64,31 @@ function summarizePackage(
     {
       id: "lessons",
       icon: icons.lesson,
-      title: `${formatCount(counts?.lessons ?? lessonCount)} lesson packages`,
+      title: `${formatCount(counts ? counts.lessons : lessonCount)} lesson packages`,
       detail: "Markdown and self-contained HTML learner pages across every module",
     },
     {
       id: "assessments",
       icon: icons.assessment,
-      title: `${formatCount(counts?.assessments ?? 0)} assessment items`,
+      title: `${formatCount(counts ? counts.assessments : 0)} assessment items`,
       detail: "Verified questions, model answers, and rubrics in structured JSON and Markdown",
     },
     {
       id: "handouts",
       icon: icons.handout,
-      title: `${formatCount(handoutCount || lessonCount)} printable handouts`,
+      title: `${formatCount(handoutCount)} printable handouts`,
       detail: "Multi-page PDF learner guides ready to share offline",
     },
     {
       id: "decks",
       icon: icons.slides,
-      title: `${formatCount(deckCount || moduleCount)} slide decks`,
+      title: `${formatCount(deckCount)} slide decks`,
       detail: "PPTX and PDF presenter decks for each module",
     },
     {
       id: "videos",
       icon: icons.video,
-      title: `${formatCount(videoCount)} videos · ${formatCount(vttCount || videoCount)} captions`,
+      title: `${formatCount(videoCount)} videos · ${formatCount(vttCount)} captions`,
       detail: "Rendered 1080p MP4 lesson videos paired with WebVTT subtitle files",
     },
     {

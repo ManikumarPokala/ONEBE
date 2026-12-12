@@ -143,7 +143,7 @@ const AUDIT_PAGE_1: AuditLogPage = {
       id: "aud_01JF0000000000000000000061",
       actor_id: ADMIN.id,
       actor_email: ADMIN.email,
-      action: "auth.dev_login",
+      action: "auth.sign_in",
       target_kind: "user",
       target_id: ADMIN.id,
       details: { role: "admin" },
@@ -406,7 +406,7 @@ describe("Phase 6 Export, Admin Settings, Error Boundary, and Gate Screens", () 
     expect(await screen.findByRole("link", { name: "Settings" })).toBeInTheDocument();
     expect(await screen.findByText("dev-designer@onebe.local")).toBeInTheDocument();
     const auditTable = screen.getByRole("table", { name: "Security audit log entries" });
-    expect(within(auditTable).getByText("auth.dev_login")).toBeInTheDocument();
+    expect(within(auditTable).getByText("auth.sign_in")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Load more events" }));
     expect(await within(auditTable).findByText("user.invited")).toBeInTheDocument();
