@@ -39,7 +39,7 @@ python3 scripts/check_infra_policies.py
    terraform plan -out=tfplan
    terraform apply tfplan
    ```
-   Record the Terraform outputs: `api_url`, `web_url`, `media_bucket`, `weights_bucket`, `sql_connection_name`, `artifact_registry_repo`, `wif_provider_name`, and `deployer_service_account`.
+   Record the environment Terraform outputs (`api_url`, `web_url`, `media_bucket`, `sql_connection_name`, `wif_provider_name`, `deployer_service_account`) along with the deterministic weights bucket (`<project_id>-onebe-<env>-weights`) and Artifact Registry path (`<region>-docker.pkg.dev/<project_id>/onebe-<env>`).
 
 ### 2.3 Populate External Secrets & Model Weights
 1. **Google OAuth Credentials:** Create a Web Application OAuth client in Google Cloud Console with authorized redirect URI:
@@ -52,9 +52,10 @@ python3 scripts/check_infra_policies.py
    printf '%s' "$CLIENT_SECRET" | gcloud secrets versions add onebe-staging-google-client-secret --data-file=-
    ```
 2. **Open-Weight LLM Weights:** Upload the approved open-weight checkpoint (default `google/gemma-4-12B-it-qat-w4a16-ct`, Apache-2.0) into `gs://<weights_bucket>/<model_id>/`. Do not upload Kokoro TTS weights until `B-007` is resolved by the PO.
-3. **Seed Initial Admin User:** Run the idempotent CLI through Cloud Run Jobs / Cloud SQL proxy:
+3. **Seed Initial Admin User:** `onebe-${ENV}-database-url` uses Cloud SQL's Unix socket (`?host=/cloudsql/<sql_connection_name>`), which resolves inside Cloud Run containers (`cloud_run.tf`). From a workstation, start `cloud-sql-proxy` on TCP `127.0.0.1:5432` (or mount `/cloudsql`) and pass a TCP proxy DSN, or run via Cloud Run Job override:
    ```sh
-   ONEBE_DATABASE_URL="$(gcloud secrets versions access latest --secret=onebe-staging-database-url)" \
+   cloud-sql-proxy --port=5432 "<sql_connection_name>" &
+   ONEBE_DATABASE_URL="postgresql+psycopg://onebe:<DB_PASS>@127.0.0.1:5432/onebe" \
      uv run --directory apps/api python -m onebe_api.cli seed-admin \
        --email "<admin-email>" --name "<Admin Name>"
    ```

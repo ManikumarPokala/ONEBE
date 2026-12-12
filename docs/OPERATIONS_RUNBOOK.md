@@ -9,7 +9,7 @@ Operational procedures for health verification, structured logging, database & o
 | Signal | Source / Endpoint | Normal Condition | Escalation / Alert |
 | :--- | :--- | :--- | :--- |
 | API liveness | `GET /health` | `200 {"status":"ok","version":...}` | Cloud Monitoring uptime check (`onebe-{env}-api-health`, 5m) |
-| API DB readiness | `GET /ready` | `200 {"status":"ok"}` (`SELECT 1` succeeds) | `503 Service Unavailable` alerts on Cloud SQL unreachable |
+| API DB readiness | `GET /ready` | `200 {"status":"ok","version":...}` (`SELECT 1` succeeds) | `503 Service Unavailable` alerts on Cloud SQL unreachable |
 | Web SPA liveness | `GET /health` (Nginx port `8080`) | `200 {"status":"ok"}` | Cloud Monitoring uptime check (`onebe-{env}-web-health`, 5m) |
 | API 5xx rate | Cloud Run metric `response_code_class = "5xx"` | `<= 5` errors / 60 s | Alert policy `onebe-{env} API HTTP 5xx Error Rate` (`ALIGN_SUM` 60s > 5) |
 | GPU runtime tail | `vllm` `billable_instance_time` | Scales to zero (`0` idle instances) | Alert policy `onebe-{env} vLLM GPU Sustained Active Alert` (`> 2400s` in 3600s) |
@@ -83,9 +83,10 @@ gcloud storage cp "gs://${MEDIA_BUCKET}/exports/${COURSE_ID}/${EXPORT_ID}.zip#<G
 3. Verify `/health` and `/ready` return `200`, and inspect Cloud Monitoring 5xx metrics for 5 minutes.
 
 ### 3.2 Schema Migration Rollback
-Schema changes are backward-compatible where possible; if an emergency Alembic rollback is needed:
+Schema changes are backward-compatible where possible; if an emergency Alembic rollback is needed, either override the Cloud Run `onebe-${ENV}-migrate` job command or connect from a workstation via `cloud-sql-proxy` (since `onebe-${ENV}-database-url` targets `/cloudsql/<sql_connection_name>` inside Cloud Run):
 ```sh
-ONEBE_DATABASE_URL="$(gcloud secrets versions access latest --secret=onebe-${ENV}-database-url)" \
+cloud-sql-proxy --port=5432 "<sql_connection_name>" &
+ONEBE_DATABASE_URL="postgresql+psycopg://onebe:<DB_PASS>@127.0.0.1:5432/onebe" \
   uv run --directory apps/api python -m onebe_api.cli downgrade --target -1
 ```
 *(Every revision `0001`–`0005` is verified round-trip in CI via `apps/api/tests/test_db_integration.py` on PostgreSQL 16 and `apps/api/tests/test_phase7_ops_readiness.py`.)*
