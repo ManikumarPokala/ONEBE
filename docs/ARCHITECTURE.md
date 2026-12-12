@@ -1,6 +1,6 @@
 # ONEBE Architecture
 
-Status: **decided, not yet built** (Phase 1). This overview summarises the ADRs in [docs/adr/](adr/README.md). As code lands, this file is updated to describe what was actually built.
+Status: **Implemented across Phases 1–6** (`main`); GCP staging deployment awaits Phase 7 (`B-003` / Hard Stop 2). This overview summarises the ADRs in [docs/adr/](adr/README.md) and built subsystems.
 
 ## Components
 

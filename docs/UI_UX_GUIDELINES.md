@@ -68,7 +68,7 @@ A left navigation with icons and labels from 1024 px. Between 768 and 1023 px (t
 | Courses | S02 Dashboard | all |
 | Review | S19 | reviewer |
 | Assets | S11 (all courses) | all |
-| History | S15 (all runs; course history works today, the all-courses view needs gap G1) | all |
+| History | S15 (all runs and per-course history) | all |
 | Settings | S16, S17, S18 (tabs) | admin |
 
 The top bar holds the ONEBE horizontal lockup (home link to S02; design/brand/README.md), a primary **New course** button (designer only, goes to S03) and the account menu (name, roles, sign out). A person with several roles sees the union of their items (USER_RESEARCH A8).
@@ -151,7 +151,7 @@ For every screen: how people arrive, the one primary next step, and how they lea
 | S11 | Global nav Assets | **Preview** an asset (`Dialog` modal); open its parent (`Video workspace`, course) | Global nav; course links |
 | S12 | Course nav; S19; S06 status banner | Reviewer: **Approve**, **Request changes** or **Reject**. Designer: open each issue's location, then **Send for review** (gap G7) | Breadcrumb → S06 |
 | S13 | Course nav; S06; S08 **Preview lesson**; S11 **Preview** | Next or previous lesson; **Back to editing** (designer) opens S08 for the lesson being previewed | Breadcrumb → S06 |
-| S14 | Course nav; S06 when approved or exported | Review the package contents, **Start export**, then **Download ZIP**. Returning later needs gap G4 | Breadcrumb → S06 |
+| S14 | Course nav; S06 when approved or exported | Review the package contents, **Start export**, then **Download ZIP** or inspect past exports in the history table | Breadcrumb → S06 |
 | S15 | Global nav History; course nav | Open a run (S05) | Breadcrumb; global nav |
 | S16–S18 | Settings nav (admin) | Invite user / enable pack / review cost | Settings tabs; global nav |
 | S23 | Google sign-in with an account not on the allow-list | **Sign in with a different account** | S01 |
@@ -208,7 +208,7 @@ S05 shows a failed step with a plain reason → **Resume** (retries only the fai
 S02 → Settings → S16 **Invite user** (email and roles) → confirmation → S17 enable a game pack, see its patch version → S18 cost this month against budget.
 
 **J6 Viewer: preview a course and download its export.**
-S02 → S06 (read-only banner) → S13 Preview → back to S06 → S14 **Download ZIP** for an exported course (Q-6 default; needs gap G4 to find the export after it was made).
+S02 → S06 (read-only banner) → S13 Preview → back to S06 → S14 **Download ZIP** for an exported course (Q-6 default; past exports listed in S14 export history).
 
 ```mermaid
 flowchart LR
@@ -269,7 +269,7 @@ Every screen designs and implements four states (PRD §10, E16-S03). Shared patt
 - **Regeneration always states its scope** before it starts. The previous version stays in the version history.
 - **Read-only is explicit.** Read-only views show a banner ("You're viewing this course read-only") instead of disabled form fields everywhere.
 - **Keyboard first.** Every action is reachable by keyboard, in a logical tab order. A skip link goes to the main content. Dialogs trap focus and return it to the trigger. Keyboard-only journeys J1–J6 pass end to end (E16-S04).
-- **Accessibility.** WCAG 2.2 AA (PRD §10): focus visible and not obscured, targets at least 24×24 px, AA contrast, no meaning by colour alone, motion reduced when the user asks. Every drag interaction (reordering modules, lessons or assessment items; scene order is set by the storyboard and is not reorderable in the contract) has a single-pointer alternative: **Move up** and **Move down** buttons and a "Move to…" menu (SC 2.5.7). Automated axe checks run on every screen in the e2e suite; today they cover S01, the authenticated home page and S21. Full rules: `docs/DESIGN_SYSTEM.md` (Phase 2, deliverable 4).
+- **Accessibility.** WCAG 2.2 AA (PRD §10): focus visible and not obscured, targets at least 24×24 px, AA contrast, no meaning by colour alone, motion reduced when the user asks. Every drag interaction (reordering modules, lessons or assessment items; scene order is set by the storyboard and is not reorderable in the contract) has a single-pointer alternative: **Move up** and **Move down** buttons and a "Move to…" menu (SC 2.5.7). Automated axe checks run in CI on Playwright component catalogue stories (`catalogue/a11y.spec.ts`) and across live application routes at desktop (`1280x800`) and tablet (`768x1024`) viewports in the Playwright E2E suite (`phase6-export-settings-journey.spec.ts`). Full rules: `docs/DESIGN_SYSTEM.md` (Phase 2, deliverable 4).
 - **Responsive.** Every screen works from 768 px wide upwards. Below 1024 px the navigation moves into the **Menu** drawer described in 2.1, always with visible labels.
 
 ## 7. Wording

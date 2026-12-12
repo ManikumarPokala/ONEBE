@@ -35,11 +35,10 @@ This table shows only what exists in the repository today. A phase report with e
 | [apps/api/](apps/api/) | FastAPI service (Python 3.12, uv) |
 | [game_packs/](game_packs/) | One JSON file per game (BGMI, Free Fire India, VALORANT): config, sourced patch version, source-tagged knowledge base, pronunciation lexicon and real map names. Loaded by the API at startup; see [how to add a game pack](docs/ARCHITECTURE.md#how-to-add-a-game-pack) |
 | [apps/web/](apps/web/) | Web app (React, TypeScript, Vite; pnpm workspace) |
+| [design/](design/) | Brand identity, design tokens (`tokens.json`), and media/slide templates |
 | [scripts/](scripts/) | Policy checks run in CI (licences, no paid AI) and repository tooling |
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | CI gates ([ADR 0011](docs/adr/0011-monorepo-tooling-and-ci.md)) |
 | [CHANGELOG.md](CHANGELOG.md) | Notable changes, including approved scope changes |
-
-`design/` is added in Phase 2.
 
 ## Run it locally
 
@@ -100,7 +99,7 @@ uv run python -m onebe_api.cli worker        # the same, through the operational
 
 With Docker Compose the worker is opt-in: `docker compose --profile worker up --build`. It is a profile because the default stack (and the CI Compose job) does not need it yet, and Docker is not available on the machine where this was written (B-004), so the profile has not been run.
 
-Tuning uses `ONEBE_ENGINE_*` variables: `LEASE_SECONDS` (300), `HEARTBEAT_SECONDS` (60), `DEFAULT_MAX_ATTEMPTS` (3), `BACKOFF_BASE_SECONDS` (5), `BACKOFF_MAX_SECONDS` (300), `SWEEP_CRON` (every minute) and `WORKER_CONCURRENCY` (4). Until the runtime agents land, the production agent registry is empty, so a worker has nothing to run except the periodic sweep.
+Tuning uses `ONEBE_ENGINE_*` variables: `LEASE_SECONDS` (300), `HEARTBEAT_SECONDS` (60), `DEFAULT_MAX_ATTEMPTS` (3), `BACKOFF_BASE_SECONDS` (5), `BACKOFF_MAX_SECONDS` (300), `SWEEP_CRON` (every minute) and `WORKER_CONCURRENCY` (4).
 
 The engine's PostgreSQL tests (including one that kills a worker process with SIGKILL mid-step) run with the other integration tests when `ONEBE_TEST_DATABASE_URL` is set. Without Docker, a throwaway cluster works too, for example with Homebrew PostgreSQL: `initdb -D /tmp/pg -U onebe --auth=trust && pg_ctl -D /tmp/pg -o "-p 55432" start && createdb -p 55432 -U onebe onebe_test`, then `ONEBE_TEST_DATABASE_URL=postgresql+psycopg://onebe@127.0.0.1:55432/onebe_test`.
 
