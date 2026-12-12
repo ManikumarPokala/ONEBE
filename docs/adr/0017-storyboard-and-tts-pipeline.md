@@ -1,6 +1,6 @@
 # ADR 0017: Storyboard schema boundaries, pluggable TTS provider, and incremental rendering
 
-- Status: **Accepted** (storyboard contract boundary, incremental clip reuse, pluggable `TtsProvider` interface); TTS engine choice between Kokoro-82M and Piper remains **Proposed** under [ADR 0006](0006-open-weight-model-selection.md) and [BLOCKERS B-007](../delivery/BLOCKERS.md).
+- Status: **Accepted** (storyboard contract boundary, incremental clip reuse, pluggable `TtsProvider` interface, and **Kokoro-82M via ONNX Runtime** approved by PO on 2026-12-12, resolving [BLOCKERS B-007](../delivery/BLOCKERS.md) under [ADR 0006](0006-open-weight-model-selection.md)).
 - Date: 2026-12-11
 - Workstream: ws:media (with ws:ai)
 
