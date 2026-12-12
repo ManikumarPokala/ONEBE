@@ -33,6 +33,14 @@ class ModelApiStyle(StrEnum):
     FAKE = "fake"  # deterministic in-process fake: tests and CI, never deployed
 
 
+class TtsProviderKind(StrEnum):
+    """Self-hosted TTS synthesis engine (ADR 0006, ADR 0017, B-007 resolved)."""
+
+    KOKORO = "kokoro"  # Kokoro-82M via ONNX Runtime + espeak-ng subprocess G2P (primary)
+    PIPER = "piper"  # Piper CLI subprocess fallback
+    FAKE = "fake"  # deterministic in-process test double (test env only, never deployed)
+
+
 class LogFormat(StrEnum):
     """Log output formatting (plain text locally, Cloud Logging JSON in GCP)."""
 
@@ -112,6 +120,13 @@ class Settings(BaseSettings):
     # so API dev and E2E run out of the box, and False in staging/production (Cloud Run Jobs).
     engine_inline_execution: bool | None = None
     worker_job_name: str | None = None
+    # Self-hosted neural TTS settings (ADR 0006, B-007 resolved 2026-12-12).
+    # Unset defaults to `kokoro` in local/staging/production and `fake` in test env.
+    tts_provider: TtsProviderKind | None = None
+    tts_model_dir: str | None = None
+    tts_default_voice: str = "bf_emma"
+    tts_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
+    tts_max_retries: int = Field(default=2, ge=0, le=5)
 
     _ephemeral_secret: str = PrivateAttr(default_factory=lambda: secrets.token_urlsafe(32))
 
@@ -240,6 +255,22 @@ class Settings(BaseSettings):
                 )
                 raise ValueError(msg)
         return self
+
+    @model_validator(mode="after")
+    def _validate_tts_settings(self) -> Settings:
+        """Disallow fake TTS in deployed environments (ADR 0006)."""
+        if self.tts_provider is TtsProviderKind.FAKE and self.is_deployed:
+            msg = f"ONEBE_TTS_PROVIDER=fake is not allowed when ONEBE_ENV={self.env.value}"
+            raise ValueError(msg)
+        return self
+
+    @property
+    def effective_tts_provider(self) -> TtsProviderKind:
+        if self.tts_provider is not None:
+            return self.tts_provider
+        if self.env is Environment.TEST:
+            return TtsProviderKind.FAKE
+        return TtsProviderKind.KOKORO
 
     @property
     def structured_logging_enabled(self) -> bool:

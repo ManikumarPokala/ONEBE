@@ -11,7 +11,7 @@ services:
       POSTGRES_USER: onebe
       POSTGRES_PASSWORD: ${ONEBE_LOCAL_DB_PASSWORD:-onebe-local-only}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -31,6 +31,10 @@ services:
       ONEBE_WEB_ORIGIN: http://localhost:5173
       ONEBE_DATABASE_URL: postgresql+psycopg://onebe:${ONEBE_LOCAL_DB_PASSWORD:-onebe-local-only}@postgres:5432/onebe
       ONEBE_AUTO_MIGRATE: "true"
+      ONEBE_TTS_PROVIDER: ${ONEBE_TTS_PROVIDER:-kokoro}
+      ONEBE_TTS_MODEL_DIR: /app/models/kokoro
+    volumes:
+      - ./.data/models:/app/models:ro
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -64,6 +68,10 @@ services:
       ONEBE_ENV: local
       ONEBE_LOG_LEVEL: INFO
       ONEBE_DATABASE_URL: postgresql+psycopg://onebe:${ONEBE_LOCAL_DB_PASSWORD:-onebe-local-only}@postgres:5432/onebe
+      ONEBE_TTS_PROVIDER: ${ONEBE_TTS_PROVIDER:-kokoro}
+      ONEBE_TTS_MODEL_DIR: /app/models/kokoro
+    volumes:
+      - ./.data/models:/app/models:ro
     healthcheck:
       disable: true # the image's check probes the API's HTTP port, which a worker does not serve
     depends_on:
