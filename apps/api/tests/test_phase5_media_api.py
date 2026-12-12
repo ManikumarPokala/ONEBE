@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import json
+import shutil
+import subprocess
+import tempfile
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, cast
@@ -10,6 +15,7 @@ from typing import Any, cast
 import pytest
 from alembic import command
 from alembic.config import Config
+from PIL import Image
 from sqlalchemy import create_engine, inspect
 
 from onebe_api.agents import MediaProductionAgent, build_phase3_registry
@@ -17,6 +23,7 @@ from onebe_api.engine import AgentRole
 from onebe_api.game_packs import GamePackRegistry
 from onebe_api.llm import FakeCall, FakeModelClient, ModelConfigurationError
 from onebe_api.models import new_id
+from onebe_api.scene_renderer import render_branded_thumbnail, render_scene_frame
 from onebe_api.schemas import validate_document
 from onebe_api.storage import LocalFilesystemStorage, StoragePathError
 
@@ -178,9 +185,17 @@ def test_media_production_and_asset_library_across_three_games(client: Any, game
     assert wav_resp.content[:4] == b"RIFF"
 
     thumb_asset = next(a for a in course_assets if a["kind"] == "thumbnail_course")
+    assert thumb_asset["metadata"]["width"] == 1280
+    assert thumb_asset["metadata"]["height"] == 720
     thumb_resp = client.get(thumb_asset["content_url"])
     assert thumb_resp.status_code == 200
     assert thumb_resp.content[:8] == b"\x89PNG\r\n\x1a\n"
+    with Image.open(io.BytesIO(thumb_resp.content)) as thumb_img:
+        assert thumb_img.size == (1280, 720)
+
+    tel_asset = next(a for a in course_assets if a["kind"] == "telemetry_json")
+    expected_engine = "espeak-ng" if shutil.which("espeak-ng") else "cadence_fallback"
+    assert tel_asset["metadata"]["speech_engine"] == expected_engine
 
     mp4_asset = next(a for a in course_assets if a["kind"] == "video_mp4")
     mp4_resp = client.get(mp4_asset["content_url"])
@@ -188,6 +203,87 @@ def test_media_production_and_asset_library_across_three_games(client: Any, game
     assert b"ftyp" in mp4_resp.content[:32]
     assert mp4_resp.headers["cache-control"] == "private, no-cache"
     assert mp4_asset["sha256"] in mp4_resp.headers["etag"]
+
+    ffprobe_bin = shutil.which("ffprobe")
+    ffmpeg_bin = shutil.which("ffmpeg")
+    if game == "bgmi" and ffprobe_bin is not None and ffmpeg_bin is not None:
+        with tempfile.TemporaryDirectory(prefix="onebe-verify-") as vtmp:
+            mp4_file = Path(vtmp) / "lesson.mp4"
+            frame_a = Path(vtmp) / "frame_a.png"
+            frame_b = Path(vtmp) / "frame_b.png"
+            mp4_file.write_bytes(mp4_resp.content)
+            probe = subprocess.run(  # noqa: S603
+                [
+                    ffprobe_bin,
+                    "-v",
+                    "error",
+                    "-show_format",
+                    "-show_streams",
+                    "-of",
+                    "json",
+                    str(mp4_file),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert probe.returncode == 0, probe.stderr
+            probed = json.loads(probe.stdout)
+            streams = probed.get("streams", [])
+            assert any(
+                s.get("codec_type") == "video"
+                and s.get("codec_name") == "h264"
+                and int(s.get("width", 0)) == 1920
+                and int(s.get("height", 0)) == 1080
+                for s in streams
+            )
+            assert any(
+                s.get("codec_type") == "audio"
+                and s.get("codec_name") == "aac"
+                and str(s.get("sample_rate")) == "48000"
+                for s in streams
+            )
+            assert any(
+                s.get("codec_type") == "subtitle" and s.get("codec_name") == "mov_text"
+                for s in streams
+            )
+            total_s = float(probed.get("format", {}).get("duration", 0.0))
+            assert total_s >= 4.0
+            subprocess.run(  # noqa: S603
+                [
+                    ffmpeg_bin,
+                    "-y",
+                    "-loglevel",
+                    "error",
+                    "-ss",
+                    "0.5",
+                    "-i",
+                    str(mp4_file),
+                    "-frames:v",
+                    "1",
+                    str(frame_a),
+                ],
+                check=True,
+            )
+            subprocess.run(  # noqa: S603
+                [
+                    ffmpeg_bin,
+                    "-y",
+                    "-loglevel",
+                    "error",
+                    "-ss",
+                    f"{total_s * 0.65:.2f}",
+                    "-i",
+                    str(mp4_file),
+                    "-frames:v",
+                    "1",
+                    str(frame_b),
+                ],
+                check=True,
+            )
+            assert hashlib.sha256(frame_a.read_bytes()).hexdigest() != (
+                hashlib.sha256(frame_b.read_bytes()).hexdigest()
+            )
 
     # Asset library search/filter API.
     filtered = client.get("/api/v1/assets", params={"game_pack_id": game, "kind": "video_mp4"})
@@ -465,3 +561,90 @@ def test_produce_media_refuses_rejected_course_and_records_failed_scene_run(clie
         ).status_code
         == 409
     )
+
+
+def test_scene_renderer_covers_all_seven_visual_kinds_and_thumbnail() -> None:
+    visual_samples: list[dict[str, Any]] = [
+        {"kind": "title_card", "title": "BGMI TDM Basics", "subtitle": "Warehouse positioning"},
+        {
+            "kind": "bullet_points",
+            "title": "Core Rules",
+            "bullets": ["Pre-aim lanes", "Reset behind containers", "Share cover calls"],
+        },
+        {
+            "kind": "tactical_map",
+            "title": "Warehouse Lane Hold",
+            "map_name": "Warehouse",
+            "caption": "Crossfire angles",
+            "zones": [
+                {"label": "Left Spawn", "x": 15, "y": 50, "color": "team"},
+                {"label": "Mid Container", "x": 50, "y": 48, "color": "neutral"},
+                {"label": "Enemy Right", "x": 82, "y": 55, "color": "enemy"},
+            ],
+            "vectors": [{"from_x": 15, "from_y": 50, "to_x": 48, "to_y": 48, "style": "move"}],
+        },
+        {
+            "kind": "diagram",
+            "title": "Engagement Loop",
+            "nodes": [
+                {"id": "n1", "label": "Peek", "x": 20, "y": 45},
+                {"id": "n2", "label": "Trade", "x": 50, "y": 45},
+                {"id": "n3", "label": "Reposition", "x": 80, "y": 45},
+            ],
+            "edges": [
+                {"from_id": "n1", "to_id": "n2", "label": "call"},
+                {"from_id": "n2", "to_id": "n3", "label": "reset"},
+            ],
+        },
+        {
+            "kind": "chart",
+            "title": "TTK Comparison",
+            "chart_type": "bar",
+            "unit": "ms",
+            "series": [
+                {"label": "M416", "value": 420},
+                {"label": "AKM", "value": 390},
+                {"label": "UMP45", "value": 460},
+            ],
+        },
+        {
+            "kind": "comparison",
+            "title": "AR vs SMG",
+            "left_label": "Assault Rifle",
+            "right_label": "Submachine Gun",
+            "rows": [
+                {"criterion": "Range", "left": "Mid-long lanes", "right": "Close quarters"},
+                {"criterion": "ADS Speed", "left": "Moderate", "right": "Fast"},
+            ],
+        },
+        {
+            "kind": "callout",
+            "title": "Practice Drill",
+            "tone": "drill",
+            "body": "Run ten 3-burst peeks before reloading behind center cover.",
+        },
+    ]
+
+    rendered_hashes: set[str] = set()
+    for idx, vis in enumerate(visual_samples, start=1):
+        frame = render_scene_frame(
+            {"visual": vis, "purpose": vis["kind"]},
+            lesson_title="Module 1.3 — Tactical Positioning",
+            course_title="BGMI Beginner: TDM",
+            caption_text="Hold off-angles and communicate enemy pushes clearly.",
+            progress=idx / len(visual_samples),
+            scene_index=idx,
+            total_scenes=len(visual_samples),
+        )
+        with Image.open(io.BytesIO(frame)) as img:
+            assert img.size == (1920, 1080)
+        rendered_hashes.add(hashlib.sha256(frame).hexdigest())
+    assert len(rendered_hashes) == len(visual_samples)
+
+    thumb = render_branded_thumbnail(
+        "BGMI Beginner: TDM",
+        subtitle="Battlegrounds Mobile India (Patch 3.7)",
+        kicker="ONEBE Course",
+    )
+    with Image.open(io.BytesIO(thumb)) as thumb_img:
+        assert thumb_img.size == (1280, 720)

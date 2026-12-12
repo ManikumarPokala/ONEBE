@@ -73,6 +73,13 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | jsonschema[format-nongpl] (with referencing, jsonschema-specifications, rpds-py, attrs) | 4.26.0 | MIT (format checkers include transitive `fqdn` **MPL-2.0**, used unmodified; see contracts/ above) | **Runtime**: validates every model output against its JSON Schema (`onebe_api.llm`, ADR 0015), workflow step outputs (`onebe_api.engine`, ADR 0004, E06-S04), and game packs and contract documents (ADR 0010, E04-S01). Also contract tests (dev). |
 | PyYAML, types-jsonschema, types-PyYAML | see contracts/ | MIT / Apache-2.0 | Contract tests, type stubs (dev) |
 | pip-audit, pip-licenses | 2.10.1, 6.0.1 | Apache-2.0, MIT | Vulnerability and licence checks (dev; pip-licenses also in contracts/) |
+| Pillow | 13.0.0 | MIT-CMU | Multi-scene 1080p PNG frame and thumbnail rendering in `apps/api` (`scene_renderer.py`) |
+
+System components for `apps/api` runtime (`apps/api/Dockerfile`, CI `API` job):
+
+| Component | Licence | Use |
+| --- | --- | --- |
+| eSpeak NG (`espeak-ng`) | **GPL-3.0-or-later** | Internal server-side CLI speech synthesizer for dev/local/fallback WAV narration (zero neural weights downloaded; `B-007` Kokoro vs Piper remains separate). Run only as a subprocess in internal services (`Q-10`). |
 
 ### services/media (`services/media/uv.lock`)
 Brand video, slide and handout templates (Phase 2, deliverable 6; ADR 0007 for video, ADR 0014 for documents and slides). Licences were verified on 2026-12-11 from each package's metadata and its bundled LICENSE file in the locked environment, and confirmed by `scripts/check_licences.py`. Transitive packages are covered by the CI licence gate.

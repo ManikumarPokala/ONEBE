@@ -14,9 +14,9 @@ import subprocess
 import tempfile
 import time
 import wave
-import zlib
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -50,6 +50,7 @@ from onebe_api.models import (
     new_id,
     utcnow,
 )
+from onebe_api.scene_renderer import render_branded_thumbnail, render_scene_frame
 from onebe_api.schemas import ContractValidationError, validate_document
 from onebe_api.security import User
 from onebe_api.storage import ObjectStorage
@@ -173,6 +174,83 @@ def _vtt_timestamp(seconds: float) -> str:
     return f"{hours:02d}:{minutes:02d}:{secs:02d}.{millis:03d}"
 
 
+@dataclass(frozen=True, slots=True)
+class TimedSlide:
+    """One caption/visual frame window synchronized with narration audio."""
+
+    scene_doc: Mapping[str, Any]
+    scene_index: int
+    caption_text: str | None
+    duration_s: float
+    progress: float
+
+
+def _resample_pcm16_mono(
+    raw_pcm: bytes, src_rate: int, dst_rate: int, *, min_duration_s: float = 0.90
+) -> tuple[bytes, float]:
+    n_src = len(raw_pcm) // 2
+    if n_src <= 0:
+        samples = round(min_duration_s * dst_rate)
+        return b"\x00\x00" * samples, samples / dst_rate
+    src_samples = struct.unpack(f"<{n_src}h", raw_pcm)
+    speech_dur = n_src / max(1, src_rate)
+    frame_unit = dst_rate // FPS
+    frames = max(round(min_duration_s * FPS), math.ceil(speech_dur * FPS))
+    total_dst = frames * frame_unit
+    spoken_dst = min(total_dst, max(1, round(speech_dur * dst_rate)))
+    ratio = (n_src - 1) / max(1, spoken_dst - 1) if n_src > 1 and spoken_dst > 1 else 0.0
+    out = [0] * total_dst
+    for i in range(spoken_dst):
+        pos = i * ratio
+        idx0 = int(pos)
+        idx1 = min(n_src - 1, idx0 + 1)
+        frac = pos - idx0
+        val = src_samples[idx0] * (1.0 - frac) + src_samples[idx1] * frac
+        out[i] = int(max(-32767, min(32767, round(val))))
+    fade = min(round(0.015 * dst_rate), spoken_dst // 4)
+    for k in range(fade):
+        factor = k / max(1, fade)
+        out[k] = int(out[k] * factor)
+        tail_idx = spoken_dst - 1 - k
+        if 0 <= tail_idx < total_dst:
+            out[tail_idx] = int(out[tail_idx] * factor)
+    return struct.pack(f"<{total_dst}h", *out), total_dst / dst_rate
+
+
+def _synth_segment_espeak(display_text: str) -> tuple[bytes, float] | None:
+    """Synthesize spoken English WAV audio via espeak-ng subprocess (0 weights downloaded)."""
+    espeak = shutil.which("espeak-ng")
+    clean = " ".join(display_text.split()).strip()
+    if not espeak or not clean:
+        return None
+    with tempfile.TemporaryDirectory(prefix="onebe-tts-") as tmp:
+        out_wav = Path(tmp) / "seg.wav"
+        res = subprocess.run(  # noqa: S603
+            [espeak, "-v", "en-us", "-s", "160", "-p", "48", "-w", str(out_wav), "--", clean],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode != 0 or not out_wav.is_file() or out_wav.stat().st_size <= 44:
+            return None
+        with wave.open(str(out_wav), "rb") as wf:
+            channels = wf.getnchannels()
+            sampwidth = wf.getsampwidth()
+            src_rate = wf.getframerate()
+            frames = wf.readframes(wf.getnframes())
+        if sampwidth != 2 or not frames:
+            return None
+        if channels > 1:
+            count = len(frames) // (2 * channels)
+            unpacked = struct.unpack(f"<{count * channels}h", frames)
+            mono = [
+                int(sum(unpacked[i * channels : (i + 1) * channels]) / channels)
+                for i in range(count)
+            ]
+            frames = struct.pack(f"<{count}h", *mono)
+        return _resample_pcm16_mono(frames, src_rate, SAMPLE_RATE, min_duration_s=0.90)
+
+
 def _synth_segment_pcm(spoken_text: str) -> tuple[bytes, float]:
     words = max(1, len(spoken_text.split()))
     raw_s = max(0.90, min(14.0, words / 2.6 + 0.35))
@@ -201,25 +279,34 @@ def _synth_segment_pcm(spoken_text: str) -> tuple[bytes, float]:
 def build_webvtt_and_wav(
     scenes: Sequence[Mapping[str, Any]],
     lexicon: Mapping[str, str],
-) -> tuple[str, bytes, list[str], float]:
-    """Synthesize deterministic 48 kHz mono WAV + synced 2x42 WebVTT for ordered scenes."""
+) -> tuple[str, bytes, list[str], float, list[TimedSlide], str]:
+    """Synthesize 48 kHz mono WAV narration + 2x42 WebVTT + synced scene/caption timeline."""
     pcm_chunks: list[bytes] = []
     cue_blocks: list[str] = ["WEBVTT", ""]
     applied_terms: list[str] = []
+    raw_windows: list[tuple[Mapping[str, Any], int, str | None, float]] = []
     cursor_s = 0.0
+    used_espeak = False
+    used_fallback = False
 
-    for scene in scenes:
+    for scene_idx, scene in enumerate(scenes, start=1):
         scene_start = cursor_s
         narration = scene.get("narration") or {}
         segments = narration.get("segments") or []
         for seg in segments:
-            display_text = str(seg.get("text") or "").strip()
+            display_text = " ".join(str(seg.get("text") or "").split()).strip()
             pause_ms = int(seg.get("pause_after_ms", 250))
             if not display_text:
                 continue
             spoken_text, terms = apply_game_lexicon(display_text, lexicon)
             applied_terms.extend(terms)
-            pcm, seg_dur = _synth_segment_pcm(spoken_text)
+            espeak_out = _synth_segment_espeak(display_text)
+            if espeak_out is not None:
+                pcm, seg_dur = espeak_out
+                used_espeak = True
+            else:
+                pcm, seg_dur = _synth_segment_pcm(spoken_text)
+                used_fallback = True
             pcm_chunks.append(pcm)
             seg_start = cursor_s
             seg_end = seg_start + seg_dur
@@ -234,11 +321,13 @@ def build_webvtt_and_wav(
                 cue_blocks.append(f"{_vtt_timestamp(cue_cursor)} --> {_vtt_timestamp(cue_end)}")
                 cue_blocks.append(escaped)
                 cue_blocks.append("")
+                raw_windows.append((scene, scene_idx, chunk, max(0.0, cue_end - cue_cursor)))
                 cue_cursor = cue_end
 
             pause_samples = round((max(0, pause_ms) / 1000.0) * SAMPLE_RATE)
             if pause_samples > 0:
                 pcm_chunks.append(b"\x00\x00" * pause_samples)
+                raw_windows.append((scene, scene_idx, None, pause_samples / SAMPLE_RATE))
             cursor_s = seg_end + (pause_samples / SAMPLE_RATE)
 
         elapsed_s = cursor_s - scene_start
@@ -247,6 +336,11 @@ def build_webvtt_and_wav(
         pad_samples = max(0, round((snapped_s - elapsed_s) * SAMPLE_RATE))
         if pad_samples > 0:
             pcm_chunks.append(b"\x00\x00" * pad_samples)
+            raw_windows.append((scene, scene_idx, None, pad_samples / SAMPLE_RATE))
+        elif elapsed_s == 0.0:
+            fallback_samples = round(snapped_s * SAMPLE_RATE)
+            pcm_chunks.append(b"\x00\x00" * fallback_samples)
+            raw_windows.append((scene, scene_idx, None, fallback_samples / SAMPLE_RATE))
         cursor_s = scene_start + elapsed_s + (pad_samples / SAMPLE_RATE)
 
     wav_buf = io.BytesIO()
@@ -257,7 +351,41 @@ def build_webvtt_and_wav(
         for pcm_chunk in pcm_chunks:
             wf.writeframes(pcm_chunk)
     vtt_text = "\n".join(cue_blocks).rstrip() + "\n"
-    return vtt_text, wav_buf.getvalue(), list(dict.fromkeys(applied_terms)), round(cursor_s, 3)
+
+    total_dur = max(0.1, cursor_s)
+    timeline: list[TimedSlide] = []
+    acc = 0.0
+    for sc, s_idx, cap, dur in raw_windows:
+        if dur < 1.0 / FPS and timeline:
+            prev = timeline[-1]
+            timeline[-1] = TimedSlide(
+                scene_doc=prev.scene_doc,
+                scene_index=prev.scene_index,
+                caption_text=prev.caption_text,
+                duration_s=prev.duration_s + dur,
+                progress=min(1.0, (acc + dur) / total_dur),
+            )
+        else:
+            timeline.append(
+                TimedSlide(
+                    scene_doc=sc,
+                    scene_index=s_idx,
+                    caption_text=cap,
+                    duration_s=max(1.0 / FPS, dur),
+                    progress=min(1.0, (acc + dur) / total_dur),
+                )
+            )
+        acc += dur
+
+    speech_engine = "espeak-ng" if (used_espeak and not used_fallback) else "synthetic_fallback"
+    return (
+        vtt_text,
+        wav_buf.getvalue(),
+        list(dict.fromkeys(applied_terms)),
+        round(cursor_s, 3),
+        timeline,
+        speech_engine,
+    )
 
 
 def render_tactical_map_svg(visual: Mapping[str, Any], lesson_title: str) -> bytes:
@@ -374,55 +502,29 @@ def render_tactical_map_svg(visual: Mapping[str, Any], lesson_title: str) -> byt
     return svg.encode("utf-8")
 
 
-def _png_chunk(tag: bytes, payload: bytes) -> bytes:
-    head = tag + payload
-    return struct.pack(">I", len(payload)) + head + struct.pack(">I", zlib.crc32(head) & 0xFFFFFFFF)
-
-
 def render_thumbnail_png(
-    seed_text: str,
+    title: str,
     *,
-    width: int = 320,
-    height: int = 180,
-    accent_rgb: tuple[int, int, int] = (13, 106, 87),
+    subtitle: str | None = None,
+    kicker: str = "ONEBE",
+    width: int = 1280,
+    height: int = 720,
 ) -> bytes:
-    """Render a deterministic valid RGB PNG thumbnail (pure stdlib, zero binary assets)."""
-    digest = hashlib.sha256(seed_text.encode("utf-8")).digest()
-    bg = bytes((242, 245, 244))  # ONEBE board #F2F5F4
-    panel = bytes(accent_rgb)  # ONEBE route #0D6A57
-    marker = bytes((240, 178, 58))  # ONEBE amber #F0B23A
-    panel_x0 = int(width * 0.62)
-    dot_x = 36 + (digest[0] % 24)
-    dot_y = height // 2 + ((digest[1] % 20) - 10)
-
-    raw_rows = bytearray()
-    for y in range(height):
-        raw_rows.append(0)
-        for x in range(width):
-            if x >= panel_x0:
-                if (x - int(width * 0.81)) ** 2 + (y - height // 2) ** 2 <= 22**2:
-                    raw_rows.extend(marker)
-                else:
-                    raw_rows.extend(panel)
-            elif (x - dot_x) ** 2 + (y - dot_y) ** 2 <= 8**2:
-                raw_rows.extend(panel)
-            else:
-                raw_rows.extend(bg)
-
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    idat = zlib.compress(bytes(raw_rows), level=6)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + _png_chunk(b"IHDR", ihdr)
-        + _png_chunk(b"IDAT", idat)
-        + _png_chunk(b"IEND", b"")
+    """Render a branded 16:9 PNG thumbnail matching the ONEBE title card template."""
+    return render_branded_thumbnail(
+        title, subtitle=subtitle, kicker=kicker, width=width, height=height
     )
 
 
 def render_lesson_mp4(
-    duration_s: float, wav_bytes: bytes, *, poster_png: bytes | None = None
+    duration_s: float,
+    wav_bytes: bytes,
+    *,
+    scene_frames: Sequence[tuple[bytes, float]] | None = None,
+    poster_png: bytes | None = None,
+    vtt_text: str | None = None,
 ) -> tuple[bytes, bool]:
-    """Assemble a 1080p30 H.264/AAC MP4 (EBU R128 loudnorm) when FFmpeg is present."""
+    """Assemble a 1080p30 H.264/AAC (48 kHz) MP4 with multi-scene frames and embedded subtitles."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         return _MINIMAL_MP4_BYTES, False
@@ -431,11 +533,40 @@ def render_lesson_mp4(
         wav_path = tmp_dir / "narration.wav"
         mp4_path = tmp_dir / "lesson.mp4"
         wav_path.write_bytes(wav_bytes)
-        if poster_png:
+        if scene_frames:
+            concat_lines = ["ffconcat version 1.0"]
+            last_path: Path | None = None
+            for idx, (frame_bytes, frame_dur) in enumerate(scene_frames):
+                frame_path = tmp_dir / f"frame_{idx:04d}.png"
+                frame_path.write_bytes(frame_bytes)
+                concat_lines.append(f"file '{frame_path.as_posix()}'")
+                concat_lines.append(f"duration {max(1.0 / FPS, frame_dur):.6f}")
+                last_path = frame_path
+            if last_path is not None:
+                concat_lines.append(f"file '{last_path.as_posix()}'")
+            concat_path = tmp_dir / "frames.ffconcat"
+            concat_path.write_text("\n".join(concat_lines) + "\n", encoding="utf-8")
+            video_inputs = ["-f", "concat", "-safe", "0", "-i", str(concat_path)]
+            video_filter = [
+                "-vf",
+                (
+                    "scale=1920:1080:flags=lanczos,format=yuv420p,"
+                    "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,"
+                    f"fps={FPS}"
+                ),
+            ]
+        elif poster_png:
             poster_path = tmp_dir / "poster.png"
             poster_path.write_bytes(poster_png)
             video_inputs = ["-loop", "1", "-framerate", str(FPS), "-i", str(poster_path)]
-            video_filter = ["-vf", "scale=1920:1080:flags=lanczos,format=yuv420p"]
+            video_filter = [
+                "-vf",
+                (
+                    "scale=1920:1080:flags=lanczos,format=yuv420p,"
+                    "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,"
+                    f"fps={FPS}"
+                ),
+            ]
         else:
             video_inputs = [
                 "-f",
@@ -444,6 +575,18 @@ def render_lesson_mp4(
                 f"color=c=#F2F5F4:s=1920x1080:r={FPS}:d={max(1.0, duration_s):.3f}",
             ]
             video_filter = ["-pix_fmt", "yuv420p"]
+
+        has_cues = bool(vtt_text and "-->" in vtt_text)
+        extra_inputs: list[str] = []
+        map_args = ["-map", "0:v:0", "-map", "1:a:0"]
+        sub_args: list[str] = []
+        if has_cues and vtt_text is not None:
+            vtt_path = tmp_dir / "subtitles.vtt"
+            vtt_path.write_text(vtt_text, encoding="utf-8")
+            extra_inputs = ["-i", str(vtt_path)]
+            map_args.extend(["-map", "2:s:0"])
+            sub_args = ["-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
+
         cmd = [
             ffmpeg,
             "-y",
@@ -453,13 +596,21 @@ def render_lesson_mp4(
             *video_inputs,
             "-i",
             str(wav_path),
+            *extra_inputs,
+            *map_args,
             *video_filter,
             "-c:v",
             "libx264",
+            "-profile:v",
+            "high",
             "-preset",
             "ultrafast",
             "-tune",
             "stillimage",
+            "-crf",
+            "20",
+            "-g",
+            str(FPS * 2),
             "-color_primaries",
             "bt709",
             "-color_trc",
@@ -467,11 +618,16 @@ def render_lesson_mp4(
             "-colorspace",
             "bt709",
             "-af",
-            "loudnorm=I=-16:TP=-1:LRA=11",
+            f"loudnorm=I=-16:TP=-1:LRA=11,aresample={SAMPLE_RATE}",
             "-c:a",
             "aac",
+            "-ar",
+            str(SAMPLE_RATE),
+            "-ac",
+            "1",
             "-b:a",
             "128k",
+            *sub_args,
             "-shortest",
             "-movflags",
             "+faststart",
@@ -910,6 +1066,7 @@ class MediaService:
     def _compute_lesson_bundle(
         *,
         course_id: str,
+        course_title: str = "",
         lexicon: Mapping[str, str],
         lesson_id: str,
         lesson_title: str,
@@ -936,10 +1093,40 @@ class MediaService:
                 rendered_count += 1
 
         scene_docs = [s_doc for _s_id, _s_order, _fp, s_doc in scenes]
-        vtt_text, wav_bytes, applied_terms, total_dur_s = build_webvtt_and_wav(scene_docs, lexicon)
-        thumb_bytes = render_thumbnail_png(f"{lesson_id}:{lesson_title}")
+        vtt_text, wav_bytes, applied_terms, total_dur_s, timeline, speech_engine = (
+            build_webvtt_and_wav(scene_docs, lexicon)
+        )
+        first_vis = scene_docs[0].get("visual") or {} if scene_docs else {}
+        thumb_subtitle = str(first_vis.get("subtitle") or "") or None
+        thumb_bytes = render_thumbnail_png(
+            lesson_title,
+            subtitle=thumb_subtitle,
+            kicker=course_title or "ONEBE",
+            width=1280,
+            height=720,
+        )
+        total_scene_count = len(scene_docs)
+        scene_frames = [
+            (
+                render_scene_frame(
+                    slide.scene_doc,
+                    lesson_title=lesson_title,
+                    course_title=course_title,
+                    caption_text=slide.caption_text,
+                    progress=slide.progress,
+                    scene_index=slide.scene_index,
+                    total_scenes=total_scene_count,
+                ),
+                slide.duration_s,
+            )
+            for slide in timeline
+        ]
         mp4_bytes, rendered_1080p = render_lesson_mp4(
-            total_dur_s, wav_bytes, poster_png=thumb_bytes
+            total_dur_s,
+            wav_bytes,
+            scene_frames=scene_frames,
+            poster_png=thumb_bytes,
+            vtt_text=vtt_text,
         )
 
         prefix = f"courses/{course_id}/lessons/{lesson_id}"
@@ -951,7 +1138,11 @@ class MediaService:
                 "audio/wav",
                 f"{prefix}/narration.wav",
                 wav_bytes,
-                {"sample_rate": SAMPLE_RATE, "lexicon_terms": applied_terms},
+                {
+                    "sample_rate": SAMPLE_RATE,
+                    "speech_engine": speech_engine,
+                    "lexicon_terms": applied_terms,
+                },
             ),
             (
                 None,
@@ -977,6 +1168,7 @@ class MediaService:
                     "duration_s": total_dur_s,
                     "fps": FPS,
                     "resolution": "1920x1080" if rendered_1080p else "fallback_container",
+                    "speech_engine": speech_engine,
                     "reused_scene_count": reused_count,
                     "rendered_scene_count": rendered_count,
                 },
@@ -988,7 +1180,7 @@ class MediaService:
                 "image/png",
                 f"{prefix}/thumbnail.png",
                 thumb_bytes,
-                {"width": 320, "height": 180},
+                {"width": 1280, "height": 720},
             ),
         ]
         active_map_scene_ids: set[str] = set()
@@ -1017,6 +1209,7 @@ class MediaService:
             "rendered_scene_count": rendered_count,
             "scene_fingerprints": current_fps,
             "lexicon_terms_applied": applied_terms,
+            "speech_engine": speech_engine,
             "tts_provider": "fake",
             "tokens": 0,
             "gpu_seconds": 0.0,
@@ -1071,6 +1264,8 @@ class MediaService:
             run_ref = new_id("run")
             lexicon = dict(pack.pronunciation_lexicon)
             pack_id = pack.id
+            pack_name = pack.name
+            pack_patch = pack.patch_version
             seeded_storyboards = False
 
             for lesson_row in lesson_rows:
@@ -1134,7 +1329,13 @@ class MediaService:
                 session.commit()
 
         # Phase 2 (no DB connection held): run TTS/FFmpeg/SVG/PNG rendering without blocking pool.
-        course_thumb = render_thumbnail_png(f"{course_id}:{course_title}")
+        course_thumb = render_thumbnail_png(
+            course_title,
+            subtitle=f"{pack_name} (Patch {pack_patch})",
+            kicker="ONEBE Course",
+            width=1280,
+            height=720,
+        )
         total_scenes = 0
         total_reused = 0
         total_rendered = 0
@@ -1150,6 +1351,7 @@ class MediaService:
             total_scenes += len(scene_snaps)
             planned, active_map_ids, reused, rendered, terms = self._compute_lesson_bundle(
                 course_id=course_id,
+                course_title=course_title,
                 lexicon=lexicon,
                 lesson_id=target_lid,
                 lesson_title=target_title,
@@ -1178,7 +1380,7 @@ class MediaService:
                     mime_type="image/png",
                     storage_key=f"courses/{course.id}/thumbnail.png",
                     payload=course_thumb,
-                    metadata={"width": 320, "height": 180},
+                    metadata={"width": 1280, "height": 720},
                     now=now,
                 )
             ]

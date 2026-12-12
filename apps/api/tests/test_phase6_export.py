@@ -164,10 +164,22 @@ def test_export_builds_verifiable_zip_and_history(client: TestClient) -> None:
                         )
                         streams = json.loads(probe.stdout).get("streams", [])
                         assert any(
-                            s.get("codec_type") == "video" and s.get("codec_name") == "h264"
+                            s.get("codec_type") == "video"
+                            and s.get("codec_name") == "h264"
+                            and int(s.get("width", 0)) == 1920
+                            and int(s.get("height", 0)) == 1080
                             for s in streams
                         )
-                        assert any(s.get("codec_type") == "audio" for s in streams)
+                        assert any(
+                            s.get("codec_type") == "audio"
+                            and s.get("codec_name") == "aac"
+                            and str(s.get("sample_rate")) == "48000"
+                            for s in streams
+                        )
+                        assert any(
+                            s.get("codec_type") == "subtitle" and s.get("codec_name") == "mov_text"
+                            for s in streams
+                        )
 
         assert manifest["counts"]["lessons"] >= 1
         assert manifest["counts"]["handouts_pdf"] == manifest["counts"]["lessons"]
