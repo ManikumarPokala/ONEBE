@@ -23,7 +23,7 @@ from sqlalchemy import delete, desc, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from onebe_api.agents import MediaProductionAgent, evaluate_qa_report
-from onebe_api.agents.media_agent import split_into_sentences
+from onebe_api.agents.media_agent import _safe_short, split_into_sentences
 from onebe_api.audio_mixing import (
     AudioMixingError,
     AudioMixOptions,
@@ -76,9 +76,10 @@ from onebe_api.tts import (
     pcm16_to_wav_bytes,
     resolve_voice_profile,
 )
-from onebe_api.video_qa import evaluate_video_quality
+from onebe_api.video_qa import aggregate_video_quality_reports, evaluate_video_quality
 from onebe_api.visual_styles import (
     DEFAULT_EXPORT_PROFILE_ID,
+    DEFAULT_VISUAL_STYLE_ID,
     EXPORT_PROFILE_MAP,
     ExportProfile,
     VisualStyleSpec,
@@ -764,7 +765,7 @@ class MediaService:
             else profile
         )
         segs = (scene_doc.get("narration") or {}).get("segments") or []
-        sample_caption = str(segs[0].get("text") or "")[:96] if segs else None
+        sample_caption = _safe_short(str(segs[0].get("text") or ""), 96, "") if segs else None
         base = render_scene_base(
             scene_doc,
             lesson_title=lesson_title,
@@ -1286,12 +1287,16 @@ class MediaService:
         reused_count = 0
         rendered_count = 0
         current_fps: dict[str, str] = {}
+        is_default_render = (
+            style.id == DEFAULT_VISUAL_STYLE_ID and prof.id == DEFAULT_EXPORT_PROFILE_ID
+        )
         for s_id, _s_order, fp, _s_doc in scenes:
             composite_fp = f"{fp}:{style.id}:{prof.id}"
             current_fps[s_id] = composite_fp
             force_this = forced_scene_ids is not None and s_id in forced_scene_ids
             prior_val = prior_fps.get(s_id)
-            if reuse_clips and not force_this and prior_val in {composite_fp, fp}:
+            matched = prior_val == composite_fp or (is_default_render and prior_val == fp)
+            if reuse_clips and not force_this and matched:
                 reused_count += 1
             else:
                 rendered_count += 1
@@ -1505,7 +1510,9 @@ class MediaService:
             "voice": narration_res.voice,
             "speed": opts.speed,
             "narration_enabled": opts.narration_enabled,
+            "narration_volume": opts.narration_volume,
             "music_enabled": opts.music_enabled,
+            "music_volume": opts.music_volume,
             "ducking_applied": bool(mix_meta.get("ducking_applied")),
             "visual_style": style.id,
             "visual_style_auto_detected": style_auto,
@@ -1759,6 +1766,7 @@ class MediaService:
 
         any_ducked = False
         last_tel: dict[str, Any] = {}
+        lesson_qa_reports: list[tuple[str, Mapping[str, Any]]] = []
         for (
             target_lid,
             planned,
@@ -1776,7 +1784,10 @@ class MediaService:
             all_terms.extend(terms)
             any_ducked = any_ducked or ducked
             last_tel = tel
+            if isinstance(tel.get("quality_report"), Mapping):
+                lesson_qa_reports.append((target_lid, tel["quality_report"]))
             rendered_bundles.append((target_lid, planned, active_map_ids))
+        aggregated_qa = aggregate_video_quality_reports(lesson_qa_reports)
 
         # Phase 3 (short DB write transaction): persist artifacts, refresh QA, and audit log.
         with self._factory() as session:
@@ -1861,7 +1872,7 @@ class MediaService:
                         last_tel.get("resolution")
                         or f"{resolved_profile.width}x{resolved_profile.height}"
                     ),
-                    "quality_report": last_tel.get("quality_report"),
+                    "quality_report": aggregated_qa,
                 },
             }
 
@@ -1994,28 +2005,97 @@ class MediaService:
             prior_fps = self._prior_fingerprints(
                 session, course_id=course.id, lesson_id=lesson_row.id
             )
+            prior_tel_row = session.execute(
+                select(MediaAssetRow).where(
+                    MediaAssetRow.course_id == course.id,
+                    MediaAssetRow.lesson_id == lesson_row.id,
+                    MediaAssetRow.kind == "telemetry_json",
+                )
+            ).scalar_one_or_none()
+            prior_meta = (
+                dict(prior_tel_row.metadata_doc)
+                if prior_tel_row is not None and isinstance(prior_tel_row.metadata_doc, dict)
+                else {}
+            )
+            snap_course_id = course.id
+            snap_course_title = str(course.title or course.topic)
+            snap_lesson_id = lesson_row.id
+            snap_lesson_title = str(lesson_row.doc.get("title", "Lesson"))
+            snap_lesson_doc = deepcopy(lesson_row.doc)
+            snap_lexicon = dict(pack.pronunciation_lexicon)
+            snap_pack_name = pack.name
+            snap_scene_id = scene_row.id
             scene_snaps = [
                 (s.id, s.scene_order, s.fingerprint, deepcopy(s.scene_doc)) for s in lesson_scenes
             ]
-            planned, active_map_ids, _, _, _, _ = self._compute_lesson_bundle(
-                course_id=course.id,
-                course_title=str(course.title or course.topic),
-                lexicon=pack.pronunciation_lexicon,
-                lesson_id=lesson_row.id,
-                lesson_title=str(lesson_row.doc.get("title", "Lesson")),
-                scenes=scene_snaps,
-                prior_fps=prior_fps,
-                reuse_clips=True,
-                forced_scene_ids={scene_row.id},
-                tts_provider=self._tts,
-                audio_options=AudioMixOptions(voice=self._default_voice),
-                lesson_doc=lesson_row.doc,
-                domain_hint=pack.name,
+            session.commit()
+
+        # Phase 2 (no DB lock held): re-render with preserved prior visual/profile/audio settings.
+        prior_voice = str(prior_meta.get("voice") or self._default_voice)
+        try:
+            prior_voice = resolve_voice_profile(prior_voice).id
+        except ValueError:
+            prior_voice = self._default_voice
+        preserved_opts = AudioMixOptions(
+            narration_enabled=bool(prior_meta.get("narration_enabled", True)),
+            voice=prior_voice,
+            speed=float(prior_meta.get("speed", 1.0)),
+            narration_volume=float(prior_meta.get("narration_volume", 1.0)),
+            music_enabled=bool(prior_meta.get("music_enabled", False)),
+            music_volume=float(prior_meta.get("music_volume", 0.18)),
+        )
+        raw_style = (
+            "auto"
+            if prior_meta.get("visual_style_auto_detected", True)
+            else str(prior_meta.get("visual_style") or "auto")
+        )
+        try:
+            preserved_style, preserved_cls = resolve_visual_style(
+                raw_style,
+                course_title=snap_course_title,
+                lesson_title=snap_lesson_title,
+                lesson_text=extract_lesson_text_summary(snap_lesson_doc),
+                domain_hint=snap_pack_name,
             )
+        except ValueError:
+            preserved_style, preserved_cls = resolve_visual_style(
+                "auto",
+                course_title=snap_course_title,
+                lesson_title=snap_lesson_title,
+                lesson_text=extract_lesson_text_summary(snap_lesson_doc),
+                domain_hint=snap_pack_name,
+            )
+        try:
+            preserved_profile = resolve_export_profile(str(prior_meta.get("export_profile") or ""))
+        except ValueError:
+            preserved_profile = resolve_export_profile(DEFAULT_EXPORT_PROFILE_ID)
+
+        planned, active_map_ids, _, _, _, _ = self._compute_lesson_bundle(
+            course_id=snap_course_id,
+            course_title=snap_course_title,
+            lexicon=snap_lexicon,
+            lesson_id=snap_lesson_id,
+            lesson_title=snap_lesson_title,
+            scenes=scene_snaps,
+            prior_fps=prior_fps,
+            reuse_clips=True,
+            forced_scene_ids={snap_scene_id},
+            tts_provider=self._tts,
+            audio_options=preserved_opts,
+            visual_style=preserved_style,
+            visual_style_auto_detected=preserved_cls.auto_detected,
+            export_profile=preserved_profile,
+            lesson_doc=snap_lesson_doc,
+            domain_hint=snap_pack_name,
+        )
+
+        # Phase 3 (short DB write): persist updated assets, QA, run record, and audit entry.
+        with self._factory() as session:
+            course, pack = self._require_course_and_pack(session, self._packs, course_id)
             self._upsert_computed_lesson_assets(
                 session,
                 course=course,
-                lesson_id=lesson_row.id,
+                lesson_id=snap_lesson_id,
                 planned=planned,
                 active_map_scene_ids=active_map_ids,
                 now=now,
@@ -2031,7 +2111,7 @@ class MediaService:
                 status=RunStatus.SUCCEEDED.value,
                 started_by=actor.id,
                 target_kind="scene",
-                target_id=scene_row.id,
+                target_id=snap_scene_id,
                 instructions=instructions,
                 parent_run_id=None,
                 target_step_keys=[step_key],
@@ -2056,7 +2136,7 @@ class MediaService:
                 agent=self._agent.role.value,
                 agent_name=self._agent.name,
                 output_schema="storyboard-scene.schema.json",
-                params={"scene_id": scene_row.id, "lesson_id": lesson_row.id},
+                params={"scene_id": snap_scene_id, "lesson_id": snap_lesson_id},
                 depends_on=[],
                 status=RunStatus.SUCCEEDED.value,
                 attempts=1,

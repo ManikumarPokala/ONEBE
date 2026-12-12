@@ -72,7 +72,9 @@ def preview_scene_frame(
     export_profile: Annotated[
         str, Query(min_length=2, max_length=40, pattern=r"^[a-z0-9_]+$")
     ] = "hd_landscape",
+    v: Annotated[int | None, Query(ge=1)] = None,
 ) -> Response:
+    del v
     png_bytes, resolved_style, resolved_profile = media.render_scene_preview(
         course_id,
         scene_id,

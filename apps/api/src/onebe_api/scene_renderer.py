@@ -226,6 +226,7 @@ def _wrap_lines(
     max_lines: int = 12,
     telemetry: LayoutTelemetry | None = None,
     allow_ellipsis: bool = True,
+    record_truncation: bool = True,
 ) -> list[str]:
     clean = " ".join(text.split()).strip()
     if not clean:
@@ -236,10 +237,13 @@ def _wrap_lines(
     words = clean.split(" ")
     current = ""
     truncated = False
+    single_word_overflow = False
     for idx, word in enumerate(words):
         candidate = word if not current else f"{current} {word}"
         w, _ = _text_size(draw, candidate, font)
         if w <= max_width or not current:
+            if not current and w > max_width:
+                single_word_overflow = True
             current = candidate
         else:
             lines.append(current)
@@ -259,8 +263,10 @@ def _wrap_lines(
             while tail and _text_size(draw, f"{tail}…", font)[0] > max_width:
                 tail = tail.rsplit(" ", 1)[0].rstrip(",;:-") if " " in tail else tail[:-1].rstrip()
             lines[-1] = f"{tail}…" if tail else "…"
-        if telemetry is not None and not allow_ellipsis:
+        if telemetry is not None and record_truncation:
             telemetry.truncated_labels.append(clean[:60])
+    if single_word_overflow and telemetry is not None and record_truncation:
+        telemetry.truncated_labels.append(clean[:60])
     return lines
 
 
@@ -556,7 +562,13 @@ def _draw_header(
     max_kicker_w = max(120.0, right_limit - kicker_x)
     kicker_font = _font(max(16, int(24 * u)), 600)
     kicker_lines = _wrap_lines(
-        draw, kicker, kicker_font, max_kicker_w, max_lines=1, telemetry=telemetry
+        draw,
+        kicker,
+        kicker_font,
+        max_kicker_w,
+        max_lines=1,
+        telemetry=telemetry,
+        record_truncation=False,
     )
     if kicker_lines:
         draw.text(
@@ -939,7 +951,13 @@ def _render_title_card(
         text_y = top_y + max(72.0, 108.0 * u) + (1.0 - e) * 24.0 * u
         text_w = w - 2.0 * pad_x
         k_lines = _wrap_lines(
-            draw, kicker, _font(max(18, int(28 * u)), 600), text_w, max_lines=1, telemetry=telemetry
+            draw,
+            kicker,
+            _font(max(18, int(28 * u)), 600),
+            text_w,
+            max_lines=1,
+            telemetry=telemetry,
+            record_truncation=False,
         )
         if k_lines:
             draw.text(
@@ -992,7 +1010,13 @@ def _render_title_card(
             fill=style.accent_secondary,
         )
         k_lines = _wrap_lines(
-            draw, kicker, _font(max(16, int(28 * u)), 600), text_w, max_lines=1, telemetry=telemetry
+            draw,
+            kicker,
+            _font(max(16, int(28 * u)), 600),
+            text_w,
+            max_lines=1,
+            telemetry=telemetry,
+            record_truncation=False,
         )
         if k_lines:
             draw.text(
@@ -1238,7 +1262,8 @@ def _render_bullet_points(
     focus = motion.focus_index if motion.focus_index is not None else (reveal_n - 1)
     avail_h = max(240.0, stage_y1 - stage_y0)
     gap = max(12.0, (14.0 if n_items >= 5 else 20.0) * u)
-    card_h = min(156.0 * u, max(78.0 * u, (avail_h - gap * max(0, n_items - 1)) / max(1, n_items)))
+    max_card_h = (224.0 if is_tall else 168.0) * u
+    card_h = min(max_card_h, max(78.0 * u, (avail_h - gap * max(0, n_items - 1)) / max(1, n_items)))
     # Vertically center when fewer items so there is never an awkward top-crowded void
     total_stack_h = n_items * card_h + max(0, n_items - 1) * gap
     cur_y = stage_y0 + max(0.0, (avail_h - total_stack_h) * 0.35)
@@ -1302,8 +1327,11 @@ def _render_bullet_points(
         )
         text_x = stage_x0 + 88.0 * u
         text_w = (stage_x1 - text_x) - 24.0 * u
-        lines = _wrap_lines(draw, txt, item_font, text_w, max_lines=2, telemetry=telemetry)
         lh = max(24.0, (32.0 if compact else 38.0) * u)
+        max_card_lines = max(2, min(4, int((card_h - 22.0 * u) // lh)))
+        lines = _wrap_lines(
+            draw, txt, item_font, text_w, max_lines=max_card_lines, telemetry=telemetry
+        )
         block_h = len(lines) * lh
         ty = cur_y + max(10.0 * u, (card_h - block_h) / 2.0 - 2.0 * u)
         for ln in lines:
@@ -1711,15 +1739,28 @@ def _render_diagram(
     elif layout == "flow_tb":
         cols_tb = 1 if (n <= 4 or is_tall) else 2
         rows_tb = math.ceil(n / cols_tb)
+        gap_tb = max(48.0, 72.0 * u)
+        side_pad_tb = max(36.0, 56.0 * u)
+        box_w = (
+            min(bw * 0.82, 780.0 * u)
+            if cols_tb == 1
+            else min(
+                720.0 * u,
+                max(220.0 * u, (bw - 2.0 * side_pad_tb - gap_tb * (cols_tb - 1)) / cols_tb),
+            )
+        )
+        box_h = min(150.0 * u, max(82.0 * u, (bh - 48.0 * u) / max(1, rows_tb) - 36.0 * u))
         for i, node in enumerate(nodes):
             col = i // rows_tb
             row = i % rows_tb
             col_rows = min(rows_tb, n - col * rows_tb)
-            x = bx + bw * (col + 1) / (cols_tb + 1)
+            x = (
+                bx + bw / 2.0
+                if cols_tb == 1
+                else bx + side_pad_tb + box_w / 2.0 + col * (box_w + gap_tb)
+            )
             y = by + bh * (row + 1) / (col_rows + 1)
             centers[str(node["id"])] = (x, y)
-        box_w = min(bw * (0.82 if cols_tb == 1 else 0.42), 780.0 * u)
-        box_h = min(150.0 * u, max(82.0 * u, (bh - 48.0 * u) / max(1, rows_tb) - 36.0 * u))
     else:  # flow_lr / tree — guaranteed wide arrow channel between every card!
         cols = min(n, 4)
         rows = math.ceil(n / cols)
@@ -2068,11 +2109,18 @@ def _render_chart(
                     if (is_focus and n_s == 1)
                     else palette[s_idx % len(palette)]
                 )
-                draw.rounded_rectangle(
-                    [x0 + 3, by + bh - h_bar, x0 + bar_w - 3, by + bh],
-                    radius=max(4, int(8 * u)),
-                    fill=col,
-                )
+                inset = min(3.0, max(0.0, (bar_w - 2.0) / 2.0))
+                bx0 = x0 + inset
+                bx1 = max(bx0 + 1.0, x0 + bar_w - inset)
+                by0 = min(by + bh, by + bh - h_bar)
+                if (bx1 - bx0) < 6.0 or h_bar < 2.0:
+                    draw.rectangle([bx0, by0, bx1, by + bh], fill=col)
+                else:
+                    draw.rounded_rectangle(
+                        [bx0, by0, bx1, by + bh],
+                        radius=min(max(4, int(8 * u)), int((bx1 - bx0) / 2.0)),
+                        fill=col,
+                    )
                 if n_s <= 2 or num_pts <= 6:
                     v_str = f"{v:g}"
                     vw, vh = _text_size(draw, v_str, val_font)
@@ -2504,6 +2552,22 @@ def render_scene_base(
     return image
 
 
+def compose_scene_image(
+    base_image: Image.Image,
+    *,
+    caption_text: str | None = None,
+    progress: float = 0.0,
+    style: VisualStyleSpec | None = None,
+) -> Image.Image:
+    """Overlay caption + progress rail onto a rendered scene image and return the PIL image."""
+    frame = base_image.copy()
+    draw = ImageDraw.Draw(frame)
+    _draw_caption_overlay(
+        draw, caption_text, progress=progress, w=frame.width, h=frame.height, style=style
+    )
+    return frame
+
+
 def compose_scene_frame(
     base_image: Image.Image,
     *,
@@ -2512,10 +2576,8 @@ def compose_scene_frame(
     style: VisualStyleSpec | None = None,
 ) -> bytes:
     """Overlay caption + progress rail onto a rendered scene image and encode fast PNG."""
-    frame = base_image.copy()
-    draw = ImageDraw.Draw(frame)
-    _draw_caption_overlay(
-        draw, caption_text, progress=progress, w=frame.width, h=frame.height, style=style
+    frame = compose_scene_image(
+        base_image, caption_text=caption_text, progress=progress, style=style
     )
     buf = io.BytesIO()
     frame.save(buf, format="PNG", compress_level=1)

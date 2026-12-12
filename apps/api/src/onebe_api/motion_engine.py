@@ -4,8 +4,9 @@ Converts narration-timed storyboard slides into an animated keyframe sequence wi
 - Eased scene entrance choreography (accent bar sweeps, title glides, subject hero animations)
 - Narration-synchronized progressive element reveals & active spotlighting (bullets, diagram steps,
   tactical routes, chart growth, comparison focus, pulsing markers)
-- Smooth inter-scene transitions (dissolve, slide_left, wipe_left) preserving exact A/V duration
-- Per-scene LayoutTelemetry and pixel-entropy validation for automated visual QA
+- Smooth inter-scene transitions (dissolve, slide_left, wipe_left) blending cleanly into the
+  opening entrance frame with monotonic route progression and exact A/V duration preservation
+- Per-scene render caching, zero PNG decode churn, and pixel-entropy blank-frame detection
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from PIL import Image, ImageDraw
 from onebe_api.scene_renderer import (
     LayoutTelemetry,
     MotionState,
-    compose_scene_frame,
+    compose_scene_image,
     ease_in_out_cubic,
     render_scene_base,
 )
@@ -122,6 +123,25 @@ def _count_visual_elements(scene_doc: Mapping[str, Any]) -> int:
     return 1
 
 
+def _effective_motion_key(
+    visual_kind: str, motion: MotionState
+) -> tuple[float, int | None, int | None, float, float]:
+    """Build a cache key capturing only motion axes that visibly change this scene kind."""
+    ent = round(motion.entrance, 3)
+    if visual_kind in {"title_card", "callout"}:
+        pulse = round(motion.pulse_phase, 2) if visual_kind == "title_card" else 0.0
+        return (ent, None, None, 1.0, pulse)
+    if visual_kind in {"bullet_points", "comparison"}:
+        return (ent, motion.reveal_count, motion.focus_index, 1.0, 0.0)
+    return (
+        ent,
+        motion.reveal_count,
+        motion.focus_index,
+        round(motion.route_progress, 3),
+        round(motion.pulse_phase, 2),
+    )
+
+
 def build_animated_scene_frames(
     slides: Sequence[TimelineSlideInput],
     *,
@@ -136,12 +156,11 @@ def build_animated_scene_frames(
 
     Preserves the exact total duration of ``slides`` so narration and WebVTT captions remain
     frame-accurate while adding entrance choreography, progressive reveals, and inter-scene
-    transitions.
+    transitions without visual rewinds or redundant PNG decode churn.
     """
     if not slides:
         return MotionRenderResult(frames=[])
 
-    # Group contiguous slides belonging to each scene while preserving exact order.
     scene_groups: list[list[TimelineSlideInput]] = []
     for sl in slides:
         if not scene_groups or scene_groups[-1][0].scene_index != sl.scene_index:
@@ -161,12 +180,43 @@ def build_animated_scene_frames(
     animated_keyframes = 0
     prev_scene_end_img: Image.Image | None = None
 
-    for group_idx, group in enumerate(scene_groups):
+    for group in scene_groups:
         first_slide = group[0]
         scene_doc = first_slide.scene_doc
         scene_idx = first_slide.scene_index
+        visual_kind = str((scene_doc.get("visual") or {}).get("kind") or "title_card")
         n_elem = _count_visual_elements(scene_doc)
         n_segs = max(1, len(group))
+
+        base_cache: dict[tuple[float, int | None, int | None, float, float], Image.Image] = {}
+
+        def _get_base(
+            motion: MotionState,
+            *,
+            telemetry: LayoutTelemetry | None = None,
+            _doc: Mapping[str, Any] = scene_doc,
+            _idx: int = scene_idx,
+            _kind: str = visual_kind,
+            _cache: dict[
+                tuple[float, int | None, int | None, float, float], Image.Image
+            ] = base_cache,
+        ) -> Image.Image:
+            key = _effective_motion_key(_kind, motion)
+            if telemetry is None and key in _cache:
+                return _cache[key]
+            img = render_scene_base(
+                _doc,
+                lesson_title=lesson_title,
+                course_title=course_title,
+                scene_index=_idx,
+                total_scenes=total_scenes,
+                style=style,
+                profile=profile,
+                motion=motion,
+                telemetry=telemetry,
+            )
+            _cache[key] = img
+            return img
 
         # Collect steady-state layout telemetry once on the final fully-revealed state of the scene.
         steady_telemetry = LayoutTelemetry()
@@ -177,17 +227,7 @@ def build_animated_scene_frames(
             route_progress=1.0,
             pulse_phase=0.5,
         )
-        steady_base = render_scene_base(
-            scene_doc,
-            lesson_title=lesson_title,
-            course_title=course_title,
-            scene_index=scene_idx,
-            total_scenes=total_scenes,
-            style=style,
-            profile=profile,
-            motion=steady_motion,
-            telemetry=steady_telemetry,
-        )
+        steady_base = _get_base(steady_motion, telemetry=steady_telemetry)
         luma_std = _frame_pixel_std(steady_base)
         is_blank = luma_std < 8.0
         blank_flags.append(is_blank)
@@ -198,13 +238,14 @@ def build_animated_scene_frames(
         layout_reports.append(report)
 
         last_rendered_img: Image.Image | None = None
+        last_route_progress = 0.0
 
         for seg_idx, slide in enumerate(group):
             remaining = max(1.0 / max(1, profile.fps), float(slide.duration_s))
             frac = (seg_idx + 1) / float(n_segs)
             reveal_count = max(1, min(n_elem, round(frac * n_elem)))
             focus_index = min(n_elem - 1, int((seg_idx * n_elem) / float(n_segs)))
-            route_progress = min(1.0, 0.35 + 0.65 * frac)
+            route_progress = max(last_route_progress, min(1.0, 0.35 + 0.65 * frac))
             pulse_phase = (seg_idx * 0.25) % 1.0
 
             seg_motion = MotionState(
@@ -214,43 +255,43 @@ def build_animated_scene_frames(
                 route_progress=route_progress,
                 pulse_phase=pulse_phase,
             )
-            seg_base = (
-                steady_base
-                if (seg_idx == n_segs - 1 and reveal_count == n_elem and route_progress >= 0.99)
-                else render_scene_base(
-                    scene_doc,
-                    lesson_title=lesson_title,
-                    course_title=course_title,
-                    scene_index=scene_idx,
-                    total_scenes=total_scenes,
-                    style=style,
-                    profile=profile,
-                    motion=seg_motion,
-                )
-            )
 
-            # 1. Inter-scene transition at start of scene 2+ (uses transition_dur from seg 0)
-            if (
+            will_transition = (
                 seg_idx == 0
                 and prev_scene_end_img is not None
                 and remaining > transition_dur + 0.15
-            ):
+            )
+            will_entrance = seg_idx == 0 and (
+                (remaining - (transition_dur if will_transition else 0.0)) > entrance_dur + 0.15
+            )
+
+            # 1. Inter-scene transition blends cleanly into the OPENING frame (first entrance
+            #    frame if entrance runs, else seg_base) so there is zero backward snap/rewind.
+            if will_transition and prev_scene_end_img is not None:
                 step_d = transition_dur / transition_steps
-                incoming_preview = Image.open(
-                    io.BytesIO(
-                        compose_scene_frame(
-                            seg_base,
-                            caption_text=slide.caption_text,
-                            progress=slide.progress,
-                            style=style,
-                        )
+                if will_entrance:
+                    e0 = 1.0 / float(entrance_steps)
+                    open_motion = MotionState(
+                        entrance=e0,
+                        reveal_count=1 if n_elem > 1 else n_elem,
+                        focus_index=0,
+                        route_progress=min(route_progress, 0.18 + 0.45 * e0),
+                        pulse_phase=e0 * 0.35,
                     )
-                ).convert("RGB")
+                    incoming_base = _get_base(open_motion)
+                else:
+                    incoming_base = _get_base(seg_motion)
+                incoming_img = compose_scene_image(
+                    incoming_base,
+                    caption_text=slide.caption_text,
+                    progress=slide.progress,
+                    style=style,
+                )
                 for step_i in range(1, transition_steps + 1):
                     t_val = step_i / float(transition_steps + 1)
                     blended = _blend_transition_frame(
                         prev_scene_end_img,
-                        incoming_preview,
+                        incoming_img,
                         t=t_val,
                         transition_style=style.transition_style,
                         accent_hex=style.accent_primary,
@@ -260,97 +301,68 @@ def build_animated_scene_frames(
                 remaining -= transition_dur
                 transition_count += 1
 
-            # 2. Scene entrance choreography on seg 0
-            if seg_idx == 0 and remaining > entrance_dur + 0.15:
+            # 2. Scene entrance choreography on seg 0 (progresses smoothly from e0 -> 1.0)
+            if will_entrance:
                 step_d = entrance_dur / entrance_steps
                 for step_i in range(1, entrance_steps + 1):
                     e_t = step_i / float(entrance_steps)
+                    ent_route = max(last_route_progress, min(route_progress, 0.18 + 0.45 * e_t))
                     ent_motion = MotionState(
                         entrance=e_t,
                         reveal_count=1 if n_elem > 1 else n_elem,
                         focus_index=0,
-                        route_progress=min(route_progress, 0.18 + 0.45 * e_t),
+                        route_progress=ent_route,
                         pulse_phase=e_t * 0.35,
                     )
-                    ent_base = render_scene_base(
-                        scene_doc,
-                        lesson_title=lesson_title,
-                        course_title=course_title,
-                        scene_index=scene_idx,
-                        total_scenes=total_scenes,
+                    ent_img = compose_scene_image(
+                        _get_base(ent_motion),
+                        caption_text=slide.caption_text,
+                        progress=slide.progress,
                         style=style,
-                        profile=profile,
-                        motion=ent_motion,
                     )
-                    all_frames.append(
-                        (
-                            compose_scene_frame(
-                                ent_base,
-                                caption_text=slide.caption_text,
-                                progress=slide.progress,
-                                style=style,
-                            ),
-                            step_d,
-                        )
-                    )
+                    all_frames.append((_encode_png(ent_img), step_d))
+                    last_route_progress = ent_route
                     animated_keyframes += 1
                 remaining -= entrance_dur
 
-            # 3. Main segment hold (with subtle mid-segment route/pulse step for long segments!)
+            # 3. Main segment hold (monotonic midpoint interpolation on long visual segments)
             if (
                 not fast_mode
                 and remaining >= 3.2
-                and str((scene_doc.get("visual") or {}).get("kind"))
-                in {
-                    "tactical_map",
-                    "chart",
-                    "diagram",
-                }
+                and visual_kind in {"tactical_map", "chart", "diagram"}
             ):
                 half_d = remaining / 2.0
+                mid_route = max(last_route_progress, (last_route_progress + route_progress) / 2.0)
                 mid_motion = MotionState(
                     entrance=1.0,
                     reveal_count=reveal_count,
                     focus_index=focus_index,
-                    route_progress=min(1.0, max(0.25, route_progress - 0.12)),
+                    route_progress=mid_route,
                     pulse_phase=(pulse_phase + 0.15) % 1.0,
                 )
-                mid_base = render_scene_base(
-                    scene_doc,
-                    lesson_title=lesson_title,
-                    course_title=course_title,
-                    scene_index=scene_idx,
-                    total_scenes=total_scenes,
+                mid_img = compose_scene_image(
+                    _get_base(mid_motion),
+                    caption_text=slide.caption_text,
+                    progress=max(0.0, slide.progress - 0.01),
                     style=style,
-                    profile=profile,
-                    motion=mid_motion,
                 )
-                all_frames.append(
-                    (
-                        compose_scene_frame(
-                            mid_base,
-                            caption_text=slide.caption_text,
-                            progress=max(0.0, slide.progress - 0.01),
-                            style=style,
-                        ),
-                        half_d,
-                    )
-                )
+                all_frames.append((_encode_png(mid_img), half_d))
+                last_route_progress = mid_route
                 animated_keyframes += 1
                 remaining = half_d
 
-            final_png = compose_scene_frame(
-                seg_base,
+            final_img = compose_scene_image(
+                _get_base(seg_motion),
                 caption_text=slide.caption_text,
                 progress=slide.progress,
                 style=style,
             )
-            all_frames.append((final_png, remaining))
+            all_frames.append((_encode_png(final_img), remaining))
+            last_route_progress = max(last_route_progress, route_progress)
             if seg_idx == n_segs - 1:
-                last_rendered_img = Image.open(io.BytesIO(final_png)).convert("RGB")
+                last_rendered_img = final_img
 
         prev_scene_end_img = last_rendered_img
-        del group_idx
 
     return MotionRenderResult(
         frames=all_frames,

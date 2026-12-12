@@ -76,6 +76,35 @@ function estimateSceneSeconds(scene: StoryboardScene): number {
   return Math.max(scene.target_seconds ?? 0, Math.round(speechSec + pausesSec));
 }
 
+function isValidQualitySection(val: unknown): boolean {
+  if (typeof val !== "object" || val === null || Array.isArray(val)) return false;
+  const r = val as Record<string, unknown>;
+  return typeof r.passed === "boolean" && Array.isArray(r.issues);
+}
+
+function isValidVideoQualityReport(val: unknown): val is VideoQualityReport {
+  if (typeof val !== "object" || val === null || Array.isArray(val)) return false;
+  const rec = val as Record<string, unknown>;
+  if (typeof rec.standard_version !== "string") return false;
+  if (rec.technical_status !== "passed" && rec.technical_status !== "failed") return false;
+  const checks = rec.automated_checks;
+  if (typeof checks !== "object" || checks === null || Array.isArray(checks)) return false;
+  const c = checks as Record<string, unknown>;
+  if (
+    !isValidQualitySection(c.video) ||
+    !isValidQualitySection(c.audio) ||
+    !isValidQualitySection(c.subtitles) ||
+    !isValidQualitySection(c.visual_quality) ||
+    !isValidQualitySection(c.educational_quality)
+  ) {
+    return false;
+  }
+  const hr = rec.human_review;
+  if (typeof hr !== "object" || hr === null || Array.isArray(hr)) return false;
+  const hRec = hr as Record<string, unknown>;
+  return typeof hRec.status === "string" && typeof hRec.note === "string" && Array.isArray(hRec.checklist);
+}
+
 function parseTelemetryJson(raw: string): Partial<MediaTelemetry> {
   const parsed: unknown = JSON.parse(raw);
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
@@ -113,8 +142,8 @@ function parseTelemetryJson(raw: string): Partial<MediaTelemetry> {
       : {}),
     ...(typeof rec.export_profile === "string" ? { export_profile: rec.export_profile } : {}),
     ...(typeof rec.resolution === "string" ? { resolution: rec.resolution } : {}),
-    ...(typeof rec.quality_report === "object" && rec.quality_report !== null
-      ? { quality_report: rec.quality_report as VideoQualityReport }
+    ...(isValidVideoQualityReport(rec.quality_report)
+      ? { quality_report: rec.quality_report }
       : {}),
   };
 }
@@ -465,6 +494,7 @@ function VideoWorkspaceInner({
   const [musicVolume, setMusicVolume] = useState(0.18);
   const [selectedVisualStyle, setSelectedVisualStyle] = useState("auto");
   const [selectedExportProfile, setSelectedExportProfile] = useState("hd_landscape");
+  const [failedPreviewSrc, setFailedPreviewSrc] = useState<string | null>(null);
   const [previewAudio, setPreviewAudio] = useState<{
     url: string;
     durationSeconds: number;
@@ -596,6 +626,7 @@ function VideoWorkspaceInner({
       setRegenOpen(false);
       setRegenInstructions("");
       setRegenDialogError(null);
+      setLastProduction(null);
       if (run.status === "failed") {
         const failedStepError = run.steps.find((step) => step.status === "failed")?.error;
         setRegenBanner({
@@ -624,6 +655,17 @@ function VideoWorkspaceInner({
   const activeTelemetry: Partial<MediaTelemetry> | undefined =
     lastProduction?.telemetry ?? telemetryTextQuery.data;
 
+  const selectedProfileMeta = stylesQuery.data?.export_profiles.find(
+    (p) => p.id === selectedExportProfile,
+  );
+  const selectedProfileLabel = selectedProfileMeta?.name ?? "MP4";
+  const effectivePreviewStyle = canEdit
+    ? selectedVisualStyle
+    : (activeTelemetry?.visual_style ?? "auto");
+  const effectivePreviewProfile = canEdit
+    ? selectedExportProfile
+    : (activeTelemetry?.export_profile ?? "hd_landscape");
+
   const vttContentUrl = vttAsset ? api.resolveAssetContentUrl(vttAsset) : undefined;
 
   const header = (
@@ -634,7 +676,7 @@ function VideoWorkspaceInner({
         { label: "Video workspace" },
       ]}
       title={activeLesson ? `Video workspace: ${activeLesson.number} ${activeLesson.title}` : "Video workspace"}
-      meta="Storyboard scenes, voiceover, WebVTT subtitles, and assembled 1080p MP4."
+      meta="Storyboard scenes, voiceover, WebVTT subtitles, quality reports, and configurable MP4 export."
       actions={
         <div className="p5-toolbar-controls">
           {lessons.length > 0 && (
@@ -766,8 +808,8 @@ function VideoWorkspaceInner({
         {produceMediaMutation.isPending && (
           <Alert tone="info" title="Generating narration and video" announce>
             {narrationEnabled
-              ? `Synthesizing ${voicesQuery.data?.provider === "kokoro" ? "Kokoro-82M neural" : "local"} voiceover (${selectedVoiceProfile?.label ?? effectiveVoice} at ${narrationSpeed.toFixed(2)}x)${musicEnabled ? " with automatic background music ducking" : ""}, synchronizing WebVTT subtitles, and assembling 1080p MP4…`
-              : `Mastering ${musicEnabled ? "background music" : "silent"} audio track, timing WebVTT subtitles, and assembling 1080p MP4…`}
+              ? `Synthesizing ${voicesQuery.data?.provider === "kokoro" ? "Kokoro-82M neural" : "local"} voiceover (${selectedVoiceProfile?.label ?? effectiveVoice} at ${narrationSpeed.toFixed(2)}x)${musicEnabled ? " with automatic background music ducking" : ""}, synchronizing WebVTT subtitles, and assembling ${selectedProfileLabel} MP4…`
+              : `Mastering ${musicEnabled ? "background music" : "silent"} audio track, timing WebVTT subtitles, and assembling ${selectedProfileLabel} MP4…`}
           </Alert>
         )}
 
@@ -1015,7 +1057,7 @@ function VideoWorkspaceInner({
         {(videoAsset || vttAsset || wavAsset || activeTelemetry || telemetryTextQuery.isError) && (
           <Panel
             title="Rendered video and subtitles"
-            description="Multi-scene 1080p H.264/AAC (48 kHz stereo) assembly with Kokoro-82M neural narration, two-pass EBU R128 loudness normalization, optional sidechain-ducked background music, and speech-synchronized WebVTT captions."
+            description="Multi-scene H.264/AAC (48 kHz stereo) assembly with subject-aware motion graphics, Kokoro-82M neural narration, two-pass EBU R128 loudness normalization, optional sidechain-ducked background music, and speech-synchronized WebVTT captions."
             actions={
               <div className="screen-actions">
                 {videoAsset && (
@@ -1193,7 +1235,7 @@ function VideoWorkspaceInner({
               )}
 
               {activeTelemetry?.quality_report && (
-                <div className="screen-stack screen-stack--tight" aria-label="Video quality report">
+                <section className="screen-stack screen-stack--tight" aria-label="Video quality report">
                   <div className="p5-qa-card__head">
                     <h3 className="screen-section-title">
                       Video quality report ({activeTelemetry.quality_report.standard_version})
@@ -1265,7 +1307,14 @@ function VideoWorkspaceInner({
                   <p className="screen-caption">
                     {activeTelemetry.quality_report.human_review.note}
                   </p>
-                </div>
+                  {activeTelemetry.quality_report.human_review.checklist.length > 0 && (
+                    <ul className="screen-list screen-small">
+                      {activeTelemetry.quality_report.human_review.checklist.map((item) => (
+                        <li key={item.id}>{item.label}</li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
               )}
 
               {vttAsset && (
@@ -1378,18 +1427,32 @@ function VideoWorkspaceInner({
               }
             >
               <div className="screen-stack">
-                <div className="p5-scene-rendered">
-                  <h3 className="screen-section-title">Live rendered scene preview</h3>
-                  <img
-                    className="p5-scene-live-frame"
-                    src={api.scenePreviewUrl(courseId, selectedScene.id, {
-                      visual_style: selectedVisualStyle,
-                      export_profile: selectedExportProfile,
-                      version: selectedScene.meta.version,
-                    })}
-                    alt={`Rendered preview of Scene ${String(selectedScene.order)} (${selectedVisualStyle})`}
-                  />
-                </div>
+                {(() => {
+                  const previewUrl = api.scenePreviewUrl(courseId, selectedScene.id, {
+                    visual_style: effectivePreviewStyle,
+                    export_profile: effectivePreviewProfile,
+                    version: selectedScene.meta.version,
+                  });
+                  return (
+                    <div className="p5-scene-rendered">
+                      <h3 className="screen-section-title">Live rendered scene preview</h3>
+                      {failedPreviewSrc === previewUrl ? (
+                        <Alert tone="warning">
+                          Could not load rendered scene preview. Save or regenerate media to refresh.
+                        </Alert>
+                      ) : (
+                        <img
+                          className="p5-scene-live-frame"
+                          src={previewUrl}
+                          alt={`Rendered preview of Scene ${String(selectedScene.order)} (${effectivePreviewStyle})`}
+                          onError={() => {
+                            setFailedPreviewSrc(previewUrl);
+                          }}
+                        />
+                      )}
+                    </div>
+                  );
+                })()}
 
                 <figure className="video-preview p5-scene-preview">
                   <SceneVisualPreview visual={selectedScene.visual} />

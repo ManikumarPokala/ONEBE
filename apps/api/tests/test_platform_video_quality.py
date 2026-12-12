@@ -24,7 +24,7 @@ from onebe_api.media_service import build_webvtt_and_wav, render_lesson_mp4
 from onebe_api.motion_engine import TimelineSlideInput, build_animated_scene_frames
 from onebe_api.scene_renderer import LayoutTelemetry, MotionState, render_scene_base
 from onebe_api.tts import FakeTtsProvider
-from onebe_api.video_qa import evaluate_video_quality
+from onebe_api.video_qa import aggregate_video_quality_reports, evaluate_video_quality
 from onebe_api.visual_styles import (
     EXPORT_PROFILES,
     VISUAL_STYLES,
@@ -436,7 +436,7 @@ def test_api_visual_styles_scene_preview_and_portrait_profile_end_to_end(
     scene_id = scenes[0]["id"]
     prev = client.get(
         f"/api/v1/courses/{course_id}/scenes/{scene_id}/preview",
-        params={"visual_style": "programming_studio", "export_profile": "square_social"},
+        params={"visual_style": "programming_studio", "export_profile": "square_social", "v": 2},
     )
     assert prev.status_code == 200
     assert prev.headers["content-type"] == "image/png"
@@ -449,3 +449,162 @@ def test_api_visual_styles_scene_preview_and_portrait_profile_end_to_end(
         params={"visual_style": "invalid_style_xyz"},
     )
     assert bad_prev.status_code == 400
+
+
+def _contrast_ratio(hex1: str, hex2: str) -> float:
+    def _lum(hx: str) -> float:
+        c = hx.lstrip("#")
+        vals = []
+        for i in (0, 2, 4):
+            s = int(c[i : i + 2], 16) / 255.0
+            vals.append(s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * vals[0] + 0.7152 * vals[1] + 0.0722 * vals[2]
+
+    l1, l2 = _lum(hex1), _lum(hex2)
+    hi, lo = max(l1, l2), min(l1, l2)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_review_regressions_contrast_dense_chart_flow_tb_cpp_truncation_and_qa_resilience(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 1. All 7 visual styles meet WCAG 2.2 AA (>= 4.5:1) on primary text, accent badges & captions.
+    for style in VISUAL_STYLES:
+        for fg, bg, pair in (
+            (style.ink_primary, style.bg_canvas, "ink_primary/bg_canvas"),
+            (style.ink_primary, style.bg_card, "ink_primary/bg_card"),
+            (style.ink_primary, style.bg_card_active, "ink_primary/bg_card_active"),
+            (style.ink_on_accent, style.accent_primary, "ink_on_accent/accent_primary"),
+            (style.ink_on_accent, style.accent_danger, "ink_on_accent/accent_danger"),
+            (style.ink_on_accent, style.accent_info, "ink_on_accent/accent_info"),
+            (style.caption_ink, style.caption_bg, "caption_ink/caption_bg"),
+        ):
+            ratio = _contrast_ratio(fg, bg)
+            assert ratio >= 4.5, f"{style.id} {pair} contrast {ratio:.2f} < 4.5"
+
+    # 2. C++ keyword matches with non-word trailing boundary.
+    cpp_cls = classify_subject_visual_style(
+        course_title="Systems Mastery", lesson_title="Modern C++ Memory Safety", lesson_text=""
+    )
+    assert cpp_cls.style_id == "programming_studio"
+
+    # 3. Dense 20-category x 6-series bar chart in portrait 9:16 does not crash Pillow.
+    dense_chart: dict[str, Any] = {
+        "id": "scn_dense_chart",
+        "visual": {
+            "kind": "chart",
+            "title": "Dense Multi-Series Benchmark",
+            "chart_type": "bar",
+            "categories": [f"C{i}" for i in range(20)],
+            "series": [
+                {"id": f"s{s}", "name": f"S{s}", "values": [float(i + s) for i in range(20)]}
+                for s in range(6)
+            ],
+        },
+    }
+    portrait = resolve_export_profile("portrait_short")
+    img_dense = render_scene_base(
+        dense_chart,
+        lesson_title="Dense Chart",
+        style=resolve_visual_style("business_briefing")[0],
+        profile=portrait,
+    )
+    assert img_dense.size == (1080, 1920)
+
+    # 4. 6-node flow_tb diagram renders cleanly with no overlapping columns.
+    flow_tb_scene: dict[str, Any] = {
+        "id": "scn_tb6",
+        "visual": {
+            "kind": "diagram",
+            "title": "Six Stage Pipeline",
+            "layout": "flow_tb",
+            "nodes": [{"id": f"n{i}", "label": f"Stage {i} Action"} for i in range(1, 7)],
+            "edges": [{"id": f"e{i}", "from": f"n{i}", "to": f"n{i + 1}"} for i in range(1, 6)],
+        },
+    }
+    tel_tb = LayoutTelemetry()
+    render_scene_base(
+        flow_tb_scene,
+        lesson_title="Pipeline",
+        style=resolve_visual_style("editorial_clean")[0],
+        profile=resolve_export_profile("hd_landscape"),
+        telemetry=tel_tb,
+    )
+    assert len(tel_tb.collisions) == 0
+
+    # 5. Truncated content labels are actually recorded in LayoutTelemetry (not dead code).
+    long_callout: dict[str, Any] = {
+        "id": "scn_trunc",
+        "visual": {
+            "kind": "callout",
+            "tone": "key_point",
+            "text": " ".join(["Unusually verbose educational explanation sentence"] * 20),
+        },
+    }
+    tel_trunc = LayoutTelemetry()
+    render_scene_base(
+        long_callout,
+        lesson_title="Truncation Check",
+        style=resolve_visual_style("editorial_clean")[0],
+        profile=resolve_export_profile("web_fast_720p"),
+        telemetry=tel_trunc,
+    )
+    assert len(tel_trunc.truncated_labels) >= 1
+
+    # 6. AudioMixingError inside QA does not raise HTTP 500; records audio failure cleanly.
+    from onebe_api.audio_mixing import AudioMixingError
+
+    def _boom(*_a: Any, **_k: Any) -> Any:
+        raise AudioMixingError("Simulated ffprobe crash during QA")
+
+    monkeypatch.setattr("onebe_api.video_qa.verify_mp4_audio_and_subtitles", _boom)
+    qa = evaluate_video_quality(
+        mp4_bytes=b"\x00\x00\x00\x18ftypmp42",
+        mp4_rendered_by_ffmpeg=True,
+        narration_wav=None,
+        vtt_text="WEBVTT\n",
+        scenes=[flow_tb_scene],
+        speech_windows=[],
+        audio_options=AudioMixOptions(narration_enabled=False, music_enabled=False),
+        visual_style=resolve_visual_style("editorial_clean")[0],
+        export_profile=resolve_export_profile("web_fast_720p"),
+        layout_reports=[],
+        transition_count=0,
+        animated_keyframe_count=0,
+    )
+    if shutil.which("ffmpeg") and shutil.which("ffprobe"):
+        assert qa["automated_checks"]["audio"]["passed"] is False
+        assert any(
+            "Simulated ffprobe crash" in e for e in qa["automated_checks"]["audio"]["issues"]
+        )
+
+    # 7. Multi-lesson QA aggregation never hides Lesson 1 failure when Lesson 2 passes.
+    rep_fail = {
+        "standard_version": "ONEBE-STD-VID-001@1.0.0",
+        "technical_status": "failed",
+        "automated_checks": {
+            "video": {"passed": False, "issues": ["Black frame detected"]},
+            "audio": {"passed": True, "issues": []},
+            "subtitles": {"passed": True, "issues": []},
+            "visual_quality": {"passed": True, "issues": []},
+            "educational_quality": {"passed": True, "issues": []},
+        },
+        "human_review": {"status": "pending_human_review", "automated_cannot_certify": True},
+    }
+    rep_pass = {
+        "standard_version": "ONEBE-STD-VID-001@1.0.0",
+        "technical_status": "passed",
+        "automated_checks": {
+            "video": {"passed": True, "issues": []},
+            "audio": {"passed": True, "issues": []},
+            "subtitles": {"passed": True, "issues": []},
+            "visual_quality": {"passed": True, "issues": []},
+            "educational_quality": {"passed": True, "issues": []},
+        },
+        "human_review": {"status": "pending_human_review", "automated_cannot_certify": True},
+    }
+    agg = aggregate_video_quality_reports([("les_1", rep_fail), ("les_2", rep_pass)])
+    assert agg is not None
+    assert agg["technical_status"] == "failed"
+    assert agg["automated_checks"]["video"]["passed"] is False
+    assert any("[les_1]" in msg for msg in agg["automated_checks"]["video"]["issues"])

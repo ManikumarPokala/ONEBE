@@ -168,7 +168,7 @@ VISUAL_STYLES: tuple[VisualStyleSpec, ...] = (
         bg_accent_panel="#0F2942",
         ink_primary="#F1F5F9",
         ink_secondary="#94A3B8",
-        ink_on_accent="#F8FAFC",
+        ink_on_accent="#0B1220",
         accent_primary="#38BDF8",
         accent_secondary="#34D399",
         accent_warning="#FBBF24",
@@ -206,7 +206,7 @@ VISUAL_STYLES: tuple[VisualStyleSpec, ...] = (
         bg_accent_panel="#1E1B4B",
         ink_primary="#F5F7FF",
         ink_secondary="#A5B0D4",
-        ink_on_accent="#FFFFFF",
+        ink_on_accent="#0E1022",
         accent_primary="#22D3EE",
         accent_secondary="#A78BFA",
         accent_warning="#FBBF24",
@@ -249,7 +249,7 @@ VISUAL_STYLES: tuple[VisualStyleSpec, ...] = (
         accent_secondary="#0D9488",
         accent_warning="#C2410C",
         accent_danger="#B91C1C",
-        accent_info="#0284C7",
+        accent_info="#0369A1",
         border="#CBD5E1",
         grid="#E2E8F0",
         tint_primary="#DBEAFE",
@@ -320,7 +320,7 @@ VISUAL_STYLES: tuple[VisualStyleSpec, ...] = (
         bg_accent_panel="#0D4A3F",
         ink_primary="#F2F7F6",
         ink_secondary="#9CB2BC",
-        ink_on_accent="#FFFFFF",
+        ink_on_accent="#070E12",
         accent_primary="#10B981",
         accent_secondary="#F59E0B",
         accent_warning="#FB923C",
@@ -363,7 +363,7 @@ VISUAL_STYLES: tuple[VisualStyleSpec, ...] = (
         accent_secondary="#3730A3",
         accent_warning="#B45309",
         accent_danger="#B91C1C",
-        accent_info="#0F766E",
+        accent_info="#115E59",
         border="#E4D8CC",
         grid="#EFE6DC",
         tint_primary="#FFEDD5",
@@ -648,7 +648,7 @@ def classify_subject_visual_style(
                 if kw in haystack:
                     matched.append(kw)
             else:
-                if re.search(rf"\b{re.escape(kw)}\b", haystack):
+                if re.search(rf"(?<!\w){re.escape(kw)}(?!\w)", haystack):
                     matched.append(kw)
         if matched:
             scores[style_id] = matched

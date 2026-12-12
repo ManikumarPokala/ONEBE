@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 from onebe_api.audio_mixing import (
+    AudioMixingError,
     AudioMixOptions,
     verify_mp4_audio_and_subtitles,
     verify_narration_wav,
@@ -32,7 +33,7 @@ from onebe_api.visual_styles import ExportProfile, VisualStyleSpec
 
 _BLACK_DETECT_RE = re.compile(r"black_duration:([0-9.]+)")
 _PLACEHOLDER_RE = re.compile(
-    r"\b(?:lorem ipsum|todo|tbd|placeholder text|insert text here)\b", re.IGNORECASE
+    r"\b(?:lorem ipsum|todo|tbd|placeholder text|insert text here|sample text)\b", re.IGNORECASE
 )
 
 
@@ -213,24 +214,33 @@ def evaluate_video_quality(
         if not narration_wav:
             audio_issues.append("Narration is enabled but no narration WAV asset was produced.")
         else:
-            wav_rep = verify_narration_wav(narration_wav, require_real_speech=require_real_speech)
-            wav_metrics = {
-                "duration_s": wav_rep.duration_s,
-                "sample_rate": wav_rep.sample_rate,
-                "rms_dbfs": wav_rep.rms_dbfs,
-                "peak_dbfs": wav_rep.peak_dbfs,
-                "active_speech_ratio": wav_rep.active_speech_ratio,
-                "looks_like_speech": wav_rep.looks_like_speech,
-            }
-            if not wav_rep.passed:
-                audio_issues.extend(wav_rep.errors)
-        if mp4_rendered_by_ffmpeg and shutil.which("ffmpeg") and shutil.which("ffprobe"):
+            try:
+                wav_rep = verify_narration_wav(
+                    narration_wav, require_real_speech=require_real_speech
+                )
+                wav_metrics = {
+                    "duration_s": wav_rep.duration_s,
+                    "sample_rate": wav_rep.sample_rate,
+                    "rms_dbfs": wav_rep.rms_dbfs,
+                    "peak_dbfs": wav_rep.peak_dbfs,
+                    "active_speech_ratio": wav_rep.active_speech_ratio,
+                    "looks_like_speech": wav_rep.looks_like_speech,
+                }
+                if not wav_rep.passed:
+                    audio_issues.extend(wav_rep.errors)
+            except (AudioMixingError, OSError, subprocess.SubprocessError, ValueError) as exc:
+                audio_issues.append(f"Narration WAV verification error: {str(exc)[:220]}")
+
+    if mp4_rendered_by_ffmpeg and shutil.which("ffmpeg") and shutil.which("ffprobe"):
+        try:
             mp4_rep = verify_mp4_audio_and_subtitles(
                 mp4_bytes,
                 vtt_text=vtt_text,
-                expected_speech_windows=list(speech_windows),
-                require_real_speech=require_real_speech,
-                music_enabled=audio_options.music_enabled,
+                expected_speech_windows=list(speech_windows)
+                if audio_options.narration_enabled
+                else [],
+                require_real_speech=(require_real_speech and audio_options.narration_enabled),
+                music_enabled=(audio_options.music_enabled and audio_options.narration_enabled),
             )
             mp4_audio_metrics = {
                 "duration_s": mp4_rep.duration_s,
@@ -242,8 +252,20 @@ def evaluate_video_quality(
                 "ducking_separation_db": mp4_rep.ducking_separation_db,
                 "looks_like_speech": mp4_rep.looks_like_speech,
             }
-            if not mp4_rep.passed:
-                audio_issues.extend(mp4_rep.errors)
+            if audio_options.narration_enabled:
+                if not mp4_rep.passed:
+                    audio_issues.extend(mp4_rep.errors)
+            else:
+                # When narration is explicitly disabled, still enforce container, duration
+                # parity, and clipping ceilings without flagging intentional silence/no-speech.
+                for err in mp4_rep.errors:
+                    if not any(
+                        token in err.lower()
+                        for token in ("silent", "speech", "ducking", "subtitle")
+                    ):
+                        audio_issues.append(err)
+        except (AudioMixingError, OSError, subprocess.SubprocessError, ValueError) as exc:
+            audio_issues.append(f"Final MP4 audio verification error: {str(exc)[:220]}")
 
     audio_section: dict[str, Any] = {
         "passed": len(audio_issues) == 0,
@@ -322,9 +344,12 @@ def evaluate_video_quality(
             visual_issues.append(f"Scene {rep.get('scene_index')} truncated {t_cnt} label(s).")
         for ph in rep.get("placeholder_hits") or []:
             placeholder_hits.append(str(ph))
-    # Also scan scene narration/visuals for leftover placeholder tokens
+    # Also scan scene narration + visuals for leftover placeholder tokens
     for s_idx, sc in enumerate(scenes, start=1):
-        serialized = json.dumps(sc.get("visual") or {}, ensure_ascii=False)
+        serialized = json.dumps(
+            {"visual": sc.get("visual") or {}, "narration": sc.get("narration") or {}},
+            ensure_ascii=False,
+        )
         if _PLACEHOLDER_RE.search(serialized):
             placeholder_hits.append(f"scene_{s_idx}")
     if placeholder_hits:
@@ -366,12 +391,13 @@ def evaluate_video_quality(
         lesson_doc and (lesson_doc.get("explanation") or lesson_doc.get("title"))
     ) or bool(scenes)
 
-    # Detect back-to-back identical non-title layouts
-    consecutive_same = sum(
-        1 for a, b in itertools.pairwise(scene_kinds) if a == b and a != "title_card"
-    )
-    if consecutive_same >= 3:
-        edu_issues.append(f"Detected {consecutive_same} consecutive repetitive scene layouts.")
+    # Detect long consecutive runs of identical non-title layouts (>= 4 in a row)
+    max_run = 0
+    for kind_k, grp in itertools.groupby(scene_kinds):
+        if kind_k and kind_k != "title_card":
+            max_run = max(max_run, sum(1 for _ in grp))
+    if max_run >= 4:
+        edu_issues.append(f"Detected {max_run} consecutive scenes using the same layout.")
 
     educational_section: dict[str, Any] = {
         "passed": len(edu_issues) == 0,
@@ -444,6 +470,45 @@ def evaluate_video_quality(
                 },
             ],
         },
+    }
+
+
+def aggregate_video_quality_reports(
+    lesson_reports: Sequence[tuple[str, Mapping[str, Any]]],
+) -> dict[str, Any] | None:
+    """Aggregate per-lesson VideoQualityReports so multi-lesson runs never hide failures."""
+    valid = [(lid, rep) for lid, rep in lesson_reports if isinstance(rep, Mapping)]
+    if not valid:
+        return None
+    if len(valid) == 1:
+        return dict(valid[0][1])
+
+    domains = ("video", "audio", "subtitles", "visual_quality", "educational_quality")
+    merged_checks: dict[str, dict[str, Any]] = {}
+    all_passed = True
+    for domain in domains:
+        domain_passed = True
+        domain_issues: list[str] = []
+        for lid, rep in valid:
+            sec = (rep.get("automated_checks") or {}).get(domain) or {}
+            if not sec.get("passed", True):
+                domain_passed = False
+                for issue in sec.get("issues") or []:
+                    domain_issues.append(f"[{lid}] {issue}")
+        all_passed = all_passed and domain_passed
+        merged_checks[domain] = {
+            "passed": domain_passed,
+            "issues": domain_issues,
+            "lessons_checked": len(valid),
+        }
+
+    base_rep = valid[0][1]
+    return {
+        "standard_version": str(base_rep.get("standard_version") or "ONEBE-STD-VID-001@1.0.0"),
+        "technical_status": "passed" if all_passed else "failed",
+        "lessons_evaluated": len(valid),
+        "automated_checks": merged_checks,
+        "human_review": dict(base_rep.get("human_review") or {"status": "pending_human_review"}),
     }
 
 
