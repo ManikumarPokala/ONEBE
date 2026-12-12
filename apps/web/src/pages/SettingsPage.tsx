@@ -956,6 +956,11 @@ export function SettingsPage({ user, initialTab = "users" }: { user: User; initi
             title="Self-hosted model endpoint & budget"
             description="Configure open-weight model endpoints. External paid vendor AI APIs are blocked."
           >
+            <Alert tone="info" title="Runtime model routing">
+              Budget and GPU rate changes apply immediately to cost reports. Model API style, base URL, and model ID
+              are saved and audited here, and take effect in live API and worker processes after updating
+              ONEBE_MODEL_* environment variables and restarting the services.
+            </Alert>
             {modelsQuery.isError && (
               <Alert
                 tone="danger"

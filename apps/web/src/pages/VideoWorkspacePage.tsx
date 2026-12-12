@@ -693,7 +693,7 @@ function VideoWorkspaceInner({
         {(videoAsset || vttAsset || wavAsset || activeTelemetry || telemetryTextQuery.isError) && (
           <Panel
             title="Rendered video and subtitles"
-            description="Deterministic local Manim + FFmpeg 1080p MP4 assembly with WebVTT captions."
+            description="Deterministic FFmpeg 1080p H.264/AAC MP4 assembly with WebVTT captions and placeholder cadence audio. Animated Manim scenes and neural TTS remain in services/media pending runtime integration."
             actions={
               <div className="screen-actions">
                 {videoAsset && (

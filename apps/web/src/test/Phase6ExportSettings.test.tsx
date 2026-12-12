@@ -440,6 +440,7 @@ describe("Phase 6 Export, Admin Settings, Error Boundary, and Gate Screens", () 
     // Switch to Models & cost tab, inspect Meter + save self-hosted config
     await user.click(screen.getByRole("tab", { name: /Models & cost/i }));
     expect(await screen.findByText(/43\.25 of .*500\.00 budget/i)).toBeInTheDocument();
+    expect(screen.getByText("Runtime model routing")).toBeInTheDocument();
     expect(screen.getByText("BGMI Zone Control")).toBeInTheDocument();
 
     const baseUrlInput = screen.getByLabelText(/Self-hosted base URL/i);
@@ -501,5 +502,115 @@ describe("Phase 6 Export, Admin Settings, Error Boundary, and Gate Screens", () 
     cleanup();
     renderApp("/access-denied");
     expect(await screen.findByRole("heading", { name: "Your role can't open this page" })).toBeInTheDocument();
+  });
+
+  it("renders live video and diagram previews on PreviewPage when assets exist and links Video workspace when empty", async () => {
+    const lesson = {
+      id: "les_01JFQ8ZR4K0000000000000001",
+      course_id: COURSE_ID,
+      module_id: "mod_1",
+      title: "Rotation Timing",
+      objective_ids: ["obj-1"],
+      game_patch_version: "4.7.0",
+      estimated_minutes: 10,
+      explanation: "Move early with hard cover.",
+      examples: [],
+      tactical_breakdowns: [],
+      drills: [],
+      training_routines: [],
+      scenarios: [],
+      claims: [],
+      meta: { run_id: "run_01J00000000000000000000000", version: 1, generated_at: "2026-12-11T05:00:00Z" },
+    };
+    const course = {
+      ...makeCourse("approved"),
+      frame: {
+        title: "BGMI Zone Control",
+        description: "Zone timings.",
+        audience: "Squads",
+        prerequisites: [],
+        objectives: [{ id: "obj-1", text: "Rotate cleanly" }],
+        outcomes: ["Rotate"],
+        duration_minutes: 30,
+        learning_pathway: ["Zone"],
+      },
+      modules: [
+        {
+          id: "mod_1",
+          order: 1,
+          title: "Rotations",
+          summary: "Rotations",
+          lessons: [{ id: lesson.id, order: 1, title: lesson.title, objective_ids: ["obj-1"], estimated_minutes: 10 }],
+        },
+      ],
+    };
+    let assetsList: Array<{
+      id: string;
+      course_id: string;
+      lesson_id: string;
+      kind: string;
+      title: string;
+      mime_type: string;
+      size_bytes: number;
+      sha256: string;
+      created_at: string;
+      content_url: string;
+    }> = [];
+
+    fetchMock.mockImplementation((input) => {
+      const url = typeof input === "string" ? input : input instanceof Request ? input.url : "";
+      if (url === "/api/v1/auth/session") return Promise.resolve(jsonResponse(200, DESIGNER));
+      if (url === "/api/v1/game-packs") return Promise.resolve(jsonResponse(200, PACKS));
+      if (url === `/api/v1/game-packs/bgmi`) {
+        return Promise.resolve(jsonResponse(200, { ...PACKS[0], knowledge_base: [] }));
+      }
+      if (url === `/api/v1/courses/${COURSE_ID}`) return Promise.resolve(jsonResponse(200, course));
+      if (url === `/api/v1/courses/${COURSE_ID}/runs`) return Promise.resolve(jsonResponse(200, []));
+      if (url === `/api/v1/courses/${COURSE_ID}/lessons/${lesson.id}`) return Promise.resolve(jsonResponse(200, lesson));
+      if (url === `/api/v1/courses/${COURSE_ID}/assessment-items`) return Promise.resolve(jsonResponse(200, []));
+      if (url === `/api/v1/courses/${COURSE_ID}/assets`) return Promise.resolve(jsonResponse(200, assetsList));
+      return Promise.resolve(jsonResponse(404, { type: "about:blank", title: "Not Found", status: 404 }));
+    });
+
+    renderApp(`/courses/${COURSE_ID}/preview/${lesson.id}`);
+    expect(await screen.findByText(/Not generated yet\. Open Video workspace/)).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Open Video workspace" })[0]).toHaveAttribute(
+      "href",
+      `/courses/${COURSE_ID}/lessons/${lesson.id}/video`,
+    );
+
+    cleanup();
+    assetsList = [
+      {
+        id: "ast_01JFQ8ZR4K0000000000000001",
+        course_id: COURSE_ID,
+        lesson_id: lesson.id,
+        kind: "video_mp4",
+        title: "Rotation Timing MP4",
+        mime_type: "video/mp4",
+        size_bytes: 2048,
+        sha256: "a".repeat(64),
+        created_at: "2026-12-12T00:00:00Z",
+        content_url: "/api/v1/assets/ast_01JFQ8ZR4K0000000000000001/content",
+      },
+      {
+        id: "ast_01JFQ8ZR4K0000000000000002",
+        course_id: COURSE_ID,
+        lesson_id: lesson.id,
+        kind: "diagram_svg",
+        title: "Rotation Timing Diagram",
+        mime_type: "image/svg+xml",
+        size_bytes: 512,
+        sha256: "b".repeat(64),
+        created_at: "2026-12-12T00:00:00Z",
+        content_url: "/api/v1/assets/ast_01JFQ8ZR4K0000000000000002/content",
+      },
+    ];
+
+    renderApp(`/courses/${COURSE_ID}/preview/${lesson.id}`);
+    const videoEl = await screen.findByLabelText("Rotation Timing MP4");
+    expect(videoEl.tagName.toLowerCase()).toBe("video");
+    expect(screen.getByAltText("Rotation Timing Diagram")).toBeInTheDocument();
+    expect(screen.queryByText(/Not generated yet/)).not.toBeInTheDocument();
   });
 });

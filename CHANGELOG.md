@@ -6,7 +6,12 @@ Every scope change needs PO approval, recorded under the release where it lands 
 
 ## [Unreleased]
 
-### Added
+### Added / Changed
+- Post-Phase-7 audit, UI/API copy alignment, and release readiness deliverables (`fix/post-phase7-audit-ui-alignment`, `E19-S08`, `E20-S03`):
+  - Added `docs/delivery/POST_PHASE_7_AUDIT.md` and `docs/delivery/RELEASE_READINESS_CHECKLIST.md` separating `Implemented`, `Tested`, `Integrated`, `Staging verified`, and `Production verified` status honestly across Phases 1–7 and all 20 application modules.
+  - Updated `apps/web/src/pages/VideoWorkspacePage.tsx`, `apps/api/src/onebe_api/admin_settings.py`, and `apps/web/src/pages/SettingsPage.tsx` so runtime capabilities (`FFmpeg` poster MP4 assembly, placeholder cadence WAV vs standalone `services/media`, and startup `ONEBE_MODEL_*` routing) are accurately communicated.
+  - Wired `CourseSubPages.tsx` (`PreviewPage`) and `S13CoursePreview.tsx` (`S13`) to `api.listCourseAssets` to render live lesson `<video>` + `<track>` + SVG diagram previews when generated while preserving Storybook baselines cleanly.
+  - Corrected `onebe_app` Cloud SQL proxy user in `docs/DEPLOYMENT.md` & `docs/OPERATIONS_RUNBOOK.md`, resolved `B-004` in `docs/delivery/BLOCKERS.md`, and updated `docs/delivery/TRACEABILITY.md`.
 - Phase 7.4 final audit, operational runbooks, and release readiness deliverables (`docs/phase7-ops-final-review-release-draft`, `E19-S03`–`E19-S08`):
   - Added `docs/DEPLOYMENT.md` and `docs/OPERATIONS_RUNBOOK.md` (`E19-S07`) covering Terraform provisioning, WIF/OIDC variables, cross-project Artifact Registry promotion, Cloud Monitoring alerts, Cloud SQL backup/PITR restore, GCS object version restore, and Cloud Run revision/Alembic rollback.
   - Added 6-workstream `docs/delivery/FINAL_REVIEW.md` (`E19-S08`), `docs/delivery/RELEASE_REPORT.md` (`E19-S05`, awaiting Hard Stop 2 & 3 PO sign-off), and `docs/delivery/sprints/PHASE_7_REPORT.md`.

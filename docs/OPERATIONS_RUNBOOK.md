@@ -86,7 +86,8 @@ gcloud storage cp "gs://${MEDIA_BUCKET}/exports/${COURSE_ID}/${EXPORT_ID}.zip#<G
 Schema changes are backward-compatible where possible; if an emergency Alembic rollback is needed, either override the Cloud Run `onebe-${ENV}-migrate` job command or connect from a workstation via `cloud-sql-proxy` (since `onebe-${ENV}-database-url` targets `/cloudsql/<sql_connection_name>` inside Cloud Run):
 ```sh
 cloud-sql-proxy --port=5432 "<sql_connection_name>" &
-ONEBE_DATABASE_URL="postgresql+psycopg://onebe:<DB_PASS>@127.0.0.1:5432/onebe" \
+# Password from: gcloud secrets versions access latest --secret=onebe-${ENV}-db-password
+ONEBE_DATABASE_URL="postgresql+psycopg://onebe_app:<DB_PASS>@127.0.0.1:5432/onebe" \
   uv run --directory apps/api python -m onebe_api.cli downgrade --target -1
 ```
 *(Every revision `0001`–`0005` is verified round-trip in CI via `apps/api/tests/test_db_integration.py` on PostgreSQL 16 and `apps/api/tests/test_phase7_ops_readiness.py`.)*

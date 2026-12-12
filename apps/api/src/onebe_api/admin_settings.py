@@ -260,14 +260,17 @@ class AdminSettingsService:
             },
             {
                 "role": "Video & motion graphics",
-                "name": "Manim Community + FFmpeg",
-                "model_id": "manim-ce / ffmpeg",
+                "name": "FFmpeg 1080p assembly (Manim CE standalone in services/media)",
+                "model_id": "ffmpeg-poster-v1 / manim-ce",
                 "licence": "MIT / GPL-2.0+ (self-hosted)",
             },
             {
                 "role": "Narration TTS (pluggable)",
-                "name": "Kokoro-82M / Piper adapter (FakeTtsProvider active)",
-                "model_id": "tts-adapter-v1",
+                "name": (
+                    "Placeholder cadence WAV (Kokoro/Piper adapters in services/media; "
+                    "pending B-007)"
+                ),
+                "model_id": "cadence-placeholder-v1",
                 "licence": "Apache 2.0 / MIT",
             },
         ]
