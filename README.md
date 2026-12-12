@@ -10,9 +10,13 @@ ONEBE is not a learning management system, a student enrolment or payment system
 
 | Phase | Scope | State |
 | --- | --- | --- |
-| 1 Foundation | Architecture decisions, contracts, skeleton (sign-in and one blank page), CI | In progress |
-| 2 Design | Brand, design system, journey map, screens | Not started |
-| 3–7 | Generation, editing, media, export, deployment | Not started |
+| 1 Foundation | Architecture decisions, contracts, skeleton, CI | Done (`PHASE_1_REPORT.md`) |
+| 2 Design | Brand, design system, component catalogue, visual baselines, wireframes | Done (`PHASE_2_REPORT.md`, Hard Stop 1 approved) |
+| 3 Generation core | Game packs, wizard, durable step engine, 9-agent pipeline | Done (`PHASE_3_REPORT.md`) |
+| 4 Editing & review | Editors, targeted regeneration, version compare, QA & Domain Reviewer approval | Done (`PHASE_4_REPORT.md`) |
+| 5 Media production | Manim/FFmpeg 1080p MP4, pluggable TTS/lexicons, WebVTT, Video Workspace (`S10`), Asset Library (`S11`) | Done (`PHASE_5_REPORT.md`) |
+| 6 Export & hardening | Export ZIP (`S14`, manifest schema), Admin Settings (`S16`–`S18`), `SECURITY.md`, security headers, route/a11y audit | Complete on PR #59 (stops at Hard Stop 2 for PO review) |
+| 7 Deployment | Staging & production on GCP, backups, Cloud Run GPU scaling | Waiting on Hard Stop 2 & `B-003` |
 
 This table shows only what exists in the repository today. A phase report with evidence links is written at the end of each phase in `docs/delivery/sprints/`.
 
@@ -25,6 +29,7 @@ This table shows only what exists in the repository today. A phase report with e
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture overview |
 | [docs/adr/](docs/adr/README.md) | Architecture Decision Records |
 | [docs/MODEL_EVALUATION.md](docs/MODEL_EVALUATION.md), [docs/THIRD_PARTY_LICENSES.md](docs/THIRD_PARTY_LICENSES.md) | Licence registers for models and third-party components |
+| [docs/SECURITY.md](docs/SECURITY.md) | Security threat model, hardening controls, and audit verification (`E03-S06`) |
 | [docs/delivery/](docs/delivery/) | Review checklist, blockers log, traceability and phase reports |
 | [contracts/](contracts/README.md) | Shared JSON Schemas and the OpenAPI contract, with their tests |
 | [apps/api/](apps/api/) | FastAPI service (Python 3.12, uv) |
@@ -40,7 +45,7 @@ This table shows only what exists in the repository today. A phase report with e
 
 Prerequisites: [uv](https://docs.astral.sh/uv/) 0.11+, Node.js 22 and pnpm 10 (`corepack enable`). Docker is optional.
 
-**Without Docker** (the API runs without a database until Phase 3 adds one):
+**Without Docker** (local SQLite test mode; API, worker engine, and web app):
 
 ```sh
 cp .env.example .env                                       # local settings: dev sign-in, local environment

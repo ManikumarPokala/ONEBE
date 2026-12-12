@@ -24,16 +24,16 @@ Every v1 screen in PRD §10 has an ID used across the designs, tests and code. R
 | S11 | Asset library | `/assets` | all | `listAssets`, `listCourseAssets`, `assetContentUrl` (live in Phase 5) | E16-S06, E13 |
 | S12 | QA and review | `/courses/:id/review` | reviewer decides; designer responds; others read | `getQaReport`, `submitReview` | E10-S01, E10-S02, E10-S04 |
 | S13 | Course preview (lessons and assessments; media files via S10/S11) | `/courses/:id/preview` | all | `getCourse`, `getLesson`, `listAssessmentItems` (media previews live in S10/S11) | E16-S06, E13-S06 |
-| S14 | Export (package contents, start, download) | `/courses/:id/export` | designer starts; reviewer, admin and viewer download | `startExport`, `getExport` | E14-S01, E14-S02 |
+| S14 | Export (package contents, start, download, history) | `/courses/:id/export` | designer starts; reviewer, admin and viewer download | `listCourseExports`, `startExport`, `getExport`, `resolveExportDownloadUrl` (live in Phase 6) | E14-S01, E14-S02, E14-S03 |
 | S15 | Generation history | `/courses/:id/history` and `/history` | all | `listRuns`, `getRun` | E16-S06, E06-S05 |
-| S16 | Settings: users and audit log | `/settings/users` | admin | planned (Phase 3) | E20-S01, E03-S03 |
-| S17 | Settings: game packs | `/settings/game-packs` | admin | `listGamePacks`; management planned | E20-S02, E04 |
-| S18 | Settings: models and cost | `/settings/models` | admin | planned | E20-S03, E20-S04 |
+| S16 | Settings: users and audit log | `/settings` and `/settings/users` | admin | `listUsers`, `inviteUser`, `updateUser`, `listAuditLogs` (live in Phase 6) | E20-S01, E03-S03 |
+| S17 | Settings: game packs | `/settings/game-packs` | admin | `listAllGamePacks`, `setGamePackEnabled`, `getCostSummary` (live in Phase 6) | E20-S02, E04 |
+| S18 | Settings: models and cost | `/settings/models` | admin | `getModelSettings`, `updateModelSettings`, `getCostSummary` (live in Phase 6) | E20-S03, E20-S04 |
 | S19 | Review list (part of "QA and review") | `/review` | reviewer | `listCourses` filtered by status `in_review` (gap G2) | E10-S04, E10-S02 |
-| S20 | Error and recovery states | in place on every screen, plus `/error` | all | n/a | E16-S07 |
-| S21 | Not found | any unknown route | all | n/a | E16-S07 |
-| S22 | Access denied | in place, when a role may not open a screen | all | n/a | E16-S07 |
-| S23 | Account not allowed | `/sign-in?error=not-allowed` | Google accounts not on the allow-list | auth | E03-S01 |
+| S20 | Error and recovery states | in place on every screen + `RouteErrorBoundary` / session fallback | all | n/a (live in Phase 6) | E16-S07 |
+| S21 | Not found | any unknown route (`*`) | all | n/a | E16-S07 |
+| S22 | Access denied | in place + `/access-denied`, when a role may not open a screen | all | n/a (live in Phase 6) | E16-S07 |
+| S23 | Account not allowed | `/account-not-allowed` | Google accounts not on the allow-list | auth (live in Phase 6) | E03-S01 |
 
 Notes:
 - **S04, S06 and S19 are not separate screens in PRD §10, but the flow needs them.** S04 is the PRD §4 step "shows its inferences for editing before full generation". S06 is the course's landing page that ties the course screens together. S19 is the list view of the PRD's "QA and review" screen, so reviewers can find work. They add no new capability.
@@ -227,7 +227,7 @@ These journeys need API operations that `contracts/openapi.yaml` 0.1.1 does not 
 | G1 | S15 all-courses history (`/history`) | `listRuns` is per course only | Phase 3 (E16-S06) | The global **History** item lists courses with a link to each course's history |
 | G2 | S19 review list | `listCourses` has no `status` filter | Phase 4 (E10-S04) | Load every page of `listCourses` and filter in the browser. Acceptable while a team of under 25 people has at most a few hundred courses; the filter replaces it in Phase 4 |
 | G3 | **Resume** after a failed run (S05, J4) | No resume operation; `startGeneration` takes only `stage` | Phase 3 (E06-S01, E06-S02) | Not built before the operation exists |
-| G4 | Download an export later (S14, J6) | No operation lists a course's exports, and `getExport` needs the id from `startExport` | Phase 6 (E14-S01) | Not built before the operation exists |
+| G4 | Download an export later (S14, J6) | No operation lists a course's exports, and `getExport` needs the id from `startExport` | Closed in Phase 6 (#56 `fc1231a`, `0.7.0-draft`, #58 `f6f1c4b`) | `GET /api/v1/courses/{course_id}/exports` populates S14 Export history directly |
 | G5 | Per-lesson review and the self-approval marker (S12, J2) | `submitReview` is course-level; no course creator or `started_by` fields | Phase 4 (E10-S02), Phase 3 for the creator fields | Course-level review only |
 | G6 | Edit the seven inputs after creating the draft (S04) | `CourseEdit` excludes `input` | Phase 3 (E05-S02): allow input edits while the status is `draft` | **View inputs** read-only |
 | G7 | **Send for review** after changes are requested (S12, J1) | Nothing moves a course from `changes_requested` back to `in_review` | Phase 4 (E10-S02) | Not built before the operation exists |
