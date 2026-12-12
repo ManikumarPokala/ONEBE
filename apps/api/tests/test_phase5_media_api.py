@@ -22,6 +22,11 @@ from onebe_api.agents import MediaProductionAgent, build_phase3_registry
 from onebe_api.engine import AgentRole
 from onebe_api.game_packs import GamePackRegistry
 from onebe_api.llm import FakeCall, FakeModelClient, ModelConfigurationError
+from onebe_api.media_service import (
+    _resample_pcm16_mono,
+    build_webvtt_and_wav,
+    render_lesson_mp4,
+)
 from onebe_api.models import new_id
 from onebe_api.scene_renderer import render_branded_thumbnail, render_scene_frame
 from onebe_api.schemas import validate_document
@@ -194,7 +199,7 @@ def test_media_production_and_asset_library_across_three_games(client: Any, game
         assert thumb_img.size == (1280, 720)
 
     tel_asset = next(a for a in course_assets if a["kind"] == "telemetry_json")
-    expected_engine = "espeak-ng" if shutil.which("espeak-ng") else "cadence_fallback"
+    expected_engine = "espeak-ng" if shutil.which("espeak-ng") else "synthetic_fallback"
     assert tel_asset["metadata"]["speech_engine"] == expected_engine
 
     mp4_asset = next(a for a in course_assets if a["kind"] == "video_mp4")
@@ -564,71 +569,194 @@ def test_produce_media_refuses_rejected_course_and_records_failed_scene_run(clie
 
 
 def test_scene_renderer_covers_all_seven_visual_kinds_and_thumbnail() -> None:
+    def _scene(idx: int, vis: dict[str, Any], target_seconds: float = 6.0) -> dict[str, Any]:
+        doc = {
+            "id": new_id("scn"),
+            "lesson_id": "les_01J00000000000000000000001",
+            "order": idx,
+            "purpose": f"Exercise {vis['kind']} rendering.",
+            "template_version": "1.0.0",
+            "target_seconds": target_seconds,
+            "narration": {
+                "segments": [
+                    {
+                        "id": "n1",
+                        "text": "Hold off-angles and communicate enemy pushes clearly.",
+                        "pause_after_ms": 250,
+                    }
+                ]
+            },
+            "visual": vis,
+            "beats": [],
+            "meta": {
+                "run_id": "run_01J00000000000000000000001",
+                "version": 1,
+                "generated_at": "2026-12-12T00:00:00Z",
+            },
+        }
+        validate_document("storyboard-scene", doc)
+        return doc
+
     visual_samples: list[dict[str, Any]] = [
         {"kind": "title_card", "title": "BGMI TDM Basics", "subtitle": "Warehouse positioning"},
         {
             "kind": "bullet_points",
-            "title": "Core Rules",
-            "bullets": ["Pre-aim lanes", "Reset behind containers", "Share cover calls"],
+            "heading": "Six Key Arena Fundamentals",
+            "items": [
+                {"id": "b1", "text": "Pre-aim common head-glitches before wide swinging lanes."},
+                {"id": "b2", "text": "Reset behind center containers after taking opening tags."},
+                {"id": "b3", "text": "Share short lane callouts so teammates pinch together."},
+                {"id": "b4", "text": "Track enemy spawn flips early when teammates push deep."},
+                {"id": "b5", "text": "Reload only inside covered pockets with crossfire cover."},
+                {"id": "b6", "text": "Switch cleanly to secondary utility before re-peeking."},
+            ],
         },
         {
             "kind": "tactical_map",
             "title": "Warehouse Lane Hold",
-            "map_name": "Warehouse",
-            "caption": "Crossfire angles",
             "zones": [
-                {"label": "Left Spawn", "x": 15, "y": 50, "color": "team"},
-                {"label": "Mid Container", "x": 50, "y": 48, "color": "neutral"},
-                {"label": "Enemy Right", "x": 82, "y": 55, "color": "enemy"},
+                {
+                    "id": "z_spawn",
+                    "label": "Left Spawn",
+                    "polygon": [[0.06, 0.35], [0.24, 0.35], [0.24, 0.65], [0.06, 0.65]],
+                    "style": "safe",
+                },
+                {
+                    "id": "z_mid",
+                    "label": "Mid Container",
+                    "polygon": [[0.42, 0.36], [0.58, 0.36], [0.58, 0.62], [0.42, 0.62]],
+                    "style": "cover",
+                },
+                {
+                    "id": "z_enemy",
+                    "label": "Enemy Push",
+                    "polygon": [[0.76, 0.35], [0.94, 0.35], [0.94, 0.65], [0.76, 0.65]],
+                    "style": "danger",
+                },
             ],
-            "vectors": [{"from_x": 15, "from_y": 50, "to_x": 48, "to_y": 48, "style": "move"}],
+            "markers": [
+                {"id": "m_a", "at": [0.18, 0.50], "role": "ally", "label": "Entry"},
+                {"id": "m_o", "at": [0.50, 0.48], "role": "objective", "label": "Pivot"},
+                {"id": "m_e", "at": [0.82, 0.52], "role": "enemy", "label": "Anchor"},
+            ],
+            "paths": [
+                {
+                    "id": "p_rot",
+                    "points": [[0.18, 0.50], [0.36, 0.48], [0.49, 0.48]],
+                    "style": "movement",
+                    "label": "Safe wrap",
+                }
+            ],
         },
         {
             "kind": "diagram",
-            "title": "Engagement Loop",
+            "title": "Six-Step Top-Down Loop",
+            "layout": "flow_tb",
             "nodes": [
-                {"id": "n1", "label": "Peek", "x": 20, "y": 45},
-                {"id": "n2", "label": "Trade", "x": 50, "y": 45},
-                {"id": "n3", "label": "Reposition", "x": 80, "y": 45},
+                {"id": "n1", "label": "Spawn check"},
+                {"id": "n2", "label": "Pre-aim lane"},
+                {"id": "n3", "label": "Burst peek"},
+                {"id": "n4", "label": "Call tag"},
+                {"id": "n5", "label": "Pinch trade"},
+                {"id": "n6", "label": "Reset cover"},
             ],
             "edges": [
-                {"from_id": "n1", "to_id": "n2", "label": "call"},
-                {"from_id": "n2", "to_id": "n3", "label": "reset"},
+                {"id": "e1", "from": "n1", "to": "n2", "label": "ready"},
+                {"id": "e2", "from": "n3", "to": "n4", "label": "call"},
+            ],
+        },
+        {
+            "kind": "diagram",
+            "title": "Trade Cycle",
+            "layout": "cycle",
+            "nodes": [
+                {"id": "c1", "label": "Scout"},
+                {"id": "c2", "label": "Engage"},
+                {"id": "c3", "label": "Disengage"},
+            ],
+            "edges": [{"id": "ce1", "from": "c1", "to": "c2"}],
+        },
+        {
+            "kind": "diagram",
+            "title": "Anchor Hub",
+            "layout": "radial",
+            "nodes": [
+                {"id": "r0", "label": "IGL Call"},
+                {"id": "r1", "label": "Left"},
+                {"id": "r2", "label": "Center"},
+                {"id": "r3", "label": "Right"},
+            ],
+            "edges": [{"id": "re1", "from": "r0", "to": "r1"}],
+        },
+        {
+            "kind": "chart",
+            "title": "Weapon TTK Comparison",
+            "chart_type": "bar",
+            "x_label": "Weapon",
+            "y_label": "Time to kill (ms)",
+            "categories": ["M416", "AKM", "UMP45", "Vector"],
+            "series": [
+                {"id": "s1", "name": "Chest", "values": [420, 390, 460, 410]},
+                {"id": "s2", "name": "Head", "values": [240, 210, 280, 250]},
             ],
         },
         {
             "kind": "chart",
-            "title": "TTK Comparison",
-            "chart_type": "bar",
-            "unit": "ms",
+            "title": "Lane Control Trend",
+            "chart_type": "line",
+            "categories": ["0m", "1m", "2m", "3m", "4m"],
+            "series": [{"id": "s_line", "name": "Control %", "values": [40, 55, 52, 68, 74]}],
+        },
+        {
+            "kind": "chart",
+            "title": "Round Utility Split",
+            "chart_type": "stacked_bar",
+            "categories": ["Early", "Mid", "Late"],
             "series": [
-                {"label": "M416", "value": 420},
-                {"label": "AKM", "value": 390},
-                {"label": "UMP45", "value": 460},
+                {"id": "s_smoke", "name": "Smoke", "values": [2, 3, 1]},
+                {"id": "s_frag", "name": "Frag", "values": [1, 2, 3]},
             ],
         },
         {
             "kind": "comparison",
-            "title": "AR vs SMG",
-            "left_label": "Assault Rifle",
-            "right_label": "Submachine Gun",
-            "rows": [
-                {"criterion": "Range", "left": "Mid-long lanes", "right": "Close quarters"},
-                {"criterion": "ADS Speed", "left": "Moderate", "right": "Fast"},
-            ],
+            "title": "Peek Discipline",
+            "left": {
+                "id": "col_do",
+                "heading": "Do",
+                "tone": "do",
+                "points": [
+                    "Jiggle-peek corner cover cleanly.",
+                    "Reset after every short burst.",
+                    "Hold crossfire with a teammate.",
+                    "Call opponent health loudly.",
+                    "Swap angles after getting spotted.",
+                ],
+            },
+            "right": {
+                "id": "col_dont",
+                "heading": "Avoid",
+                "tone": "dont",
+                "points": [
+                    "Wide swing into two lanes.",
+                    "Reload in open lane space.",
+                    "Re-peek on low armor twice.",
+                    "Hold silence after losing a duel.",
+                    "Tunnel vision on distant spawns.",
+                ],
+            },
         },
         {
             "kind": "callout",
-            "title": "Practice Drill",
-            "tone": "drill",
-            "body": "Run ten 3-burst peeks before reloading behind center cover.",
+            "tone": "tip",
+            "text": "Run ten 3-burst peeks before reloading behind center cover.",
         },
     ]
 
     rendered_hashes: set[str] = set()
     for idx, vis in enumerate(visual_samples, start=1):
+        scene_doc = _scene(idx, vis)
         frame = render_scene_frame(
-            {"visual": vis, "purpose": vis["kind"]},
+            scene_doc,
             lesson_title="Module 1.3 — Tactical Positioning",
             course_title="BGMI Beginner: TDM",
             caption_text="Hold off-angles and communicate enemy pushes clearly.",
@@ -641,6 +769,22 @@ def test_scene_renderer_covers_all_seven_visual_kinds_and_thumbnail() -> None:
         rendered_hashes.add(hashlib.sha256(frame).hexdigest())
     assert len(rendered_hashes) == len(visual_samples)
 
+    # Guard edge cases on unvalidated direct calls (empty chart series / empty diagram).
+    empty_chart = render_scene_frame(
+        {
+            "visual": {
+                "kind": "chart",
+                "title": "Empty",
+                "chart_type": "line",
+                "series": [{"id": "e", "name": "None", "values": []}],
+            }
+        },
+        lesson_title="Edge Check",
+        course_title="Edge Course",
+    )
+    with Image.open(io.BytesIO(empty_chart)) as img:
+        assert img.size == (1920, 1080)
+
     thumb = render_branded_thumbnail(
         "BGMI Beginner: TDM",
         subtitle="Battlegrounds Mobile India (Patch 3.7)",
@@ -648,3 +792,70 @@ def test_scene_renderer_covers_all_seven_visual_kinds_and_thumbnail() -> None:
     )
     with Image.open(io.BytesIO(thumb)) as thumb_img:
         assert thumb_img.size == (1280, 720)
+
+
+def test_render_lesson_mp4_preserves_target_duration_and_handles_fallback_and_odd_pcm(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Odd-byte PCM buffer is safely truncated rather than raising struct.error.
+    pcm_out, pcm_dur = _resample_pcm16_mono(b"\x01\x02\x03", 22050, 48000, min_duration_s=0.90)
+    assert len(pcm_out) % 2 == 0
+    assert pcm_dur >= 0.90
+
+    padded_scene = {
+        "id": new_id("scn"),
+        "lesson_id": "les_01J00000000000000000000001",
+        "order": 1,
+        "purpose": "Verify padded MP4 is not truncated to final subtitle cue.",
+        "template_version": "1.0.0",
+        "target_seconds": 6.0,
+        "narration": {"segments": [{"id": "n1", "text": "Short intro.", "pause_after_ms": 250}]},
+        "visual": {"kind": "title_card", "title": "Short Cue", "subtitle": "Long Pad"},
+        "beats": [],
+        "meta": {
+            "run_id": "run_01J00000000000000000000001",
+            "version": 1,
+            "generated_at": "2026-12-12T00:00:00Z",
+        },
+    }
+    validate_document("storyboard-scene", padded_scene)
+
+    vtt_text, wav_bytes, _terms, dur_s, timeline, _engine = build_webvtt_and_wav([padded_scene], {})
+    assert dur_s >= 5.9
+    frames = [
+        (
+            render_scene_frame(
+                slide.scene_doc,
+                lesson_title="Duration Check",
+                caption_text=slide.caption_text,
+                progress=slide.progress,
+                scene_index=slide.scene_index,
+                total_scenes=1,
+            ),
+            slide.duration_s,
+        )
+        for slide in timeline
+    ]
+    mp4_bytes, rendered_1080p = render_lesson_mp4(
+        dur_s, wav_bytes, scene_frames=frames, vtt_text=vtt_text
+    )
+    ffprobe_bin = shutil.which("ffprobe")
+    if rendered_1080p and ffprobe_bin is not None:
+        with tempfile.NamedTemporaryFile(suffix=".mp4") as tmp:
+            tmp.write(mp4_bytes)
+            tmp.flush()
+            probe = subprocess.run(  # noqa: S603
+                [ffprobe_bin, "-v", "error", "-show_format", "-of", "json", tmp.name],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            actual_dur = float(json.loads(probe.stdout)["format"]["duration"])
+            assert actual_dur >= 5.8
+
+    orig_which = shutil.which
+    monkeypatch.setattr(
+        shutil, "which", lambda cmd: None if cmd == "espeak-ng" else orig_which(cmd)
+    )
+    _v2, _w2, _t2, _d2, _tl2, fallback_engine = build_webvtt_and_wav([padded_scene], {})
+    assert fallback_engine == "synthetic_fallback"

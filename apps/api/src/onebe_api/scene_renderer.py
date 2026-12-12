@@ -169,7 +169,10 @@ def _draw_header(
 ) -> float:
     draw.rectangle([0, 0, WIDTH, HEIGHT], fill=BG_BOARD)
     _draw_logo_mark(draw, 96, 62, 42)
-    draw.text((152, 66), kicker, font=_font(28, 600), fill=MUTED)
+    kicker_font = _font(28, 600)
+    kicker_lines = _wrap_lines(draw, kicker, kicker_font, 1340.0, max_lines=1)
+    if kicker_lines:
+        draw.text((152, 66), kicker_lines[0], font=kicker_font, fill=MUTED)
     if total_scenes > 0:
         badge = f"Scene {scene_index} of {total_scenes}"
         bw, _ = _text_size(draw, badge, _font(24, 600))
@@ -245,12 +248,16 @@ def _render_title_card(
 
     text_max_w = split_x - margin_x - int(90 * scale)
     kicker_y = int(height * 0.31)
-    draw.text(
-        (margin_x, kicker_y),
-        kicker,
-        font=_font(max(16, int(36 * scale)), 600),
-        fill=ROUTE,
+    kicker_lines = _wrap_lines(
+        draw, kicker, _font(max(16, int(36 * scale)), 600), float(text_max_w), max_lines=1
     )
+    if kicker_lines:
+        draw.text(
+            (margin_x, kicker_y),
+            kicker_lines[0],
+            font=_font(max(16, int(36 * scale)), 600),
+            fill=ROUTE,
+        )
     title = str(visual.get("title") or kicker)
     title_y = kicker_y + int(62 * scale)
     next_y = _draw_wrapped(
@@ -317,26 +324,32 @@ def _render_bullet_points(
     draw.ellipse([288, 418, 332, 462], outline=AMBER, width=8)
 
     # Right column: Numbered list matching design/templates/samples/video-04-key_points.png
-    items = visual.get("items") or []
-    y = 210.0
-    row_gap = min(160.0, 680.0 / max(1, len(items)))
-    for idx, item in enumerate(items[:6], start=1):
-        draw.text((700, y), str(idx), font=_font(44, 700), fill=ROUTE)
+    items = list(visual.get("items") or [])[:6]
+    n_items = len(items)
+    compact = n_items >= 5
+    y = 188.0 if compact else 210.0
+    max_bottom = 868.0
+    row_gap = min(160.0, (max_bottom - y) / max(1, n_items))
+    item_font = _font(32 if compact else 36, 500)
+    num_font = _font(38 if compact else 44, 700)
+    line_h = 39 if compact else 46
+    for idx, item in enumerate(items, start=1):
+        draw.text((700, y), str(idx), font=num_font, fill=ROUTE)
         item_text = str(item.get("text") or "")
         end_y = _draw_wrapped(
             draw,
             (780, y + 4),
             item_text,
-            font=_font(36, 500),
+            font=item_font,
             fill=INK,
             max_width=1020,
-            line_height=46,
+            line_height=line_h,
             max_lines=2,
         )
-        line_y = max(end_y + 18, y + row_gap - 24)
-        if idx < len(items[:6]):
+        line_y = max(end_y + (10 if compact else 18), y + row_gap - (16 if compact else 24))
+        if idx < n_items:
             draw.line([(700, line_y), (1800, line_y)], fill=GRID, width=2)
-        y = line_y + 22
+        y = line_y + (12 if compact else 22)
 
 
 def _render_tactical_map(
@@ -514,9 +527,20 @@ def _render_diagram(
                 ang = -math.pi / 2.0 + 2.0 * math.pi * idx / max(1, denom)
                 centers[str(node["id"])] = (cx + rx * math.cos(ang), cy + ry * math.sin(ang))
     elif layout == "flow_tb":
-        step_y = bh / (n + 1)
-        for i, node in enumerate(nodes):
-            centers[str(node["id"])] = (bx + bw / 2.0, by + step_y * (i + 1))
+        if n <= 4:
+            step_y = bh / (n + 1)
+            for i, node in enumerate(nodes):
+                centers[str(node["id"])] = (bx + bw / 2.0, by + step_y * (i + 1))
+        else:
+            cols_tb = 2
+            rows_tb = math.ceil(n / cols_tb)
+            for i, node in enumerate(nodes):
+                col = i // rows_tb
+                row = i % rows_tb
+                col_rows = min(rows_tb, n - col * rows_tb)
+                x = bx + bw * (col + 1) / (cols_tb + 1)
+                y = by + bh * (row + 1) / (col_rows + 1)
+                centers[str(node["id"])] = (x, y)
     else:  # flow_lr / tree
         cols = min(n, 4)
         rows = math.ceil(n / cols)
@@ -528,8 +552,13 @@ def _render_diagram(
             y = by + bh * (row + 1) / (rows + 1)
             centers[str(node["id"])] = (x, y)
 
+    grid_rows = (
+        min(n, 4)
+        if layout == "flow_tb" and n <= 4
+        else (math.ceil(n / 2) if layout == "flow_tb" else math.ceil(n / min(n, 4)))
+    )
     box_w = min(340.0, max(230.0, (bw - 120.0) / max(2, min(n, 4)) - 56.0))
-    box_h = 136.0
+    box_h = min(136.0, max(78.0, bh / max(1, grid_rows + 1) - 20.0))
 
     # Edges behind boxes
     for edge in visual.get("edges") or []:
@@ -607,16 +636,41 @@ def _render_chart(
     chart_type = str(visual.get("chart_type") or "bar")
     if chart_type == "stacked_bar":
         max_val = max(
-            sum(
-                float((s.get("values") or [0])[i])
-                for s in series_list
-                if i < len(s.get("values") or [])
-            )
-            for i in range(num_pts)
+            (
+                sum(
+                    max(0.0, float((s.get("values") or [])[i]))
+                    for s in series_list
+                    if i < len(s.get("values") or [])
+                )
+                for i in range(num_pts)
+            ),
+            default=0.0,
         )
     else:
-        max_val = max(float(v) for s in series_list for v in (s.get("values") or [0.0]))
+        max_val = max(
+            (float(v) for s in series_list for v in (s.get("values") or [])),
+            default=0.0,
+        )
     max_val = max(max_val, 1.0)
+
+    palette = [ROUTE, AMBER, TEAL, EMBER, INFO, MUTED]
+    y_label = str(visual.get("y_label") or "").strip()
+    if y_label:
+        draw.text((bx, y_top + 18), y_label, font=_font(22, 600), fill=MUTED)
+    legend_x = 1790.0
+    for s_idx in range(len(series_list) - 1, -1, -1):
+        s_name = str(series_list[s_idx].get("name") or f"Series {s_idx + 1}")
+        sw, _ = _text_size(draw, s_name, _font(22, 600))
+        lx0 = legend_x - sw - 28
+        if lx0 < bx + 260:
+            break
+        draw.rounded_rectangle(
+            [lx0, y_top + 20, lx0 + 18, y_top + 38],
+            radius=4,
+            fill=palette[s_idx % len(palette)],
+        )
+        draw.text((lx0 + 24, y_top + 17), s_name, font=_font(22, 600), fill=INK)
+        legend_x = lx0 - 20
 
     for g in range(5):
         gy = by + bh * g / 4.0
@@ -624,7 +678,6 @@ def _render_chart(
     draw.line([(bx, by), (bx, by + bh)], fill=MUTED, width=3)
     draw.line([(bx, by + bh), (bx + bw, by + bh)], fill=MUTED, width=3)
 
-    palette = [ROUTE, AMBER, TEAL, EMBER, INFO, MUTED]
     group_w = bw / num_pts
 
     if chart_type == "line":
@@ -634,7 +687,7 @@ def _render_chart(
             pts = [
                 (
                     bx + group_w * (i + 0.5),
-                    by + bh - (float(vals[i]) / max_val) * (bh - 20),
+                    by + bh - (max(0.0, float(vals[i])) / max_val) * (bh - 20),
                 )
                 for i in range(min(num_pts, len(vals)))
             ]
@@ -676,10 +729,18 @@ def _render_chart(
                     fill=palette[s_idx % len(palette)],
                 )
 
+    cat_font = _font(18 if num_pts > 8 else 24, 600)
     for i, cat in enumerate(categories[:num_pts]):
         cx = bx + group_w * (i + 0.5)
-        cw, _ = _text_size(draw, str(cat), _font(24, 600))
-        draw.text((cx - cw / 2.0, by + bh + 16), str(cat), font=_font(24, 600), fill=INK)
+        cat_label = _wrap_lines(draw, str(cat), cat_font, max(44.0, group_w - 8.0), max_lines=1)
+        label_str = cat_label[0] if cat_label else ""
+        cw, _ = _text_size(draw, label_str, cat_font)
+        draw.text((cx - cw / 2.0, by + bh + 16), label_str, font=cat_font, fill=INK)
+    x_label = str(visual.get("x_label") or "").strip()
+    if x_label:
+        xl_font = _font(20, 600)
+        xw, _ = _text_size(draw, x_label, xl_font)
+        draw.text((bx + bw - xw, by + bh + 44), x_label, font=xl_font, fill=MUTED)
 
 
 def _render_comparison(
@@ -696,7 +757,7 @@ def _render_comparison(
     )
 
     col_w = 840.0
-    col_h = max(500.0, 885.0 - (y_top + 12.0))
+    col_h = max(500.0, 880.0 - (y_top + 12.0))
     for idx, side_key in enumerate(("left", "right")):
         col = visual.get(side_key) or {}
         tone = str(col.get("tone") or "neutral")
@@ -710,21 +771,30 @@ def _render_comparison(
         draw.rounded_rectangle([x0, y0, x0 + col_w, y0 + 94], radius=18, fill=badge_bg)
         draw.rectangle([x0, y0 + 70, x0 + col_w, y0 + 94], fill=badge_bg)
         heading = str(col.get("heading") or ("Do" if tone == "do" else "Avoid"))
-        draw.text((x0 + 36, y0 + 26), heading, font=_font(40, 700), fill=border)
-        py = y0 + 132.0
-        for pt in (col.get("points") or [])[:5]:
-            draw.ellipse([x0 + 38, py + 12, x0 + 54, py + 28], fill=border)
+        head_lines = _wrap_lines(draw, heading, _font(40, 700), col_w - 72.0, max_lines=1)
+        if head_lines:
+            draw.text((x0 + 36, y0 + 26), head_lines[0], font=_font(40, 700), fill=border)
+        pts = list(col.get("points") or [])[:5]
+        compact_pts = len(pts) >= 4
+        pt_font = _font(28 if compact_pts else 32, 500)
+        pt_line_h = 34 if compact_pts else 42
+        pt_gap = 10 if compact_pts else 18
+        py = y0 + (114.0 if compact_pts else 132.0)
+        for pt in pts:
+            if py + pt_line_h > y0 + col_h - 14.0:
+                break
+            draw.ellipse([x0 + 38, py + 10, x0 + 54, py + 26], fill=border)
             py = _draw_wrapped(
                 draw,
                 (x0 + 76, py),
                 str(pt),
-                font=_font(32, 500),
+                font=pt_font,
                 fill=INK,
                 max_width=col_w - 112,
-                line_height=42,
+                line_height=pt_line_h,
                 max_lines=2,
             )
-            py += 18
+            py += pt_gap
 
 
 def _render_callout(
@@ -769,7 +839,7 @@ def _draw_caption_overlay(
         lines = _wrap_lines(draw, caption_text.strip(), font, 1460.0, max_lines=2)
         if lines:
             max_w = max(_text_size(draw, ln, font)[0] for ln in lines)
-            pill_w = max(560.0, max_w + 88.0)
+            pill_w = min(WIDTH - 64.0, max(560.0, max_w + 88.0))
             pill_h = 34.0 + len(lines) * 46.0
             px0 = (WIDTH - pill_w) / 2.0
             py1 = HEIGHT - 34.0

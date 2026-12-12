@@ -192,7 +192,7 @@ def _resample_pcm16_mono(
     if n_src <= 0:
         samples = round(min_duration_s * dst_rate)
         return b"\x00\x00" * samples, samples / dst_rate
-    src_samples = struct.unpack(f"<{n_src}h", raw_pcm)
+    src_samples = struct.unpack(f"<{n_src}h", raw_pcm[: n_src * 2])
     speech_dur = n_src / max(1, src_rate)
     frame_unit = dst_rate // FPS
     frames = max(round(min_duration_s * FPS), math.ceil(speech_dur * FPS))
@@ -225,12 +225,16 @@ def _synth_segment_espeak(display_text: str) -> tuple[bytes, float] | None:
         return None
     with tempfile.TemporaryDirectory(prefix="onebe-tts-") as tmp:
         out_wav = Path(tmp) / "seg.wav"
-        res = subprocess.run(  # noqa: S603
-            [espeak, "-v", "en-us", "-s", "160", "-p", "48", "-w", str(out_wav), "--", clean],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        try:
+            res = subprocess.run(  # noqa: S603
+                [espeak, "-v", "en-us", "-s", "160", "-p", "48", "-w", str(out_wav), "--", clean],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        except (subprocess.TimeoutExpired, OSError):
+            return None
         if res.returncode != 0 or not out_wav.is_file() or out_wav.stat().st_size <= 44:
             return None
         with wave.open(str(out_wav), "rb") as wf:
@@ -539,11 +543,13 @@ def render_lesson_mp4(
             for idx, (frame_bytes, frame_dur) in enumerate(scene_frames):
                 frame_path = tmp_dir / f"frame_{idx:04d}.png"
                 frame_path.write_bytes(frame_bytes)
-                concat_lines.append(f"file '{frame_path.as_posix()}'")
+                safe_path = frame_path.as_posix().replace("'", "'\\''")
+                concat_lines.append(f"file '{safe_path}'")
                 concat_lines.append(f"duration {max(1.0 / FPS, frame_dur):.6f}")
                 last_path = frame_path
             if last_path is not None:
-                concat_lines.append(f"file '{last_path.as_posix()}'")
+                safe_last = last_path.as_posix().replace("'", "'\\''")
+                concat_lines.append(f"file '{safe_last}'")
             concat_path = tmp_dir / "frames.ffconcat"
             concat_path.write_text("\n".join(concat_lines) + "\n", encoding="utf-8")
             video_inputs = ["-f", "concat", "-safe", "0", "-i", str(concat_path)]
@@ -555,6 +561,9 @@ def render_lesson_mp4(
                     f"fps={FPS}"
                 ),
             ]
+            # Bounded concat + finite WAV: do not pass -shortest or subtitles.vtt truncates
+            # trailing scene padding after the final spoken caption cue.
+            duration_args = ["-t", f"{max(1.0 / FPS, duration_s):.3f}"]
         elif poster_png:
             poster_path = tmp_dir / "poster.png"
             poster_path.write_bytes(poster_png)
@@ -567,6 +576,7 @@ def render_lesson_mp4(
                     f"fps={FPS}"
                 ),
             ]
+            duration_args = ["-shortest"]
         else:
             video_inputs = [
                 "-f",
@@ -575,6 +585,7 @@ def render_lesson_mp4(
                 f"color=c=#F2F5F4:s=1920x1080:r={FPS}:d={max(1.0, duration_s):.3f}",
             ]
             video_filter = ["-pix_fmt", "yuv420p"]
+            duration_args = ["-t", f"{max(1.0, duration_s):.3f}"]
 
         has_cues = bool(vtt_text and "-->" in vtt_text)
         extra_inputs: list[str] = []
@@ -628,12 +639,17 @@ def render_lesson_mp4(
             "-b:a",
             "128k",
             *sub_args,
-            "-shortest",
+            *duration_args,
             "-movflags",
             "+faststart",
             str(mp4_path),
         ]
-        res = subprocess.run(cmd, capture_output=True, text=True, check=False)  # noqa: S603
+        try:
+            res = subprocess.run(  # noqa: S603
+                cmd, capture_output=True, text=True, timeout=300, check=False
+            )
+        except (subprocess.TimeoutExpired, OSError):
+            return _MINIMAL_MP4_BYTES, False
         if res.returncode == 0 and mp4_path.is_file() and mp4_path.stat().st_size > 0:
             return mp4_path.read_bytes(), True
     return _MINIMAL_MP4_BYTES, False
