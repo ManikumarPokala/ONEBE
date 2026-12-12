@@ -15,6 +15,7 @@ import tempfile
 import time
 import wave
 from collections.abc import Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -556,7 +557,7 @@ def render_lesson_mp4(
             video_filter = [
                 "-vf",
                 (
-                    "scale=1920:1080:flags=lanczos,format=yuv420p,"
+                    "scale=1920:1080:flags=fast_bilinear,format=yuv420p,"
                     "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,"
                     f"fps={FPS}"
                 ),
@@ -621,7 +622,7 @@ def render_lesson_mp4(
             "-crf",
             "20",
             "-g",
-            str(FPS * 2),
+            str(FPS * 5),
             "-color_primaries",
             "bt709",
             "-color_trc",
@@ -1363,8 +1364,19 @@ class MediaService:
                 set[str],
             ]
         ] = []
-        for target_lid, target_title, scene_snaps, prior_fps in targets:
-            total_scenes += len(scene_snaps)
+
+        def _render_target(
+            target: tuple[str, str, list[tuple[str, int, str, dict[str, Any]]], dict[str, str]],
+        ) -> tuple[
+            str,
+            list[tuple[str | None, str, str, str, str, bytes, dict[str, Any]]],
+            set[str],
+            int,
+            int,
+            int,
+            list[str],
+        ]:
+            target_lid, target_title, scene_snaps, prior_fps = target
             planned, active_map_ids, reused, rendered, terms = self._compute_lesson_bundle(
                 course_id=course_id,
                 course_title=course_title,
@@ -1376,6 +1388,24 @@ class MediaService:
                 reuse_clips=reuse_clips,
                 forced_scene_ids=forced,
             )
+            return (
+                target_lid,
+                planned,
+                active_map_ids,
+                len(scene_snaps),
+                reused,
+                rendered,
+                terms,
+            )
+
+        if len(targets) > 1:
+            with ThreadPoolExecutor(max_workers=min(4, len(targets))) as pool:
+                computed = list(pool.map(_render_target, targets))
+        else:
+            computed = [_render_target(target) for target in targets]
+
+        for target_lid, planned, active_map_ids, n_scenes, reused, rendered, terms in computed:
+            total_scenes += n_scenes
             total_reused += reused
             total_rendered += rendered
             all_terms.extend(terms)

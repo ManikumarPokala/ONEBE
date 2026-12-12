@@ -7,6 +7,7 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added / Changed
+- Media render throughput & CI headroom (`perf/media-render-throughput-and-ci-timeout`): parallelized Phase 2 lesson rendering in `media_service.py` with thread-local font caching and `compress_level=1` ephemeral frame PNGs in `scene_renderer.py`, fast FFmpeg filter/GOP flags, and `timeout-minutes: 20` on the CI `API` job.
 - Lesson video multi-scene renderer, eSpeak NG narration, 48 kHz audio, and embedded subtitles (`fix/lesson-video-renderer-and-speech`):
   - Added native 1920×1080 ONEBE-branded Pillow storyboard scene renderer (`apps/api/src/onebe_api/scene_renderer.py`) covering all 7 `storyboard-scene.schema.json` visual kinds (`title_card`, `bullet_points`, `tactical_map`, `diagram`, `chart`, `comparison`, `callout`), synchronized caption overlays, progress indicator, and `1280x720` thumbnails (`Pillow 13.0.0`, `MIT-CMU`).
   - Replaced the static poster + droning sine-wave hum in `apps/api/src/onebe_api/media_service.py` with FFmpeg `concat` multi-scene frame assembly, local `eSpeak NG` (`espeak-ng`) English speech synthesis (`GPL-3.0-or-later` subprocess under `Q-10`, keeping neural TTS weights out per `B-007`), `48000 Hz` mono AAC (`loudnorm=... ,aresample=48000 -ar 48000 -ac 1`), and embedded `mov_text` English subtitle tracks (`-c:s mov_text`).
