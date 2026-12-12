@@ -875,17 +875,15 @@ def _draw_caption_overlay(
         draw.rectangle([0, HEIGHT - 8, int(WIDTH * clamped), HEIGHT], fill=ROUTE)
 
 
-def render_scene_frame(
+def render_scene_base(
     scene_doc: Mapping[str, Any],
     *,
     lesson_title: str,
     course_title: str = "",
-    caption_text: str | None = None,
-    progress: float = 0.0,
     scene_index: int = 1,
     total_scenes: int = 1,
-) -> bytes:
-    """Render one 1920x1080 PNG frame from a validated StoryboardScene document."""
+) -> Image.Image:
+    """Render the static 1920x1080 base image for a scene (reusable across caption slides)."""
     image = Image.new("RGB", (WIDTH, HEIGHT), BG_BOARD)
     draw = ImageDraw.Draw(image)
 
@@ -921,12 +919,43 @@ def render_scene_frame(
         )
     else:
         _render_title_card(draw, {"title": lesson_title}, kicker=kicker)
+    return image
 
+
+def compose_scene_frame(
+    base_image: Image.Image,
+    *,
+    caption_text: str | None = None,
+    progress: float = 0.0,
+) -> bytes:
+    """Overlay caption + progress bar onto a cached scene base image and encode fast PNG."""
+    frame = base_image.copy()
+    draw = ImageDraw.Draw(frame)
     _draw_caption_overlay(draw, caption_text, progress=progress)
-
     buf = io.BytesIO()
-    image.save(buf, format="PNG", compress_level=1)
+    frame.save(buf, format="PNG", compress_level=1)
     return buf.getvalue()
+
+
+def render_scene_frame(
+    scene_doc: Mapping[str, Any],
+    *,
+    lesson_title: str,
+    course_title: str = "",
+    caption_text: str | None = None,
+    progress: float = 0.0,
+    scene_index: int = 1,
+    total_scenes: int = 1,
+) -> bytes:
+    """Render one 1920x1080 PNG frame from a validated StoryboardScene document."""
+    base = render_scene_base(
+        scene_doc,
+        lesson_title=lesson_title,
+        course_title=course_title,
+        scene_index=scene_index,
+        total_scenes=total_scenes,
+    )
+    return compose_scene_frame(base, caption_text=caption_text, progress=progress)
 
 
 def render_branded_thumbnail(

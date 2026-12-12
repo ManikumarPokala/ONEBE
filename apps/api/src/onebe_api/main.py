@@ -44,6 +44,7 @@ from onebe_api.schemas import resolve_schemas_dir
 from onebe_api.security import DatabaseSessionStore
 from onebe_api.security_headers import SecurityHeadersMiddleware
 from onebe_api.storage import GcsHttpObjectStorage, LocalFilesystemStorage, ObjectStorage
+from onebe_api.tts import build_tts_provider
 from onebe_api.users import UserService
 
 
@@ -179,12 +180,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 storage_root = Path(tempfile.gettempdir()) / "onebe-media"
         object_storage = LocalFilesystemStorage(storage_root)
     media_agent = cast(MediaProductionAgent, phase3_registry.get("media_production"))
+    tts_provider = build_tts_provider(settings)
     media_service = MediaService(
         session_factory=session_factory,
         game_packs=pack_registry,
         storage=object_storage,
         schemas_dir=schemas_dir,
         media_agent=media_agent,
+        tts_provider=tts_provider,
+        default_voice=settings.tts_default_voice,
     )
 
     course_service = CourseService(

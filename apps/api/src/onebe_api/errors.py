@@ -12,6 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from onebe_api.audio_mixing import AudioMixingError
 from onebe_api.courses import (
     AssessmentItemNotFoundError,
     AssetNotFoundError,
@@ -29,8 +30,10 @@ from onebe_api.courses import (
 )
 from onebe_api.engine import RunNotFoundError
 from onebe_api.export_service import ExportExpiredError
+from onebe_api.media_service import MediaGenerationError
 from onebe_api.schemas import ContractValidationError
 from onebe_api.storage import StoragePathError
+from onebe_api.tts import TtsSynthesisError
 from onebe_api.versioning import VersionNotFoundError
 
 PROBLEM_JSON = "application/problem+json"
@@ -70,6 +73,9 @@ _DOMAIN_STATUS_MAP: tuple[tuple[type[Exception], int], ...] = (
     (CourseStateError, 409),
     (ExportExpiredError, 410),
     (WorkerDispatchError, 503),
+    (TtsSynthesisError, 503),
+    (AudioMixingError, 503),
+    (MediaGenerationError, 503),
 )
 
 

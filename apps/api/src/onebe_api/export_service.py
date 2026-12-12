@@ -631,10 +631,14 @@ class ExportService:
             course_status = course.status
 
         if missing_video_lessons and course_status == "approved" and self._media is not None:
-            for missing_lid in missing_video_lessons:
-                self._media.produce_media(
-                    course_id, actor=actor, lesson_id=missing_lid, reuse_clips=True
-                )
+            if len(missing_video_lessons) == len(lesson_ids):
+                # Render all missing lessons in parallel via MediaService Phase 2 thread pool.
+                self._media.produce_media(course_id, actor=actor, reuse_clips=True)
+            else:
+                for missing_lid in missing_video_lessons:
+                    self._media.produce_media(
+                        course_id, actor=actor, lesson_id=missing_lid, reuse_clips=True
+                    )
 
         export_id = new_id("exp")
         course_version = 1

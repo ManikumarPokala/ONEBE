@@ -20,6 +20,7 @@ RUN uv sync --frozen --no-dev --no-editable
 
 FROM python:3.12-slim AS runtime
 RUN apt-get update && apt-get install --yes --no-install-recommends \
+    espeak-ng \
     ffmpeg \
     fontconfig \
     libcairo2 \

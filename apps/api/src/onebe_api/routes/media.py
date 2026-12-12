@@ -7,6 +7,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Depends, Path, Query, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from onebe_api.audio_mixing import AudioMixOptions
 from onebe_api.csrf import verify_csrf
 from onebe_api.media_service import MediaService, get_media_service
 from onebe_api.routes.courses import ID_PATTERN
@@ -21,6 +22,62 @@ class ProduceMediaIn(BaseModel):
     lesson_id: str | None = Field(default=None, pattern=ID_PATTERN)
     scene_ids: list[Annotated[str, Field(pattern=ID_PATTERN)]] | None = None
     reuse_clips: bool = True
+    narration_enabled: bool = True
+    voice: str | None = Field(default=None, min_length=2, max_length=40, pattern=r"^[a-z0-9_]+$")
+    speed: float = Field(default=1.0, ge=0.75, le=1.35)
+    narration_volume: float = Field(default=1.0, ge=0.25, le=1.5)
+    music_enabled: bool = False
+    music_volume: float = Field(default=0.18, ge=0.05, le=0.5)
+
+
+class PreviewNarrationIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lesson_id: str | None = Field(default=None, pattern=ID_PATTERN)
+    scene_id: str | None = Field(default=None, pattern=ID_PATTERN)
+    text: str | None = Field(default=None, min_length=1, max_length=1200, pattern=r"\S")
+    voice: str | None = Field(default=None, min_length=2, max_length=40, pattern=r"^[a-z0-9_]+$")
+    speed: float = Field(default=1.0, ge=0.75, le=1.35)
+
+
+@router.get("/media/voices", response_model=dict[str, Any])
+def list_media_voices(
+    _: Annotated[User, Depends(require_roles(*ALL_ROLES))],
+    media: Annotated[MediaService, Depends(get_media_service)],
+) -> dict[str, Any]:
+    return media.get_voice_catalog()
+
+
+@router.post(
+    "/courses/{course_id}/media/preview-narration",
+    dependencies=[Depends(verify_csrf)],
+)
+def preview_narration(
+    course_id: Annotated[str, Path(pattern=ID_PATTERN)],
+    actor: Annotated[User, Depends(require_roles(Role.DESIGNER))],
+    media: Annotated[MediaService, Depends(get_media_service)],
+    body: PreviewNarrationIn | None = None,
+) -> Response:
+    del actor
+    req = body or PreviewNarrationIn()
+    wav_bytes, duration_s, provider, voice_id = media.preview_narration(
+        course_id,
+        lesson_id=req.lesson_id,
+        scene_id=req.scene_id,
+        text=req.text,
+        voice=req.voice,
+        speed=req.speed,
+    )
+    return Response(
+        content=wav_bytes,
+        media_type="audio/wav",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Onebe-Audio-Duration": f"{duration_s:.3f}",
+            "X-Onebe-Tts-Provider": provider,
+            "X-Onebe-Voice": voice_id,
+        },
+    )
 
 
 @router.get(
@@ -63,12 +120,22 @@ def produce_media(
     body: ProduceMediaIn | None = None,
 ) -> dict[str, Any]:
     req = body or ProduceMediaIn()
+    default_voice = str(media.get_voice_catalog()["default_voice"])
+    audio_options = AudioMixOptions(
+        narration_enabled=req.narration_enabled,
+        voice=req.voice or default_voice,
+        speed=req.speed,
+        narration_volume=req.narration_volume,
+        music_enabled=req.music_enabled,
+        music_volume=req.music_volume,
+    )
     return media.produce_media(
         course_id,
         actor=actor,
         lesson_id=req.lesson_id,
         scene_ids=req.scene_ids,
         reuse_clips=req.reuse_clips,
+        audio_options=audio_options,
     )
 
 

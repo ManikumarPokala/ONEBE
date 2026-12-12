@@ -270,11 +270,11 @@ class AdminSettingsService:
             {
                 "role": "Narration TTS (pluggable)",
                 "name": (
-                    "eSpeak NG speech synthesis / cadence fallback "
-                    "(Kokoro/Piper in services/media; pending B-007)"
+                    "Kokoro-82M neural TTS via ONNX Runtime "
+                    "(CPU-only, game-pack IPA lexicon, espeak-ng subprocess G2P)"
                 ),
-                "model_id": "espeak-ng / pending-b007",
-                "licence": "GPL-3.0+ (subprocess) / Apache 2.0",
+                "model_id": "hexgrad/Kokoro-82M (ONNX v1.0)",
+                "licence": "Apache-2.0 (weights) / MIT (onnxruntime)",
             },
         ]
 

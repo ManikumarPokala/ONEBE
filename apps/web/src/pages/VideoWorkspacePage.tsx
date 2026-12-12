@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 
 import {
@@ -19,6 +19,7 @@ import { BoardSchematic } from "../components/BoardSchematic/BoardSchematic";
 import { Button } from "../components/Button/Button";
 import { buttonClassName } from "../components/Button/buttonClassName";
 import { LinkButton } from "../components/Button/LinkButton";
+import { Checkbox } from "../components/Choice/Checkbox";
 import { Dialog } from "../components/Dialog/Dialog";
 import { EmptyState } from "../components/EmptyState/EmptyState";
 import { Select } from "../components/Field/Select";
@@ -98,6 +99,13 @@ function parseTelemetryJson(raw: string): Partial<MediaTelemetry> {
       : {}),
     ...(lexiconTerms ? { lexicon_terms_applied: lexiconTerms } : {}),
     ...(ttsProvider ? { tts_provider: ttsProvider } : {}),
+    ...(typeof rec.voice === "string" ? { voice: rec.voice } : {}),
+    ...(typeof rec.speed === "number" ? { speed: rec.speed } : {}),
+    ...(typeof rec.narration_enabled === "boolean"
+      ? { narration_enabled: rec.narration_enabled }
+      : {}),
+    ...(typeof rec.music_enabled === "boolean" ? { music_enabled: rec.music_enabled } : {}),
+    ...(typeof rec.ducking_applied === "boolean" ? { ducking_applied: rec.ducking_applied } : {}),
   };
 }
 
@@ -428,7 +436,45 @@ function VideoWorkspaceInner({
     enabled: Boolean(courseId),
   });
 
+  const voicesQuery = useQuery({
+    queryKey: ["media-voices"],
+    queryFn: () => api.listMediaVoices(),
+  });
+
   const [selectedSceneId, setSelectedSceneId] = useState("");
+  const [narrationEnabled, setNarrationEnabled] = useState(true);
+  const [selectedVoice, setSelectedVoice] = useState("");
+  const [narrationSpeed, setNarrationSpeed] = useState(1.0);
+  const [narrationVolume, setNarrationVolume] = useState(1.0);
+  const [musicEnabled, setMusicEnabled] = useState(false);
+  const [musicVolume, setMusicVolume] = useState(0.18);
+  const [previewAudio, setPreviewAudio] = useState<{
+    url: string;
+    durationSeconds: number;
+    provider: string;
+    voice: string;
+  } | null>(null);
+
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const url = previewAudio?.url;
+    return () => {
+      if (url) {
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [previewAudio?.url]);
+
+  const effectiveVoice =
+    selectedVoice || voicesQuery.data?.default_voice || voicesQuery.data?.voices[0]?.id || "bf_emma";
+  const selectedVoiceProfile = voicesQuery.data?.voices.find((v) => v.id === effectiveVoice);
   const [sceneStatus, setSceneStatus] = useState<{
     tone: "success" | "danger" | "warning";
     message: string;
@@ -483,6 +529,12 @@ function VideoWorkspaceInner({
       api.produceMedia(courseId, {
         ...(resolvedLessonId ? { lesson_id: resolvedLessonId } : {}),
         reuse_clips: reuseClips,
+        narration_enabled: narrationEnabled,
+        voice: effectiveVoice,
+        speed: narrationSpeed,
+        narration_volume: narrationVolume,
+        music_enabled: musicEnabled,
+        music_volume: musicVolume,
       }),
     onSuccess: (response) => {
       setLastProduction(response);
@@ -491,6 +543,26 @@ function VideoWorkspaceInner({
       void queryClient.invalidateQueries({ queryKey: ["course-assets", courseId] });
       void queryClient.invalidateQueries({ queryKey: ["assets"] });
       void queryClient.invalidateQueries({ queryKey: ["course-qa", courseId] });
+    },
+  });
+
+  const previewNarrationMutation = useMutation({
+    mutationFn: () =>
+      api.previewNarration(courseId, {
+        ...(resolvedLessonId ? { lesson_id: resolvedLessonId } : {}),
+        ...(selectedScene ? { scene_id: selectedScene.id } : {}),
+        voice: effectiveVoice,
+        speed: narrationSpeed,
+      }),
+    onSuccess: (result) => {
+      if (!mountedRef.current) return;
+      const nextUrl = URL.createObjectURL(result.blob);
+      setPreviewAudio({
+        url: nextUrl,
+        durationSeconds: result.durationSeconds,
+        provider: result.provider,
+        voice: result.voice,
+      });
     },
   });
 
@@ -672,6 +744,14 @@ function VideoWorkspaceInner({
           </ReadOnlyBanner>
         )}
 
+        {produceMediaMutation.isPending && (
+          <Alert tone="info" title="Generating narration and video" announce>
+            {narrationEnabled
+              ? `Synthesizing ${voicesQuery.data?.provider === "kokoro" ? "Kokoro-82M neural" : "local"} voiceover (${selectedVoiceProfile?.label ?? effectiveVoice} at ${narrationSpeed.toFixed(2)}x)${musicEnabled ? " with automatic background music ducking" : ""}, synchronizing WebVTT subtitles, and assembling 1080p MP4…`
+              : `Mastering ${musicEnabled ? "background music" : "silent"} audio track, timing WebVTT subtitles, and assembling 1080p MP4…`}
+          </Alert>
+        )}
+
         {produceMediaMutation.isError && (
           <Alert tone="danger" title="Media production failed" announce>
             {extractProblemMessage(produceMediaMutation.error, "Could not produce lesson media.")}
@@ -690,10 +770,189 @@ function VideoWorkspaceInner({
           </Alert>
         )}
 
+        {canEdit && resolvedLessonId && (
+          <Panel
+            title="Voiceover & audio mix"
+            description="Configure self-hosted neural voice narration, background music ducking, and preview audio before rendering the final MP4."
+            actions={
+              <Button
+                variant="secondary"
+                icon={icons.narration}
+                disabled={
+                  !narrationEnabled ||
+                  previewNarrationMutation.isPending ||
+                  produceMediaMutation.isPending ||
+                  (voicesQuery.data !== undefined && !voicesQuery.data.ready)
+                }
+                pending={previewNarrationMutation.isPending}
+                pendingLabel="Synthesizing preview"
+                onClick={() => {
+                  previewNarrationMutation.mutate();
+                }}
+              >
+                Preview narration
+              </Button>
+            }
+          >
+            <div className="screen-stack">
+              {voicesQuery.data && !voicesQuery.data.ready && (
+                <Alert tone="warning" title="TTS model weights not installed">
+                  Kokoro-82M ONNX weights were not found on the API server. Run{" "}
+                  <code>python3 scripts/download_kokoro_models.py</code> to enable neural narration.
+                </Alert>
+              )}
+
+              {previewNarrationMutation.isError && (
+                <Alert tone="danger" title="Narration preview failed" announce>
+                  {extractProblemMessage(
+                    previewNarrationMutation.error,
+                    "Could not synthesize narration preview.",
+                  )}
+                </Alert>
+              )}
+
+              <div className="p5-audio-controls-grid">
+                <Checkbox
+                  id="audio-narration-enabled"
+                  label="Enable voice narration"
+                  hint="Synthesize spoken narration from the full lesson storyboard with game-pack pronunciation."
+                  checked={narrationEnabled}
+                  onChange={(event) => {
+                    setNarrationEnabled(event.target.checked);
+                  }}
+                />
+
+                <Select
+                  id="audio-voice-select"
+                  label="Approved voice"
+                  disabled={!narrationEnabled || !voicesQuery.data?.voices.length}
+                  value={effectiveVoice}
+                  hint={
+                    selectedVoiceProfile?.description ??
+                    "Loaded from approved self-hosted TTS catalog."
+                  }
+                  options={(voicesQuery.data?.voices ?? []).map((v) => ({
+                    value: v.id,
+                    label: v.label,
+                  }))}
+                  onChange={(event) => {
+                    setSelectedVoice(event.target.value);
+                  }}
+                />
+
+                <div className="p5-range-field">
+                  <div className="p5-range-field__head">
+                    <label className="p5-range-field__label" htmlFor="audio-narration-speed">
+                      Narration speed
+                    </label>
+                    <span className="screen-small screen-numeric">{narrationSpeed.toFixed(2)}x</span>
+                  </div>
+                  <input
+                    id="audio-narration-speed"
+                    className="p5-range-field__input"
+                    type="range"
+                    min={0.75}
+                    max={1.35}
+                    step={0.05}
+                    disabled={!narrationEnabled}
+                    value={narrationSpeed}
+                    onChange={(event) => {
+                      setNarrationSpeed(Number(event.target.value));
+                    }}
+                  />
+                </div>
+
+                <div className="p5-range-field">
+                  <div className="p5-range-field__head">
+                    <label className="p5-range-field__label" htmlFor="audio-narration-volume">
+                      Narration volume
+                    </label>
+                    <span className="screen-small screen-numeric">
+                      {Math.round(narrationVolume * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    id="audio-narration-volume"
+                    className="p5-range-field__input"
+                    type="range"
+                    min={0.25}
+                    max={1.5}
+                    step={0.05}
+                    disabled={!narrationEnabled}
+                    value={narrationVolume}
+                    onChange={(event) => {
+                      setNarrationVolume(Number(event.target.value));
+                    }}
+                  />
+                </div>
+
+                <Checkbox
+                  id="audio-music-enabled"
+                  label="Enable background music"
+                  hint="Adds a procedural royalty-free ambient bed, automatically ducked whenever speech is active."
+                  checked={musicEnabled}
+                  onChange={(event) => {
+                    setMusicEnabled(event.target.checked);
+                  }}
+                />
+
+                <div className="p5-range-field">
+                  <div className="p5-range-field__head">
+                    <label className="p5-range-field__label" htmlFor="audio-music-volume">
+                      Background music volume
+                    </label>
+                    <span className="screen-small screen-numeric">
+                      {Math.round(musicVolume * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    id="audio-music-volume"
+                    className="p5-range-field__input"
+                    type="range"
+                    min={0.05}
+                    max={0.5}
+                    step={0.01}
+                    disabled={!musicEnabled}
+                    value={musicVolume}
+                    onChange={(event) => {
+                      setMusicVolume(Number(event.target.value));
+                    }}
+                  />
+                </div>
+              </div>
+
+              {previewAudio && (
+                <div className="p5-audio-preview-box">
+                  <div className="p5-range-field__head">
+                    <span className="screen-strong">Narration preview</span>
+                    <span className="screen-small screen-muted">
+                      {previewAudio.provider} · {previewAudio.voice} ·{" "}
+                      {previewAudio.durationSeconds.toFixed(1)} s
+                    </span>
+                  </div>
+                  <audio
+                    className="p5-audio-player"
+                    controls
+                    src={previewAudio.url}
+                    aria-label="Narration voice preview"
+                  >
+                    <track
+                      kind="captions"
+                      srcLang="en"
+                      label="English"
+                      src={EMPTY_WEBVTT_DATA_URI}
+                    />
+                  </audio>
+                </div>
+              )}
+            </div>
+          </Panel>
+        )}
+
         {(videoAsset || vttAsset || wavAsset || activeTelemetry || telemetryTextQuery.isError) && (
           <Panel
             title="Rendered video and subtitles"
-            description="Multi-scene 1080p H.264/AAC (48 kHz) assembly with synchronized captions and local eSpeak NG narration. Animated Manim scenes and neural TTS remain in services/media pending runtime integration."
+            description="Multi-scene 1080p H.264/AAC (48 kHz stereo) assembly with Kokoro-82M neural narration, two-pass EBU R128 loudness normalization, optional sidechain-ducked background music, and speech-synchronized WebVTT captions."
             actions={
               <div className="screen-actions">
                 {videoAsset && (
@@ -815,6 +1074,22 @@ function VideoWorkspaceInner({
                     },
                     ...(activeTelemetry.tts_provider
                       ? [{ id: "tts", term: "Voice synthesizer", value: activeTelemetry.tts_provider }]
+                      : []),
+                    ...(activeTelemetry.voice
+                      ? [{ id: "voice", term: "Voice", value: activeTelemetry.voice }]
+                      : []),
+                    ...(activeTelemetry.music_enabled !== undefined
+                      ? [
+                          {
+                            id: "music",
+                            term: "Background music",
+                            value: activeTelemetry.music_enabled
+                              ? activeTelemetry.ducking_applied
+                                ? "Enabled (auto-ducked)"
+                                : "Enabled"
+                              : "Off",
+                          },
+                        ]
                       : []),
                     ...(activeTelemetry.lexicon_terms_applied !== undefined
                       ? [

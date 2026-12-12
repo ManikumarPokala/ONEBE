@@ -4,16 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import html
-import io
 import json
 import math
-import re
 import shutil
-import struct
 import subprocess
 import tempfile
 import time
-import wave
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
@@ -27,6 +23,13 @@ from sqlalchemy import delete, desc, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from onebe_api.agents import MediaProductionAgent, evaluate_qa_report
+from onebe_api.agents.media_agent import split_into_sentences
+from onebe_api.audio_mixing import (
+    AudioMixingError,
+    AudioMixOptions,
+    master_lesson_audio,
+    verify_narration_wav,
+)
 from onebe_api.audit import build_entry
 from onebe_api.courses import (
     AssetNotFoundError,
@@ -51,10 +54,31 @@ from onebe_api.models import (
     new_id,
     utcnow,
 )
-from onebe_api.scene_renderer import render_branded_thumbnail, render_scene_frame
+from onebe_api.scene_renderer import (
+    compose_scene_frame,
+    render_branded_thumbnail,
+    render_scene_base,
+)
 from onebe_api.schemas import ContractValidationError, validate_document
 from onebe_api.security import User
 from onebe_api.storage import ObjectStorage
+from onebe_api.tts import (
+    DEFAULT_VOICE_ID,
+    FakeTtsProvider,
+    KokoroOnnxTtsProvider,
+    PiperTtsProvider,
+    TtsProvider,
+    TtsSynthesisError,
+    apply_game_lexicon,
+    list_approved_voices,
+    pcm16_to_wav_bytes,
+    resolve_voice_profile,
+)
+
+
+class MediaGenerationError(RuntimeError):
+    """Raised when mandatory media, TTS, audio mixing, or video assembly fails."""
+
 
 _SCENE_EDIT_REQUIRED = frozenset({"base_version", "narration", "visual", "beats"})
 _SCENE_EDIT_ALLOWED = _SCENE_EDIT_REQUIRED | {"purpose", "target_seconds"}
@@ -99,35 +123,6 @@ def scene_fingerprint(scene_doc: Mapping[str, Any]) -> str:
     }
     encoded = json.dumps(material, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
-
-
-def apply_game_lexicon(text: str, lexicon: Mapping[str, str]) -> tuple[str, list[str]]:
-    """Apply game-pack IPA hints in Kokoro format while keeping display text untouched."""
-    if not lexicon or not text.strip():
-        return text, []
-    entries = sorted(lexicon.items(), key=lambda item: (-len(item[0]), item[0].lower()))
-    lookup = {term.casefold(): (term, ipa) for term, ipa in entries if term.strip()}
-    parts: list[str] = []
-    for term, _ipa in entries:
-        if not term.strip():
-            continue
-        escaped = re.escape(term)
-        left = r"(?<!\w)" if re.match(r"^\w", term) else ""
-        right = r"(?!\w)" if re.search(r"\w$", term) else ""
-        parts.append(f"{left}{escaped}{right}")
-    if not parts:
-        return text, []
-    pattern = re.compile("|".join(parts), flags=re.IGNORECASE)
-    applied: list[str] = []
-
-    def _sub(match: re.Match[str]) -> str:
-        raw = match.group(0)
-        canonical, ipa = lookup[raw.casefold()]
-        applied.append(canonical)
-        return f"[{raw}](/{ipa}/)"
-
-    spoken = pattern.sub(_sub, text)
-    return spoken, list(dict.fromkeys(applied))
 
 
 def _vtt_len(text: str) -> int:
@@ -186,113 +181,48 @@ class TimedSlide:
     progress: float
 
 
-def _resample_pcm16_mono(
-    raw_pcm: bytes, src_rate: int, dst_rate: int, *, min_duration_s: float = 0.90
-) -> tuple[bytes, float]:
-    n_src = len(raw_pcm) // 2
-    if n_src <= 0:
-        samples = round(min_duration_s * dst_rate)
-        return b"\x00\x00" * samples, samples / dst_rate
-    src_samples = struct.unpack(f"<{n_src}h", raw_pcm[: n_src * 2])
-    speech_dur = n_src / max(1, src_rate)
-    frame_unit = dst_rate // FPS
-    frames = max(round(min_duration_s * FPS), math.ceil(speech_dur * FPS))
-    total_dst = frames * frame_unit
-    spoken_dst = min(total_dst, max(1, round(speech_dur * dst_rate)))
-    ratio = (n_src - 1) / max(1, spoken_dst - 1) if n_src > 1 and spoken_dst > 1 else 0.0
-    out = [0] * total_dst
-    for i in range(spoken_dst):
-        pos = i * ratio
-        idx0 = int(pos)
-        idx1 = min(n_src - 1, idx0 + 1)
-        frac = pos - idx0
-        val = src_samples[idx0] * (1.0 - frac) + src_samples[idx1] * frac
-        out[i] = int(max(-32767, min(32767, round(val))))
-    fade = min(round(0.015 * dst_rate), spoken_dst // 4)
-    for k in range(fade):
-        factor = k / max(1, fade)
-        out[k] = int(out[k] * factor)
-        tail_idx = spoken_dst - 1 - k
-        if 0 <= tail_idx < total_dst:
-            out[tail_idx] = int(out[tail_idx] * factor)
-    return struct.pack(f"<{total_dst}h", *out), total_dst / dst_rate
+@dataclass(frozen=True, slots=True)
+class NarrationBuildResult:
+    """Complete synthesized narration track, synchronized WebVTT cues, and visual timeline."""
 
-
-def _synth_segment_espeak(display_text: str) -> tuple[bytes, float] | None:
-    """Synthesize spoken English WAV audio via espeak-ng subprocess (0 weights downloaded)."""
-    espeak = shutil.which("espeak-ng")
-    clean = " ".join(display_text.split()).strip()
-    if not espeak or not clean:
-        return None
-    with tempfile.TemporaryDirectory(prefix="onebe-tts-") as tmp:
-        out_wav = Path(tmp) / "seg.wav"
-        try:
-            res = subprocess.run(  # noqa: S603
-                [espeak, "-v", "en-us", "-s", "160", "-p", "48", "-w", str(out_wav), "--", clean],
-                capture_output=True,
-                text=True,
-                timeout=30,
-                check=False,
-            )
-        except (subprocess.TimeoutExpired, OSError):
-            return None
-        if res.returncode != 0 or not out_wav.is_file() or out_wav.stat().st_size <= 44:
-            return None
-        with wave.open(str(out_wav), "rb") as wf:
-            channels = wf.getnchannels()
-            sampwidth = wf.getsampwidth()
-            src_rate = wf.getframerate()
-            frames = wf.readframes(wf.getnframes())
-        if sampwidth != 2 or not frames:
-            return None
-        if channels > 1:
-            count = len(frames) // (2 * channels)
-            unpacked = struct.unpack(f"<{count * channels}h", frames)
-            mono = [
-                int(sum(unpacked[i * channels : (i + 1) * channels]) / channels)
-                for i in range(count)
-            ]
-            frames = struct.pack(f"<{count}h", *mono)
-        return _resample_pcm16_mono(frames, src_rate, SAMPLE_RATE, min_duration_s=0.90)
-
-
-def _synth_segment_pcm(spoken_text: str) -> tuple[bytes, float]:
-    words = max(1, len(spoken_text.split()))
-    raw_s = max(0.90, min(14.0, words / 2.6 + 0.35))
-    dur_s = round(raw_s * FPS) / FPS
-    total_samples = round(dur_s * SAMPLE_RATE)
-    digest = hashlib.sha256(spoken_text.encode("utf-8")).digest()
-    base_freq = 170.0 + (int.from_bytes(digest[:2], "big") % 60)
-    syllable_hz = 3.2 + (digest[2] % 5) * 0.35
-    fade = round(0.02 * SAMPLE_RATE)
-    samples: list[int] = []
-    for i in range(total_samples):
-        t = i / SAMPLE_RATE
-        cadence = 0.45 + 0.55 * max(0.0, math.sin(2.0 * math.pi * syllable_hz * t))
-        tone = 0.72 * math.sin(2.0 * math.pi * base_freq * t) + 0.22 * math.sin(
-            2.0 * math.pi * base_freq * 2.0 * t
-        )
-        env = 1.0
-        if i < fade:
-            env = i / max(1, fade)
-        elif i > total_samples - fade:
-            env = max(0.0, (total_samples - i) / max(1, fade))
-        samples.append(int(max(-32767, min(32767, 8800 * cadence * tone * env))))
-    return struct.pack(f"<{len(samples)}h", *samples), total_samples / SAMPLE_RATE
+    vtt_text: str
+    wav_bytes: bytes | None
+    applied_terms: list[str]
+    total_duration_s: float
+    timeline: list[TimedSlide]
+    speech_engine: str
+    tts_provider: str
+    voice: str
+    speech_windows: list[tuple[float, float]]
+    chunks_synthesized: int
 
 
 def build_webvtt_and_wav(
     scenes: Sequence[Mapping[str, Any]],
     lexicon: Mapping[str, str],
-) -> tuple[str, bytes, list[str], float, list[TimedSlide], str]:
-    """Synthesize 48 kHz mono WAV narration + 2x42 WebVTT + synced scene/caption timeline."""
+    *,
+    tts_provider: TtsProvider | None = None,
+    audio_options: AudioMixOptions | None = None,
+) -> NarrationBuildResult:
+    """Synthesize sentence-level 48 kHz WAV narration + real-timed WebVTT + synced timeline.
+
+    - Synthesizes each sentence individually via the configured ``TtsProvider`` so every subtitle
+      cue starts when speech begins and ends when speech finishes (never relying on text-length
+      estimation alone).
+    - Never silently falls back to placeholder sine-wave audio or background music when narration
+      is enabled; propagates ``TtsSynthesisError`` cleanly.
+    """
+    opts = audio_options or AudioMixOptions()
+    provider: TtsProvider = tts_provider or FakeTtsProvider()
+    voice_id = resolve_voice_profile(opts.voice).id
+
     pcm_chunks: list[bytes] = []
     cue_blocks: list[str] = ["WEBVTT", ""]
     applied_terms: list[str] = []
     raw_windows: list[tuple[Mapping[str, Any], int, str | None, float]] = []
+    speech_windows: list[tuple[float, float]] = []
     cursor_s = 0.0
-    used_espeak = False
-    used_fallback = False
+    chunks_synthesized = 0
 
     for scene_idx, scene in enumerate(scenes, start=1):
         scene_start = cursor_s
@@ -303,58 +233,81 @@ def build_webvtt_and_wav(
             pause_ms = int(seg.get("pause_after_ms", 250))
             if not display_text:
                 continue
-            spoken_text, terms = apply_game_lexicon(display_text, lexicon)
-            applied_terms.extend(terms)
-            espeak_out = _synth_segment_espeak(display_text)
-            if espeak_out is not None:
-                pcm, seg_dur = espeak_out
-                used_espeak = True
-            else:
-                pcm, seg_dur = _synth_segment_pcm(spoken_text)
-                used_fallback = True
-            pcm_chunks.append(pcm)
-            seg_start = cursor_s
-            seg_end = seg_start + seg_dur
 
-            chunks = split_vtt_chunks(display_text, max_lines=2, max_chars=42)
-            total_w = sum(max(1, len(c)) for c in chunks)
-            cue_cursor = seg_start
-            for idx, chunk in enumerate(chunks):
-                weight = max(1, len(chunk)) / max(1, total_w)
-                cue_end = seg_end if idx == len(chunks) - 1 else cue_cursor + seg_dur * weight
-                escaped = html.escape(chunk, quote=False)
-                cue_blocks.append(f"{_vtt_timestamp(cue_cursor)} --> {_vtt_timestamp(cue_end)}")
-                cue_blocks.append(escaped)
-                cue_blocks.append("")
-                raw_windows.append((scene, scene_idx, chunk, max(0.0, cue_end - cue_cursor)))
-                cue_cursor = cue_end
+            sentences = split_into_sentences(display_text) or [display_text]
+            for s_idx, sentence in enumerate(sentences):
+                is_last_sentence = s_idx == len(sentences) - 1
+                _, terms = apply_game_lexicon(sentence, lexicon, style=provider.lexicon_style)
+                applied_terms.extend(terms)
 
-            pause_samples = round((max(0, pause_ms) / 1000.0) * SAMPLE_RATE)
-            if pause_samples > 0:
-                pcm_chunks.append(b"\x00\x00" * pause_samples)
-                raw_windows.append((scene, scene_idx, None, pause_samples / SAMPLE_RATE))
-            cursor_s = seg_end + (pause_samples / SAMPLE_RATE)
+                if opts.narration_enabled:
+                    synth = provider.synthesize_text(
+                        sentence,
+                        voice=voice_id,
+                        speed=opts.speed,
+                        lexicon=lexicon,
+                    )
+                    seg_pcm = synth.pcm_bytes
+                    seg_dur = (len(seg_pcm) // 2) / float(SAMPLE_RATE)
+                    if not seg_pcm or seg_dur <= 0.0:
+                        raise TtsSynthesisError(
+                            f"TTS provider {provider.name!r} returned empty audio for scene "
+                            f"{scene_idx}"
+                        )
+                    pcm_chunks.append(seg_pcm)
+                    chunks_synthesized += synth.chunks_count
+                else:
+                    # Narration explicitly disabled: pace captions for silent/music video.
+                    words = max(1, len(sentence.split()))
+                    seg_dur = round(max(1.2, (words / 2.6) / max(0.75, opts.speed)), 3)
+
+                seg_start = cursor_s
+                seg_end = seg_start + seg_dur
+                if opts.narration_enabled:
+                    speech_windows.append((seg_start, seg_end))
+
+                chunks = split_vtt_chunks(sentence, max_lines=2, max_chars=42)
+                total_w = sum(max(1, len(c)) for c in chunks)
+                cue_cursor = seg_start
+                for idx, chunk in enumerate(chunks):
+                    weight = max(1, len(chunk)) / max(1, total_w)
+                    cue_end = seg_end if idx == len(chunks) - 1 else cue_cursor + seg_dur * weight
+                    escaped = html.escape(chunk, quote=False)
+                    cue_blocks.append(f"{_vtt_timestamp(cue_cursor)} --> {_vtt_timestamp(cue_end)}")
+                    cue_blocks.append(escaped)
+                    cue_blocks.append("")
+                    raw_windows.append((scene, scene_idx, chunk, max(0.0, cue_end - cue_cursor)))
+                    cue_cursor = cue_end
+
+                gap_ms = pause_ms if is_last_sentence else 160
+                pause_samples = round((max(0, gap_ms) / 1000.0) * SAMPLE_RATE)
+                if pause_samples > 0:
+                    if opts.narration_enabled:
+                        pcm_chunks.append(b"\x00\x00" * pause_samples)
+                    raw_windows.append((scene, scene_idx, None, pause_samples / SAMPLE_RATE))
+                cursor_s = seg_end + (pause_samples / SAMPLE_RATE)
 
         elapsed_s = cursor_s - scene_start
         desired_s = max(elapsed_s, float(scene.get("target_seconds") or 0.0), 3.0)
         snapped_s = math.ceil(desired_s * FPS) / FPS
         pad_samples = max(0, round((snapped_s - elapsed_s) * SAMPLE_RATE))
         if pad_samples > 0:
-            pcm_chunks.append(b"\x00\x00" * pad_samples)
+            if opts.narration_enabled:
+                pcm_chunks.append(b"\x00\x00" * pad_samples)
             raw_windows.append((scene, scene_idx, None, pad_samples / SAMPLE_RATE))
         elif elapsed_s == 0.0:
             fallback_samples = round(snapped_s * SAMPLE_RATE)
-            pcm_chunks.append(b"\x00\x00" * fallback_samples)
+            if opts.narration_enabled:
+                pcm_chunks.append(b"\x00\x00" * fallback_samples)
             raw_windows.append((scene, scene_idx, None, fallback_samples / SAMPLE_RATE))
         cursor_s = scene_start + elapsed_s + (pad_samples / SAMPLE_RATE)
 
-    wav_buf = io.BytesIO()
-    with wave.open(wav_buf, "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(SAMPLE_RATE)
-        for pcm_chunk in pcm_chunks:
-            wf.writeframes(pcm_chunk)
+    wav_bytes: bytes | None = None
+    if opts.narration_enabled:
+        if not pcm_chunks:
+            raise TtsSynthesisError("Lesson storyboard produced zero speakable narration audio")
+        wav_bytes = pcm16_to_wav_bytes(b"".join(pcm_chunks), sample_rate=SAMPLE_RATE, channels=1)
+
     vtt_text = "\n".join(cue_blocks).rstrip() + "\n"
 
     total_dur = max(0.1, cursor_s)
@@ -382,14 +335,20 @@ def build_webvtt_and_wav(
             )
         acc += dur
 
-    speech_engine = "espeak-ng" if (used_espeak and not used_fallback) else "synthetic_fallback"
-    return (
-        vtt_text,
-        wav_buf.getvalue(),
-        list(dict.fromkeys(applied_terms)),
-        round(cursor_s, 3),
-        timeline,
-        speech_engine,
+    engine_label = f"{provider.name}-onnx" if provider.name == "kokoro" else provider.name
+    if not opts.narration_enabled:
+        engine_label = "disabled"
+    return NarrationBuildResult(
+        vtt_text=vtt_text,
+        wav_bytes=wav_bytes,
+        applied_terms=list(dict.fromkeys(applied_terms)),
+        total_duration_s=round(cursor_s, 3),
+        timeline=timeline,
+        speech_engine=engine_label,
+        tts_provider=provider.name,
+        voice=voice_id,
+        speech_windows=speech_windows,
+        chunks_synthesized=chunks_synthesized,
     )
 
 
@@ -528,8 +487,9 @@ def render_lesson_mp4(
     scene_frames: Sequence[tuple[bytes, float]] | None = None,
     poster_png: bytes | None = None,
     vtt_text: str | None = None,
+    already_mastered: bool = False,
 ) -> tuple[bytes, bool]:
-    """Assemble a 1080p30 H.264/AAC (48 kHz) MP4 with multi-scene frames and embedded subtitles."""
+    """Assemble a 1080p30 H.264/AAC (48 kHz stereo) MP4 with multi-scene frames and subtitles."""
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         return _MINIMAL_MP4_BYTES, False
@@ -557,7 +517,7 @@ def render_lesson_mp4(
             video_filter = [
                 "-vf",
                 (
-                    "scale=1920:1080:flags=fast_bilinear,format=yuv420p,"
+                    "format=yuv420p,"
                     "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,"
                     f"fps={FPS}"
                 ),
@@ -599,6 +559,12 @@ def render_lesson_mp4(
             map_args.extend(["-map", "2:s:0"])
             sub_args = ["-c:s", "mov_text", "-metadata:s:s:0", "language=eng"]
 
+        audio_filter = (
+            f"aresample={SAMPLE_RATE},apad"
+            if already_mastered
+            else f"loudnorm=I=-16:TP=-1.5:LRA=11,aresample={SAMPLE_RATE},apad"
+        )
+
         cmd = [
             ffmpeg,
             "-y",
@@ -623,6 +589,8 @@ def render_lesson_mp4(
             "20",
             "-g",
             str(FPS * 5),
+            "-x264-params",
+            "scenecut=0:bframes=0:ref=1:rc-lookahead=0:threads=2",
             "-color_primaries",
             "bt709",
             "-color_trc",
@@ -630,15 +598,15 @@ def render_lesson_mp4(
             "-colorspace",
             "bt709",
             "-af",
-            f"loudnorm=I=-16:TP=-1:LRA=11,aresample={SAMPLE_RATE}",
+            audio_filter,
             "-c:a",
             "aac",
             "-ar",
             str(SAMPLE_RATE),
             "-ac",
-            "1",
+            "2",
             "-b:a",
-            "128k",
+            "192k",
             *sub_args,
             *duration_args,
             "-movflags",
@@ -649,11 +617,13 @@ def render_lesson_mp4(
             res = subprocess.run(  # noqa: S603
                 cmd, capture_output=True, text=True, timeout=300, check=False
             )
-        except (subprocess.TimeoutExpired, OSError):
-            return _MINIMAL_MP4_BYTES, False
-        if res.returncode == 0 and mp4_path.is_file() and mp4_path.stat().st_size > 0:
-            return mp4_path.read_bytes(), True
-    return _MINIMAL_MP4_BYTES, False
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            raise MediaGenerationError(f"FFmpeg MP4 assembly failed: {exc}") from exc
+        if res.returncode != 0 or not mp4_path.is_file() or mp4_path.stat().st_size == 0:
+            raise MediaGenerationError(
+                f"FFmpeg MP4 assembly exited {res.returncode}: {res.stderr[-1000:]}"
+            )
+        return mp4_path.read_bytes(), True
 
 
 def _format_asset(row: MediaAssetRow, *, course_title: str, game_pack_id: str) -> dict[str, Any]:
@@ -687,12 +657,102 @@ class MediaService:
         storage: ObjectStorage,
         schemas_dir: Path,
         media_agent: MediaProductionAgent,
+        tts_provider: TtsProvider | None = None,
+        default_voice: str = DEFAULT_VOICE_ID,
     ) -> None:
         self._factory = session_factory
         self._packs = game_packs
         self._storage = storage
         self._schemas_dir = schemas_dir
         self._agent = media_agent
+        self._tts: TtsProvider = tts_provider or FakeTtsProvider()
+        self._default_voice = resolve_voice_profile(default_voice).id
+
+    def get_voice_catalog(self) -> dict[str, Any]:
+        """Return active TTS provider status and approved voice options for the UI."""
+        ready = (
+            self._tts.is_ready
+            if isinstance(self._tts, (KokoroOnnxTtsProvider, PiperTtsProvider))
+            else True
+        )
+        return {
+            "provider": self._tts.name,
+            "default_voice": self._default_voice,
+            "ready": ready,
+            "voices": list_approved_voices(),
+        }
+
+    def preview_narration(
+        self,
+        course_id: str,
+        *,
+        lesson_id: str | None = None,
+        scene_id: str | None = None,
+        text: str | None = None,
+        voice: str | None = None,
+        speed: float = 1.0,
+    ) -> tuple[bytes, float, str, str]:
+        """Synthesize a short voiceover preview WAV before full MP4 generation."""
+        try:
+            resolved_voice = resolve_voice_profile(voice or self._default_voice).id
+        except ValueError as exc:
+            raise CourseValidationError(str(exc)) from exc
+
+        with self._factory() as session:
+            course, pack = self._require_course_and_pack(session, self._packs, course_id)
+            lexicon = dict(pack.pronunciation_lexicon)
+            sample_text = (text or "").strip()
+            if not sample_text and scene_id is not None:
+                scene_row = session.execute(
+                    select(StoryboardSceneRow).where(
+                        StoryboardSceneRow.id == scene_id,
+                        StoryboardSceneRow.course_id == course.id,
+                    )
+                ).scalar_one_or_none()
+                if scene_row is None:
+                    raise SceneNotFoundError(f"Scene {scene_id} not found on course {course_id}")
+                segs = (scene_row.scene_doc.get("narration") or {}).get("segments") or []
+                sample_text = " ".join(
+                    str(s.get("text") or "").strip() for s in segs if s.get("text")
+                )
+            if not sample_text and lesson_id is not None:
+                lesson_row = session.execute(
+                    select(LessonRow).where(
+                        LessonRow.id == lesson_id,
+                        LessonRow.course_id == course.id,
+                    )
+                ).scalar_one_or_none()
+                if lesson_row is None:
+                    raise LessonNotFoundError(f"Lesson {lesson_id} not found on course {course_id}")
+                explanation = str(lesson_row.doc.get("explanation") or "").strip()
+                sents = split_into_sentences(explanation)
+                fallback_title = str(lesson_row.doc.get("title") or "")
+                sample_text = " ".join(sents[:2]) if sents else fallback_title
+            if not sample_text:
+                sample_text = (
+                    f"Welcome to {course.title or course.topic} in {pack.name}. "
+                    "This is a narration voice preview."
+                )
+
+        # Cap preview to ~600 chars so preview stays responsive (~1-3s on CPU).
+        preview_excerpt = sample_text[:600].strip()
+        synth = self._tts.synthesize_text(
+            preview_excerpt,
+            voice=resolved_voice,
+            speed=speed,
+            lexicon=lexicon,
+        )
+        wav_bytes = pcm16_to_wav_bytes(synth.pcm_bytes, sample_rate=synth.sample_rate, channels=1)
+        verification = verify_narration_wav(
+            wav_bytes,
+            expected_sample_rate=SAMPLE_RATE,
+            require_real_speech=self._tts.name != "fake",
+        )
+        if not verification.passed:
+            raise TtsSynthesisError(
+                "Narration preview failed audio verification: " + "; ".join(verification.errors)
+            )
+        return wav_bytes, synth.duration_s, synth.provider, synth.voice
 
     def _validate(self, schema_name: str, document: dict[str, Any]) -> None:
         try:
@@ -1091,13 +1151,18 @@ class MediaService:
         prior_fps: Mapping[str, str],
         reuse_clips: bool,
         forced_scene_ids: set[str] | None,
+        tts_provider: TtsProvider | None = None,
+        audio_options: AudioMixOptions | None = None,
     ) -> tuple[
         list[tuple[str | None, str, str, str, str, bytes, dict[str, Any]]],
         set[str],
         int,
         int,
         list[str],
+        dict[str, Any],
     ]:
+        opts = audio_options or AudioMixOptions()
+        provider: TtsProvider = tts_provider or FakeTtsProvider()
         reused_count = 0
         rendered_count = 0
         current_fps: dict[str, str] = {}
@@ -1110,9 +1175,52 @@ class MediaService:
                 rendered_count += 1
 
         scene_docs = [s_doc for _s_id, _s_order, _fp, s_doc in scenes]
-        vtt_text, wav_bytes, applied_terms, total_dur_s, timeline, speech_engine = (
-            build_webvtt_and_wav(scene_docs, lexicon)
+        narration_res = build_webvtt_and_wav(
+            scene_docs,
+            lexicon,
+            tts_provider=provider,
+            audio_options=opts,
         )
+        vtt_text = narration_res.vtt_text
+        raw_narration_wav = narration_res.wav_bytes
+        applied_terms = narration_res.applied_terms
+        total_dur_s = narration_res.total_duration_s
+        timeline = narration_res.timeline
+        speech_engine = narration_res.speech_engine
+
+        audio_verification_meta: dict[str, Any] = {"checked": False}
+        if opts.narration_enabled:
+            if not raw_narration_wav:
+                raise TtsSynthesisError("Narration audio was not generated")
+            wav_check = verify_narration_wav(
+                raw_narration_wav,
+                expected_sample_rate=SAMPLE_RATE,
+                require_real_speech=provider.name != "fake",
+            )
+            if not wav_check.passed:
+                raise TtsSynthesisError(
+                    "Generated narration failed automated audio verification: "
+                    + "; ".join(wav_check.errors)
+                )
+            audio_verification_meta = {
+                "checked": True,
+                "passed": wav_check.passed,
+                "duration_s": wav_check.duration_s,
+                "rms_dbfs": wav_check.rms_dbfs,
+                "peak_dbfs": wav_check.peak_dbfs,
+                "active_speech_ratio": wav_check.active_speech_ratio,
+                "looks_like_speech": wav_check.looks_like_speech,
+            }
+
+        try:
+            master_wav, mix_meta = master_lesson_audio(
+                raw_narration_wav,
+                duration_s=total_dur_s,
+                options=opts,
+            )
+        except AudioMixingError as exc:
+            raise MediaGenerationError(str(exc)) from exc
+
         first_vis = scene_docs[0].get("visual") or {} if scene_docs else {}
         thumb_subtitle = str(first_vis.get("subtitle") or "") or None
         thumb_bytes = render_thumbnail_png(
@@ -1123,30 +1231,40 @@ class MediaService:
             height=720,
         )
         total_scene_count = len(scene_docs)
-        scene_frames = [
-            (
-                render_scene_frame(
+        base_cache: dict[int, Any] = {}
+        scene_frames: list[tuple[bytes, float]] = []
+        for slide in timeline:
+            base_img = base_cache.get(slide.scene_index)
+            if base_img is None:
+                base_img = render_scene_base(
                     slide.scene_doc,
                     lesson_title=lesson_title,
                     course_title=course_title,
-                    caption_text=slide.caption_text,
-                    progress=slide.progress,
                     scene_index=slide.scene_index,
                     total_scenes=total_scene_count,
-                ),
-                slide.duration_s,
+                )
+                base_cache[slide.scene_index] = base_img
+            scene_frames.append(
+                (
+                    compose_scene_frame(
+                        base_img,
+                        caption_text=slide.caption_text,
+                        progress=slide.progress,
+                    ),
+                    slide.duration_s,
+                )
             )
-            for slide in timeline
-        ]
         mp4_bytes, rendered_1080p = render_lesson_mp4(
             total_dur_s,
-            wav_bytes,
+            master_wav,
             scene_frames=scene_frames,
             poster_png=thumb_bytes,
             vtt_text=vtt_text,
+            already_mastered=bool(mix_meta.get("mixed_with_ffmpeg")),
         )
 
         prefix = f"courses/{course_id}/lessons/{lesson_id}"
+        audio_asset_bytes = raw_narration_wav if raw_narration_wav is not None else master_wav
         planned: list[tuple[str | None, str, str, str, str, bytes, dict[str, Any]]] = [
             (
                 None,
@@ -1154,11 +1272,16 @@ class MediaService:
                 f"{lesson_title} — Narration Audio (WAV)",
                 "audio/wav",
                 f"{prefix}/narration.wav",
-                wav_bytes,
+                audio_asset_bytes,
                 {
                     "sample_rate": SAMPLE_RATE,
                     "speech_engine": speech_engine,
+                    "tts_provider": narration_res.tts_provider,
+                    "voice": narration_res.voice,
+                    "speed": opts.speed,
+                    "narration_enabled": opts.narration_enabled,
                     "lexicon_terms": applied_terms,
+                    "audio_verification": audio_verification_meta,
                 },
             ),
             (
@@ -1186,6 +1309,14 @@ class MediaService:
                     "fps": FPS,
                     "resolution": "1920x1080" if rendered_1080p else "fallback_container",
                     "speech_engine": speech_engine,
+                    "tts_provider": narration_res.tts_provider,
+                    "voice": narration_res.voice,
+                    "speed": opts.speed,
+                    "narration_enabled": opts.narration_enabled,
+                    "narration_volume": opts.narration_volume,
+                    "music_enabled": opts.music_enabled,
+                    "music_volume": opts.music_volume if opts.music_enabled else 0.0,
+                    "ducking_applied": bool(mix_meta.get("ducking_applied")),
                     "reused_scene_count": reused_count,
                     "rendered_scene_count": rendered_count,
                 },
@@ -1227,7 +1358,14 @@ class MediaService:
             "scene_fingerprints": current_fps,
             "lexicon_terms_applied": applied_terms,
             "speech_engine": speech_engine,
-            "tts_provider": "fake",
+            "tts_provider": narration_res.tts_provider,
+            "voice": narration_res.voice,
+            "speed": opts.speed,
+            "narration_enabled": opts.narration_enabled,
+            "music_enabled": opts.music_enabled,
+            "ducking_applied": bool(mix_meta.get("ducking_applied")),
+            "chunks_synthesized": narration_res.chunks_synthesized,
+            "audio_verification": audio_verification_meta,
             "tokens": 0,
             "gpu_seconds": 0.0,
         }
@@ -1242,7 +1380,14 @@ class MediaService:
                 telemetry_payload,
             )
         )
-        return planned, active_map_scene_ids, reused_count, rendered_count, applied_terms
+        return (
+            planned,
+            active_map_scene_ids,
+            reused_count,
+            rendered_count,
+            applied_terms,
+            telemetry_payload,
+        )
 
     def produce_media(
         self,
@@ -1252,10 +1397,24 @@ class MediaService:
         lesson_id: str | None = None,
         scene_ids: Sequence[str] | None = None,
         reuse_clips: bool = True,
+        audio_options: AudioMixOptions | None = None,
     ) -> dict[str, Any]:
         started = time.perf_counter()
         now = utcnow()
         forced = set(scene_ids) if scene_ids else None
+        raw_opts = audio_options or AudioMixOptions(voice=self._default_voice)
+        try:
+            resolved_voice = resolve_voice_profile(raw_opts.voice).id
+        except ValueError as exc:
+            raise CourseValidationError(str(exc)) from exc
+        opts = AudioMixOptions(
+            narration_enabled=raw_opts.narration_enabled,
+            voice=resolved_voice,
+            speed=raw_opts.speed,
+            narration_volume=raw_opts.narration_volume,
+            music_enabled=raw_opts.music_enabled,
+            music_volume=raw_opts.music_volume,
+        )
         targets: list[
             tuple[str, str, list[tuple[str, int, str, dict[str, Any]]], dict[str, str]]
         ] = []
@@ -1375,9 +1534,10 @@ class MediaService:
             int,
             int,
             list[str],
+            bool,
         ]:
             target_lid, target_title, scene_snaps, prior_fps = target
-            planned, active_map_ids, reused, rendered, terms = self._compute_lesson_bundle(
+            planned, active_map_ids, reused, rendered, terms, tel = self._compute_lesson_bundle(
                 course_id=course_id,
                 course_title=course_title,
                 lexicon=lexicon,
@@ -1387,6 +1547,8 @@ class MediaService:
                 prior_fps=prior_fps,
                 reuse_clips=reuse_clips,
                 forced_scene_ids=forced,
+                tts_provider=self._tts,
+                audio_options=opts,
             )
             return (
                 target_lid,
@@ -1396,6 +1558,7 @@ class MediaService:
                 reused,
                 rendered,
                 terms,
+                bool(tel.get("ducking_applied")),
             )
 
         if len(targets) > 1:
@@ -1404,11 +1567,22 @@ class MediaService:
         else:
             computed = [_render_target(target) for target in targets]
 
-        for target_lid, planned, active_map_ids, n_scenes, reused, rendered, terms in computed:
+        any_ducked = False
+        for (
+            target_lid,
+            planned,
+            active_map_ids,
+            n_scenes,
+            reused,
+            rendered,
+            terms,
+            ducked,
+        ) in computed:
             total_scenes += n_scenes
             total_reused += reused
             total_rendered += rendered
             all_terms.extend(terms)
+            any_ducked = any_ducked or ducked
             rendered_bundles.append((target_lid, planned, active_map_ids))
 
         # Phase 3 (short DB write transaction): persist artifacts, refresh QA, and audit log.
@@ -1457,6 +1631,10 @@ class MediaService:
                         "assets_count": len(produced_assets),
                         "reused_scene_count": total_reused,
                         "rendered_scene_count": total_rendered,
+                        "tts_provider": self._tts.name,
+                        "voice": opts.voice,
+                        "narration_enabled": opts.narration_enabled,
+                        "music_enabled": opts.music_enabled,
                     },
                 )
             )
@@ -1475,7 +1653,12 @@ class MediaService:
                     "reused_scene_count": total_reused,
                     "rendered_scene_count": total_rendered,
                     "lexicon_terms_applied": list(dict.fromkeys(all_terms)),
-                    "tts_provider": "fake",
+                    "tts_provider": self._tts.name,
+                    "voice": opts.voice,
+                    "speed": opts.speed,
+                    "narration_enabled": opts.narration_enabled,
+                    "music_enabled": opts.music_enabled,
+                    "ducking_applied": any_ducked,
                 },
             }
 
@@ -1611,8 +1794,9 @@ class MediaService:
             scene_snaps = [
                 (s.id, s.scene_order, s.fingerprint, deepcopy(s.scene_doc)) for s in lesson_scenes
             ]
-            planned, active_map_ids, _, _, _ = self._compute_lesson_bundle(
+            planned, active_map_ids, _, _, _, _ = self._compute_lesson_bundle(
                 course_id=course.id,
+                course_title=str(course.title or course.topic),
                 lexicon=pack.pronunciation_lexicon,
                 lesson_id=lesson_row.id,
                 lesson_title=str(lesson_row.doc.get("title", "Lesson")),
@@ -1620,6 +1804,8 @@ class MediaService:
                 prior_fps=prior_fps,
                 reuse_clips=True,
                 forced_scene_ids={scene_row.id},
+                tts_provider=self._tts,
+                audio_options=AudioMixOptions(voice=self._default_voice),
             )
             self._upsert_computed_lesson_assets(
                 session,

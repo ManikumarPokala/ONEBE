@@ -1,6 +1,6 @@
 # ADR 0006: Open-weight model candidates (LLM and TTS)
 
-- Status: **Proposed**. It becomes Accepted when (1) the L4 smoke test and quality bake-off in Phase 3 pass (needs GCP access, B-003), and (2) the PO acknowledges the TTS training-data provenance note below (decision rights: "any model with an unclear licence").
+- Status: **Partially Accepted** — TTS decision (**Kokoro-82M via ONNX Runtime**) **Accepted by PO on 2026-12-12** (`B-007` resolved); LLM candidate choice remains **Proposed** until the L4 smoke test and quality bake-off pass (needs GCP access, `B-003`).
 - Date: 2026-12-10
 - Workstream: ws:ai (TTS part with ws:media)
 - Licence evidence: [docs/MODEL_EVALUATION.md](../MODEL_EVALUATION.md)
@@ -53,15 +53,14 @@ No image-generation model is proposed. PRD §6 allows one "only where code canno
     - tokens per second
     - GPU-seconds per course
   - The two larger 4-bit candidates are included only if the primary falls short. Results go in MODEL_EVALUATION.md.
-- **TTS primary: Kokoro-82M**, with ONEBE's per-game-pack lexicon applied as inline phoneme overrides.
-  - The stock English pipeline is used, so the GPL-3.0 espeak-ng fallback (`phonemizer-fork`, `espeakng-loader`) runs **inside the internal media worker**. This is allowed by the licence policy for internal, never-distributed server components (`docs/THIRD_PARTY_LICENSES.md`).
-  - Every word that is in neither our lexicon nor misaki's dictionaries, and so reaches the espeak fallback, is reported as a media QA warning. Gaming terms are then added to the lexicon instead of being guessed silently.
-  - Versions are pinned, because upstream is stale. Wheels are mirrored to a **private** package store (Artifact Registry, once GCP exists), **never committed to this repository**. The repo is public (B-002), and committing GPL binaries would be distribution.
-  - If ONEBE is ever distributed outside GG Life, or the PO picks an open-source licence for the repo (B-001), this must be reviewed. The option recorded for that case is to call `KModel` with `misaki.en.G2P(fallback=None)`, install without the GPL extras, and add a CI check. Its feasibility is unverified.
+- **TTS primary (Accepted 2026-12-12, `B-007` resolved): Kokoro-82M via ONNX Runtime (`onnxruntime` + `numpy`)**, with ONEBE's per-game-pack lexicon applied as inline `[term](/IPA/)` phoneme overrides.
+  - Grapheme-to-phoneme conversion uses unmodified system `espeak-ng` invoked strictly as an external subprocess (already present in `apps/api/Dockerfile` and covered under internal-only server policy `Q-10`), avoiding GPL Python dependencies (`phonemizer-fork`, `espeakng-loader`) in `uv.lock`.
+  - ONNX model weights (`kokoro-v1.0.onnx` / `kokoro-v1.0.int8.onnx` and `voices-v1.0.bin`) are stored outside git in local/mounted cache directories (`ONEBE_TTS_MODEL_DIR`, `.data/models/kokoro/`, gitignored per `B-002`), downloaded with SHA-256 verification.
+  - Attribution for Kokoro-82M (Apache-2.0) and its CC BY training datasets (Koniwa CC BY 3.0, SIWIS CC BY 4.0) is recorded in `docs/THIRD_PARTY_LICENSES.md`.
 - **TTS fallback: Piper** with `en_US-ljspeech-high` (GPL-3.0 engine, run as an unmodified separate process).
 
 ## PO decisions needed
-1. **Kokoro provenance.** The model card says the training data includes synthetic audio from closed commercial TTS providers. The licence (Apache-2.0) is clear, but provenance carries some risk. The PO should accept this or choose Piper. Logged as B-007.
+1. **Kokoro provenance (`B-007`).** **Resolved 2026-12-12:** PO acknowledged the model card note regarding synthetic training audio and approved Kokoro-82M via ONNX Runtime.
 2. **Cost of a larger GPU.** If neither 12–14B model meets the quality bar on an L4, moving to an RTX PRO 6000 roughly doubles the GPU price. That is a cost increase (hard stop 2).
 
 ## Consequences

@@ -567,6 +567,29 @@ export interface MediaAsset {
   created_at: string;
 }
 
+export interface VoiceProfile {
+  id: string;
+  label: string;
+  accent: string;
+  gender: "female" | "male" | "neutral";
+  description: string;
+}
+
+export interface VoiceCatalogResponse {
+  provider: "fake" | "kokoro" | "piper";
+  default_voice: string;
+  ready: boolean;
+  voices: VoiceProfile[];
+}
+
+export interface PreviewNarrationRequest {
+  lesson_id?: string;
+  scene_id?: string;
+  text?: string;
+  voice?: string;
+  speed?: number;
+}
+
 export interface MediaTelemetry {
   tokens: number;
   gpu_seconds: number;
@@ -575,12 +598,23 @@ export interface MediaTelemetry {
   rendered_scene_count: number;
   lexicon_terms_applied?: string[];
   tts_provider?: "fake" | "kokoro" | "piper";
+  voice?: string;
+  speed?: number;
+  narration_enabled?: boolean;
+  music_enabled?: boolean;
+  ducking_applied?: boolean;
 }
 
 export interface ProduceMediaRequest {
   lesson_id?: string;
   scene_ids?: string[];
   reuse_clips?: boolean;
+  narration_enabled?: boolean;
+  voice?: string;
+  speed?: number;
+  narration_volume?: number;
+  music_enabled?: boolean;
+  music_volume?: number;
 }
 
 export interface MediaProductionResponse {

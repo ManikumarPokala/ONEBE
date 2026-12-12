@@ -74,12 +74,16 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | PyYAML, types-jsonschema, types-PyYAML | see contracts/ | MIT / Apache-2.0 | Contract tests, type stubs (dev) |
 | pip-audit, pip-licenses | 2.10.1, 6.0.1 | Apache-2.0, MIT | Vulnerability and licence checks (dev; pip-licenses also in contracts/) |
 | Pillow | 13.0.0 | MIT-CMU | Multi-scene 1080p PNG frame and thumbnail rendering in `apps/api` (`scene_renderer.py`) |
+| onnxruntime | 1.32.0 | MIT | Local CPU neural TTS inference for Kokoro-82M ONNX (`tts.py`, ADR 0006, `B-007` resolved) |
+| numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 (Linux wheel bundles OpenBLAS + libgfortran under GCC-exception-3.1) | Audio PCM tensor processing, Kokoro-82M style indexing, and procedural ambient music synthesis |
+| flatbuffers, protobuf | 26.12.11, 7.37.0 | Apache-2.0, BSD-3-Clause | Transitive dependencies of `onnxruntime` |
 
 System components for `apps/api` runtime (`apps/api/Dockerfile`, CI `API` job):
 
 | Component | Licence | Use |
 | --- | --- | --- |
-| eSpeak NG (`espeak-ng`) | **GPL-3.0-or-later** | Internal server-side CLI speech synthesizer for dev/local/fallback WAV narration (zero neural weights downloaded; `B-007` Kokoro vs Piper remains separate). Run only as a subprocess in internal services (`Q-10`). |
+| eSpeak NG (`espeak-ng`) | **GPL-3.0-or-later** | Internal server-side CLI grapheme-to-phoneme (G2P) subprocess for Kokoro-82M IPA phonemization (run strictly as an unmodified external subprocess in internal services per `Q-10`; zero GPL Python packages in `uv.lock`). |
+| Kokoro-82M ONNX weights (`kokoro-v1.0.onnx` / `kokoro-v1.0.int8.onnx`, `voices-v1.0.bin`) | **Apache-2.0** (training data attributions: Koniwa CC BY 3.0, SIWIS CC BY 4.0) | Self-hosted neural TTS weights cached outside git (`ONEBE_TTS_MODEL_DIR`, gitignored `.data/models/kokoro/`, never committed to public repo per `B-002`). PO approved `B-007` on 2026-12-12. |
 
 ### services/media (`services/media/uv.lock`)
 Brand video, slide and handout templates (Phase 2, deliverable 6; ADR 0007 for video, ADR 0014 for documents and slides). Licences were verified on 2026-12-11 from each package's metadata and its bundled LICENSE file in the locked environment, and confirmed by `scripts/check_licences.py`. Transitive packages are covered by the CI licence gate.
@@ -100,6 +104,7 @@ Brand video, slide and handout templates (Phase 2, deliverable 6; ADR 0007 for v
 | ReportLab (open-source toolkit only) | 5.1.3 | BSD-3-Clause (LICENSE file; the metadata is free text, so it has a version-pinned gate exception). ADR 0014. | A4 PDF handouts and the slide-deck PDF. The paid "ReportLab Plus" (RML, PageCatcher) and pyRXP are **not** used. |
 | fontTools | 4.69.1 | MIT | Static Archivo instances for ReportLab, generated at build time into a git-ignored cache |
 | pydantic, pydantic_core | 2.14.4, 2.50.5 | MIT | Template input models (they mirror the storyboard-scene contract) |
+| onnxruntime (with flatbuffers, protobuf) | 1.32.0 (26.12.11, 7.37.0) | MIT (Apache-2.0, BSD-3-Clause) | Kokoro-82M ONNX neural TTS inference (`services/media/src/onebe_media/tts.py`, ADR 0006) |
 | pytest, ruff, mypy | 9.2.0, 0.17.7, 2.4.1 | MIT | Tests, lint, type-check (dev) |
 | pypdf | 7.3.1 | BSD-3-Clause | PDF checks in tests: pages, embedded fonts (dev) |
 | pypdfium2 | 5.15.2 | Apache-2.0 / BSD-3-Clause. It bundles PDFium (BSD-3-Clause) and its dependencies (FreeType, HarfBuzz, ICU, lcms, libjpeg-turbo, OpenJPEG, libpng, libtiff, zlib and others), all under permissive licences listed in its BUILD_LICENSES; its docs are CC-BY-4.0. Gate exception for the free-text metadata. | Rasterises the handout PDF and the slide-deck PDF into review stills (dev only, never shipped) |
@@ -161,8 +166,6 @@ Direct dependencies. Transitive packages are covered by the CI licence gate.
 | Storybook | MIT (tslib dependency 0BSD) | Component catalogue (Phase 2). Vitest is installed: section 1. | 0002 |
 | vLLM | Apache-2.0 | Model server | 0005 |
 | llama.cpp server | MIT | Optional local model runner (not chosen for now; Ollama is used, section 1) | 0005, 0015 |
-| Kokoro (`kokoro`, `misaki`) | Apache-2.0 | TTS. Model licence in MODEL_EVALUATION. | 0006 |
-| `phonemizer-fork`, `espeakng-loader` (via `misaki[en]`) | **GPL-3.0-or-later** / bundles libespeak-ng (GPL-3.0) | In-process G2P fallback in the internal media worker. Never distributed. | 0006 |
 | WeasyPrint | BSD-3-Clause | Planned in Phase 1 for PDF handouts. The Phase 2 handout and slide-deck PDFs use ReportLab instead (section 1); ADR 0014 records why. WeasyPrint stays a candidate for HTML lesson exports to PDF if one is ever needed. | 0014 |
 
 ## Fonts and assets
