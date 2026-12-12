@@ -7,6 +7,10 @@ Every scope change needs PO approval, recorded under the release where it lands 
 ## [Unreleased]
 
 ### Added
+- Phase 7.4 final audit, operational runbooks, and release readiness deliverables (`docs/phase7-ops-final-review-release-draft`, `E19-S03`–`E19-S08`):
+  - Added `docs/DEPLOYMENT.md` and `docs/OPERATIONS_RUNBOOK.md` (`E19-S07`) covering Terraform provisioning, WIF/OIDC variables, cross-project Artifact Registry promotion, Cloud Monitoring alerts, Cloud SQL backup/PITR restore, GCS object version restore, and Cloud Run revision/Alembic rollback.
+  - Added 6-workstream `docs/delivery/FINAL_REVIEW.md` (`E19-S08`), `docs/delivery/RELEASE_REPORT.md` (`E19-S05`, awaiting Hard Stop 2 & 3 PO sign-off), and `docs/delivery/sprints/PHASE_7_REPORT.md`.
+  - Synchronized `docs/SECURITY.md`, `docs/UI_UX_GUIDELINES.md`, `docs/delivery/TRACEABILITY.md`, `docs/delivery/BLOCKERS.md`, `docs/delivery/sprints/PHASE_6_REPORT.md`, and `README.md` with verified `main` (`5dc3a71`) state and `$0.00` GCP spend.
 - Phase 7.3 release blocker fixes (`fix/phase7-release-blockers`, `E03-S01`, `E11-S03`, `E14-S03`, `E19-S01`):
   - Added `CloudRunJobRunner` (`apps/api/src/onebe_api/cloud_run_jobs.py`), `RunScheduler` Protocol (`courses.py`), `ONEBE_WORKER_JOB_NAME` config/wiring (`config.py`, `main.py`), and Terraform `api_runs_worker` Cloud Run Job invoker IAM (`iam.tf`, `cloud_run.tf`, `scripts/check_infra_policies.py`) so deployed non-inline runs dispatch `onebe-{env}-worker`.
   - Updated `apps/web/src/pages/SignIn.tsx` and `apps/web/Dockerfile.prod` to render the Google OIDC sign-in button (`/api/v1/auth/google/start`), surface `?error=` OAuth alerts, and hide dev login when `VITE_AUTH_MODE=google`.

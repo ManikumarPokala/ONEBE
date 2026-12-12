@@ -224,18 +224,18 @@ These journeys need API operations that `contracts/openapi.yaml` 0.1.1 does not 
 
 | ID | Needed for | Missing in the contract | Closed in | Interim behaviour |
 | --- | --- | --- | --- | --- |
-| G1 | S15 all-courses history (`/history`) | `listRuns` is per course only | Phase 3 (E16-S06) | The global **History** item lists courses with a link to each course's history |
-| G2 | S19 review list | `listCourses` has no `status` filter | Phase 4 (E10-S04) | Load every page of `listCourses` and filter in the browser. Acceptable while a team of under 25 people has at most a few hundred courses; the filter replaces it in Phase 4 |
-| G3 | **Resume** after a failed run (S05, J4) | No resume operation; `startGeneration` takes only `stage` | Phase 3 (E06-S01, E06-S02) | Not built before the operation exists |
-| G4 | Download an export later (S14, J6) | No operation lists a course's exports, and `getExport` needs the id from `startExport` | Closed in Phase 6 (#56 `fc1231a`, `0.7.0-draft`, #58 `f6f1c4b`) | `GET /api/v1/courses/{course_id}/exports` populates S14 Export history directly |
-| G5 | Per-lesson review and the self-approval marker (S12, J2) | `submitReview` is course-level; no course creator or `started_by` fields | Phase 4 (E10-S02), Phase 3 for the creator fields | Course-level review only |
-| G6 | Edit the seven inputs after creating the draft (S04) | `CourseEdit` excludes `input` | Phase 3 (E05-S02): allow input edits while the status is `draft` | **View inputs** read-only |
-| G7 | **Send for review** after changes are requested (S12, J1) | Nothing moves a course from `changes_requested` back to `in_review` | Phase 4 (E10-S02) | Not built before the operation exists |
-| G8 | Re-assemble a video after editing a scene (S10) | No assemble operation | Phase 5 (E11-S04) | Regenerating a scene re-assembles automatically |
-| G9 | Course status after a rejection | `submitReview` allows `rejected`; `course.status` has no such value | Phase 4 (E10-S02) | See 3.1 "Reject" |
-| G10 | **Compare with previous** (J3) | No version listing or diff operation | Phase 4 (E09-S04) | Not built before the operation exists |
-| G11 | Preview of images, diagrams, slides and videos (S13, S11) | `0.6.0-draft` adds `listAssets` / `listCourseAssets` / `content` for S11 & S10; learner S13 video/slide embed remains optional for Phase 6 | Closed for S11/S10 in Phase 5 (E13-S06, E16-S06) | S13 previews lesson text and assessments; S10 & S11 preview all rendered media files |
-| G12 | Regenerate a module's slide deck or a lesson's handout without regenerating its text | `requestRegeneration` has no media-only target | Phase 5 (E13-S02, E13-S03) | Media regenerate with their module or lesson |
+| G1 | S15 all-courses history (`/history`) | `listRuns` is per course only (`open`) | Open (contract unchanged) | Global **History** lists courses and per-course run history links |
+| G2 | S19 review list | `listCourses` supports `status` query parameter on API (`courses.py` / `openapi.yaml`); UI still filters loaded pages cleanly for `<25` team scale | Open in UI (partial API support) | Load `listCourses` pages and filter client-side for `in_review` |
+| G3 | **Resume** after a failed run (S05, J4) | `POST /api/v1/runs/{run_id}/resume` added | Closed in Phase 3 (`#44`, `#45`) | Live **Resume** button retries only failed and pending steps |
+| G4 | Download an export later (S14, J6) | `GET /api/v1/courses/{course_id}/exports` added | Closed in Phase 6 (`#56`, `#58`, `0.7.0-draft`) | S14 Export history and download buttons use live backend export list |
+| G5 | Per-lesson review and self-approval marker (S12, J2) | `created_by` / `started_by`, `self_approval`, and `lesson_comments` added in Phase 4 (`#47`, `#50`) | Closed (`#47`, `#50`; course-level decision + per-lesson comments) | Course-level review decision with per-lesson comments and self-approval disclosure |
+| G6 | Edit the seven inputs after creating the draft (S04) | `CourseEdit` excludes `input` | Open (deferred) | **View inputs** read-only on S04 |
+| G7 | **Send for review** after changes are requested (S12, J1) | `POST /api/v1/courses/{course_id}/submit-review` added | Closed in Phase 4 (`#47`, `#50`) | Designer **Submit for review** moves `changes_requested` back to `in_review` |
+| G8 | Re-assemble a video after editing a scene (S10) | `PUT /scenes/{id}` + `POST /regenerations` (`target_kind="scene"`) | Closed in Phase 5 (`#53`, `#54`) | Regenerating one scene re-renders that clip and re-assembles the lesson MP4 |
+| G9 | Course status after a rejection | `submitReview` allows `rejected`; `course.status` enum stays 7 values | Open (PO `Q-9`) | See 3.1 "Reject" (terminal for the rejected course; start a new course) |
+| G10 | **Compare with previous** (J3) | `GET /courses/{id}/versions` & `/versions/compare` added | Closed in Phase 4 (`#47`, `#50`) | S15 Version History compares any two snapshots |
+| G11 | Preview of images, diagrams, slides and videos (S13, S11) | `0.6.0-draft` adds `listAssets` / `listCourseAssets` / `content` for S11 & S10; learner S13 video/slide embed remains optional | Closed for S11/S10 in Phase 5 (`#53`, `#54`) | S13 previews lesson text and assessments; S10 & S11 preview all rendered media files |
+| G12 | Regenerate a module's slide deck or a lesson's handout without regenerating its text | `requestRegeneration` has no media-only target | Open (deferred) | Media regenerate with their module (`module`) or lesson (`lesson`) |
 
 ## 5. Screen states (every screen)
 
