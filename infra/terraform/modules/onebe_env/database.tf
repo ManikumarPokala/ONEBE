@@ -8,6 +8,12 @@ resource "google_secret_manager_secret_version" "db_password" {
   secret_data = random_password.db_app.result
 }
 
+resource "google_secret_manager_secret_version" "database_url" {
+  secret      = google_secret_manager_secret.app["database_url"].id
+  secret_data = "postgresql+psycopg://onebe_app:${random_password.db_app.result}@/onebe?host=/cloudsql/${google_sql_database_instance.postgres.connection_name}"
+  depends_on  = [google_sql_user.onebe_app]
+}
+
 resource "google_sql_database_instance" "postgres" {
   project             = var.project_id
   name                = "${local.prefix}-pg16"

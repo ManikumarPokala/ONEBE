@@ -65,13 +65,13 @@ variable "media_image" {
 variable "vllm_image" {
   description = "Container image URI for the self-hosted open-weight vLLM server (ADR 0005)."
   type        = string
-  default     = "vllm/vllm-openai:v0.7.3"
+  default     = "vllm/vllm-openai:v0.9.1"
 }
 
 variable "model_id" {
-  description = "Open-weight model identifier served by vLLM (ADR 0006)."
+  description = "Open-weight model identifier served by vLLM (ADR 0006, MODEL_EVALUATION.md)."
   type        = string
-  default     = "google/gemma-4-12b-qat"
+  default     = "google/gemma-4-12B-it-qat-w4a16-ct"
 }
 
 variable "db_tier" {

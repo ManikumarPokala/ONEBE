@@ -39,10 +39,10 @@ variable "media_image" {
 
 variable "vllm_image" {
   type    = string
-  default = "vllm/vllm-openai:v0.7.3"
+  default = "vllm/vllm-openai:v0.9.1"
 }
 
 variable "model_id" {
   type    = string
-  default = "google/gemma-4-12b-qat"
+  default = "google/gemma-4-12B-it-qat-w4a16-ct"
 }

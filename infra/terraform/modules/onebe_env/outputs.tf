@@ -14,10 +14,6 @@ output "media_bucket" {
   value = google_storage_bucket.media.name
 }
 
-output "exports_bucket" {
-  value = google_storage_bucket.exports.name
-}
-
 output "weights_bucket" {
   value = google_storage_bucket.weights.name
 }

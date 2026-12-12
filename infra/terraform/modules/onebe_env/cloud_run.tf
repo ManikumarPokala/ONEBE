@@ -7,8 +7,8 @@ resource "google_cloud_run_v2_service" "vllm" {
   deletion_protection = false
 
   template {
-    service_account              = google_service_account.vllm.email
-    timeout                      = "900s"
+    service_account               = google_service_account.vllm.email
+    timeout                       = "900s"
     gpu_zonal_redundancy_disabled = true
 
     scaling {
@@ -31,14 +31,23 @@ resource "google_cloud_run_v2_service" "vllm" {
     containers {
       image = var.vllm_image
       args = [
-        "--model", var.model_id,
-        "--download-dir", "/models",
+        "--model", "/models/${var.model_id}",
+        "--served-model-name", var.model_id,
         "--max-model-len", "16384",
         "--port", "8080",
       ]
 
       ports {
         container_port = 8080
+      }
+
+      env {
+        name  = "HF_HUB_OFFLINE"
+        value = "1"
+      }
+      env {
+        name  = "TRANSFORMERS_OFFLINE"
+        value = "1"
       }
 
       resources {
@@ -88,6 +97,14 @@ resource "google_cloud_run_v2_service" "api" {
       max_instance_count = 4
     }
 
+    vpc_access {
+      egress = "ALL_TRAFFIC"
+      network_interfaces {
+        network    = google_compute_network.vpc.name
+        subnetwork = google_compute_subnetwork.run_subnet.name
+      }
+    }
+
     volumes {
       name = "cloudsql"
       cloud_sql_instance {
@@ -130,6 +147,10 @@ resource "google_cloud_run_v2_service" "api" {
       env {
         name  = "ONEBE_WEB_ORIGIN"
         value = var.web_origin
+      }
+      env {
+        name  = "ONEBE_GOOGLE_REDIRECT_URI"
+        value = "${var.web_origin}/api/v1/auth/google/callback"
       }
       env {
         name  = "ONEBE_GCS_BUCKET"
@@ -214,7 +235,14 @@ resource "google_cloud_run_v2_service" "api" {
     }
   }
 
-  depends_on = [google_project_service.enabled]
+  depends_on = [
+    google_project_service.enabled,
+    google_secret_manager_secret_iam_member.api_secrets,
+    google_secret_manager_secret_version.session_secret,
+    google_secret_manager_secret_version.google_client_id_placeholder,
+    google_secret_manager_secret_version.google_client_secret_placeholder,
+    google_secret_manager_secret_version.database_url,
+  ]
 }
 
 resource "google_cloud_run_v2_service" "web" {
@@ -235,6 +263,15 @@ resource "google_cloud_run_v2_service" "web" {
 
       ports {
         container_port = 8080
+      }
+
+      env {
+        name  = "API_UPSTREAM_SCHEME"
+        value = "https"
+      }
+      env {
+        name  = "API_UPSTREAM_HOST"
+        value = replace(google_cloud_run_v2_service.api.uri, "https://", "")
       }
 
       resources {
@@ -311,7 +348,11 @@ resource "google_cloud_run_v2_job" "migrate" {
     }
   }
 
-  depends_on = [google_project_service.enabled]
+  depends_on = [
+    google_project_service.enabled,
+    google_secret_manager_secret_iam_member.worker_database_url,
+    google_secret_manager_secret_version.database_url,
+  ]
 }
 
 resource "google_cloud_run_v2_job" "worker" {
@@ -325,6 +366,14 @@ resource "google_cloud_run_v2_job" "worker" {
       service_account = google_service_account.worker.email
       max_retries     = 1
       timeout         = "3600s"
+
+      vpc_access {
+        egress = "ALL_TRAFFIC"
+        network_interfaces {
+          network    = google_compute_network.vpc.name
+          subnetwork = google_compute_subnetwork.run_subnet.name
+        }
+      }
 
       volumes {
         name = "cloudsql"
@@ -386,7 +435,11 @@ resource "google_cloud_run_v2_job" "worker" {
     }
   }
 
-  depends_on = [google_project_service.enabled]
+  depends_on = [
+    google_project_service.enabled,
+    google_secret_manager_secret_iam_member.worker_database_url,
+    google_secret_manager_secret_version.database_url,
+  ]
 }
 
 resource "google_cloud_run_v2_job" "media_job" {

@@ -42,12 +42,6 @@ resource "google_storage_bucket_iam_member" "api_media" {
   member = "serviceAccount:${google_service_account.api.email}"
 }
 
-resource "google_storage_bucket_iam_member" "api_exports" {
-  bucket = google_storage_bucket.exports.name
-  role   = "roles/storage.objectAdmin"
-  member = "serviceAccount:${google_service_account.api.email}"
-}
-
 resource "google_storage_bucket_iam_member" "worker_media" {
   bucket = google_storage_bucket.media.name
   role   = "roles/storage.objectAdmin"
@@ -110,7 +104,7 @@ resource "google_secret_manager_secret_iam_member" "worker_database_url" {
   member    = "serviceAccount:${google_service_account.worker.email}"
 }
 
-# Only API and Worker service accounts may invoke internal vLLM Cloud Run service
+# Only API and Worker service accounts may invoke internal vLLM Cloud Run service.
 resource "google_cloud_run_v2_service_iam_member" "vllm_invokers" {
   for_each = toset([
     google_service_account.api.email,
@@ -121,6 +115,24 @@ resource "google_cloud_run_v2_service_iam_member" "vllm_invokers" {
   name     = google_cloud_run_v2_service.vllm.name
   role     = "roles/run.invoker"
   member   = "serviceAccount:${each.value}"
+}
+
+# App-level Google OIDC + CSRF (ADR 0008 Option A) guards user endpoints; public Cloud Run invocation
+# allows browser SPA traffic, OIDC callbacks, smoke checks, and Cloud Monitoring uptime checks.
+resource "google_cloud_run_v2_service_iam_member" "web_public_invoker" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.web.name
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
+resource "google_cloud_run_v2_service_iam_member" "api_public_invoker" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_service.api.name
+  role     = "roles/run.invoker"
+  member   = "allUsers"
 }
 
 # Workload Identity Federation (OIDC, zero long-lived JSON keys) for GitHub Actions CI/CD
@@ -155,7 +167,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 resource "google_service_account_iam_member" "deployer_wif" {
   service_account_id = google_service_account.deployer.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${var.github_repository}"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.env/${var.environment}"
 }
 
 resource "google_project_iam_member" "deployer_roles" {

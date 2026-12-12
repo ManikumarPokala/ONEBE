@@ -52,6 +52,24 @@ class InfraPolicyTests(unittest.TestCase):
         )
         self.assertEqual(len(problems), 1)
 
+    def test_rejects_missing_vpc_access_and_hardcoded_secret_literal(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            copy = Path(tmp) / "terraform"
+            shutil.copytree(check_infra_policies.TERRAFORM_ROOT, copy)
+            cloud_run = copy / "modules" / "onebe_env" / "cloud_run.tf"
+            cloud_run.write_text(
+                cloud_run.read_text(encoding="utf-8").replace("vpc_access", "unused_block"),
+                encoding="utf-8",
+            )
+            secrets = copy / "modules" / "onebe_env" / "secrets.tf"
+            secrets.write_text(
+                secrets.read_text(encoding="utf-8") + '\npassword = "super-secret-literal"\n',
+                encoding="utf-8",
+            )
+            problems = check_infra_policies.validate_terraform_tree(copy)
+            self.assertTrue(any("Direct VPC Egress" in item for item in problems))
+            self.assertTrue(any("hardcoded secret assignment" in item for item in problems))
+
 
 if __name__ == "__main__":
     unittest.main()

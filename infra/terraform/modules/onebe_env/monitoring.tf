@@ -79,7 +79,7 @@ resource "google_monitoring_alert_policy" "api_5xx_errors" {
       threshold_value = 5
       aggregations {
         alignment_period   = "60s"
-        per_series_aligner = "ALIGN_RATE"
+        per_series_aligner = "ALIGN_SUM"
       }
     }
   }
@@ -94,14 +94,14 @@ resource "google_monitoring_alert_policy" "gpu_sustained_active" {
   combiner     = "OR"
 
   conditions {
-    display_name = "vLLM billable container instance seconds elevated"
+    display_name = "vLLM billable container instance time > 40m per hour"
     condition_threshold {
       filter          = "resource.type = \"cloud_run_revision\" AND resource.labels.service_name = \"${google_cloud_run_v2_service.vllm.name}\" AND metric.type = \"run.googleapis.com/container/billable_instance_time\""
       duration        = "300s"
       comparison      = "COMPARISON_GT"
-      threshold_value = 1800
+      threshold_value = 2400
       aggregations {
-        alignment_period   = "300s"
+        alignment_period   = "3600s"
         per_series_aligner = "ALIGN_SUM"
       }
     }

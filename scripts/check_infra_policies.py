@@ -20,6 +20,7 @@ REQUIRED_MODULE_FILES = (
     "versions.tf",
     "variables.tf",
     "apis.tf",
+    "network.tf",
     "iam.tf",
     "storage.tf",
     "database.tf",
@@ -103,6 +104,27 @@ def check_hcl_braces(path: Path, text: str) -> list[str]:
     return []
 
 
+def extract_resource_block(text: str, resource_type: str, resource_name: str) -> str:
+    """Extract a Terraform resource body by balanced braces rather than text ordering."""
+    header = re.search(
+        rf'resource\s+"{re.escape(resource_type)}"\s+"{re.escape(resource_name)}"\s*\{{',
+        text,
+    )
+    if not header:
+        return ""
+    start = header.end() - 1
+    depth = 0
+    for idx in range(start, len(text)):
+        ch = text[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[header.start() : idx + 1]
+    return ""
+
+
 def validate_terraform_tree(tf_root: Path = TERRAFORM_ROOT) -> list[str]:
     problems: list[str] = []
     module_dir = tf_root / "modules" / "onebe_env"
@@ -142,23 +164,29 @@ def validate_terraform_tree(tf_root: Path = TERRAFORM_ROOT) -> list[str]:
     if not min_counts or any(count != 0 for count in min_counts):
         problems.append("cloud_run.tf: all Cloud Run services must set min_instance_count = 0")
 
-    vllm_block = cloud_run_text.split('resource "google_cloud_run_v2_service" "vllm"', 1)[-1].split(
-        'resource "google_cloud_run_v2_service" "api"', 1
-    )[0]
-    for required_fragment, reason in (
-        ("max_instance_count = 1", "vLLM GPU service must enforce max_instance_count = 1"),
-        (
-            "gpu_zonal_redundancy_disabled = true",
-            "vLLM GPU service must disable zonal redundancy (ADR 0009)",
-        ),
-        (
-            'ingress             = "INGRESS_TRAFFIC_INTERNAL_ONLY"',
-            "vLLM GPU service must use INGRESS_TRAFFIC_INTERNAL_ONLY",
-        ),
-        ('accelerator = "nvidia-l4"', "vLLM GPU service must target nvidia-l4"),
-    ):
-        if required_fragment not in vllm_block:
-            problems.append(f"cloud_run.tf: {reason}")
+    vllm_block = extract_resource_block(cloud_run_text, "google_cloud_run_v2_service", "vllm")
+    if not vllm_block:
+        problems.append("cloud_run.tf: missing google_cloud_run_v2_service.vllm")
+    else:
+        for required_regex, reason in (
+            (r"max_instance_count\s*=\s*1\b", "vLLM GPU service must enforce max_instance_count = 1"),
+            (
+                r"gpu_zonal_redundancy_disabled\s*=\s*true\b",
+                "vLLM GPU service must disable zonal redundancy (ADR 0009)",
+            ),
+            (
+                r'ingress\s*=\s*"INGRESS_TRAFFIC_INTERNAL_ONLY"',
+                "vLLM GPU service must use INGRESS_TRAFFIC_INTERNAL_ONLY",
+            ),
+            (r'accelerator\s*=\s*"nvidia-l4"', "vLLM GPU service must target nvidia-l4"),
+        ):
+            if not re.search(required_regex, vllm_block):
+                problems.append(f"cloud_run.tf: {reason}")
+
+    if "vpc_access" not in cloud_run_text or 'egress = "ALL_TRAFFIC"' not in cloud_run_text:
+        problems.append("cloud_run.tf: API and worker must attach Direct VPC Egress (ALL_TRAFFIC)")
+    if "ONEBE_GOOGLE_REDIRECT_URI" not in cloud_run_text:
+        problems.append("cloud_run.tf: API service must set ONEBE_GOOGLE_REDIRECT_URI")
 
     db_text = (module_dir / "database.tf").read_text(encoding="utf-8")
     for required_fragment, reason in (
@@ -170,10 +198,14 @@ def validate_terraform_tree(tf_root: Path = TERRAFORM_ROOT) -> list[str]:
             problems.append(f"database.tf: {reason}")
 
     storage_text = (module_dir / "storage.tf").read_text(encoding="utf-8")
-    if storage_text.count('public_access_prevention    = "enforced"') < 3:
-        problems.append("storage.tf: all 3 GCS buckets must enforce public_access_prevention")
-    if storage_text.count("enabled = true") < 3:
-        problems.append("storage.tf: all 3 GCS buckets must enable object versioning")
+    if len(re.findall(r'public_access_prevention\s*=\s*"enforced"', storage_text)) < 2:
+        problems.append("storage.tf: all GCS buckets must enforce public_access_prevention")
+    if len(re.findall(r"versioning\s*\{[^}]*enabled\s*=\s*true", storage_text, re.DOTALL)) < 2:
+        problems.append("storage.tf: all GCS buckets must enable object versioning")
+
+    iam_text = (module_dir / "iam.tf").read_text(encoding="utf-8")
+    if "web_public_invoker" not in iam_text or "api_public_invoker" not in iam_text:
+        problems.append("iam.tf: web and api require explicit Cloud Run invoker IAM grants")
 
     monitoring_text = (module_dir / "monitoring.tf").read_text(encoding="utf-8")
     for required_fragment, reason in (

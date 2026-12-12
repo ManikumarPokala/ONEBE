@@ -10,10 +10,6 @@ output "media_bucket" {
   value = module.onebe_production.media_bucket
 }
 
-output "exports_bucket" {
-  value = module.onebe_production.exports_bucket
-}
-
 output "sql_connection_name" {
   value = module.onebe_production.sql_connection_name
 }

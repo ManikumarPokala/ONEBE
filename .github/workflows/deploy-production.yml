@@ -43,6 +43,8 @@ jobs:
     env:
       GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID_PRODUCTION }}
       GCP_REGION: ${{ vars.GCP_REGION_PRODUCTION || 'us-central1' }}
+      STAGING_PROJECT_ID: ${{ vars.GCP_PROJECT_ID_STAGING }}
+      STAGING_REGION: ${{ vars.GCP_REGION_STAGING || 'us-central1' }}
       WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER_PRODUCTION }}
       DEPLOYER_SA: ${{ vars.GCP_DEPLOYER_SA_PRODUCTION }}
       ACTION: ${{ inputs.action }}
@@ -68,10 +70,24 @@ jobs:
             echo "::error::IMAGE_TAG must be a 40-character commit SHA promoted from staging"
             exit 1
           fi
-          repo="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/onebe-production"
-          api_digest="$(gcloud artifacts docker images describe "${repo}/api:${IMAGE_TAG}" --format='value(image_summary.digest)')"
-          web_digest="$(gcloud artifacts docker images describe "${repo}/web:${IMAGE_TAG}" --format='value(image_summary.digest)')"
-          media_digest="$(gcloud artifacts docker images describe "${repo}/media:${IMAGE_TAG}" --format='value(image_summary.digest)')"
+          if [ -z "${STAGING_PROJECT_ID}" ]; then
+            echo "::error::GCP_PROJECT_ID_STAGING repository variable is required to promote staged images"
+            exit 1
+          fi
+
+          staging_repo="${STAGING_REGION}-docker.pkg.dev/${STAGING_PROJECT_ID}/onebe-staging"
+          prod_repo="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/onebe-production"
+          gcloud auth configure-docker "${STAGING_REGION}-docker.pkg.dev,${GCP_REGION}-docker.pkg.dev" --quiet
+
+          for img in api web media; do
+            docker pull "${staging_repo}/${img}:${IMAGE_TAG}"
+            docker tag "${staging_repo}/${img}:${IMAGE_TAG}" "${prod_repo}/${img}:${IMAGE_TAG}"
+            docker push "${prod_repo}/${img}:${IMAGE_TAG}"
+          done
+
+          api_digest="$(gcloud artifacts docker images describe "${prod_repo}/api:${IMAGE_TAG}" --format='value(image_summary.digest)')"
+          web_digest="$(gcloud artifacts docker images describe "${prod_repo}/web:${IMAGE_TAG}" --format='value(image_summary.digest)')"
+          media_digest="$(gcloud artifacts docker images describe "${prod_repo}/media:${IMAGE_TAG}" --format='value(image_summary.digest)')"
 
           gcloud sql backups create \
             --instance=onebe-production-pg16 \
@@ -81,7 +97,7 @@ jobs:
           gcloud run jobs update onebe-production-migrate \
             --project="${GCP_PROJECT_ID}" \
             --region="${GCP_REGION}" \
-            --image="${repo}/api@${api_digest}"
+            --image="${prod_repo}/api@${api_digest}"
           gcloud run jobs execute onebe-production-migrate \
             --project="${GCP_PROJECT_ID}" \
             --region="${GCP_REGION}" \
@@ -90,11 +106,11 @@ jobs:
           gcloud run services update onebe-production-api \
             --project="${GCP_PROJECT_ID}" \
             --region="${GCP_REGION}" \
-            --image="${repo}/api@${api_digest}" \
+            --image="${prod_repo}/api@${api_digest}" \
             --no-traffic \
             --tag=smoke
 
-          smoke_url="$(gcloud run services describe onebe-production-api --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --format='value(status.traffic[tag=smoke].url)')"
+          smoke_url="$(gcloud run services describe onebe-production-api --project="${GCP_PROJECT_ID}" --region="${GCP_REGION}" --flatten="status.traffic[]" --filter="status.traffic.tag=smoke" --format="value(status.traffic.url)")"
           curl --fail --silent --show-error "${smoke_url}/health"
           curl --fail --silent --show-error "${smoke_url}/ready"
 
@@ -105,15 +121,15 @@ jobs:
           gcloud run services update onebe-production-web \
             --project="${GCP_PROJECT_ID}" \
             --region="${GCP_REGION}" \
-            --image="${repo}/web@${web_digest}"
+            --image="${prod_repo}/web@${web_digest}"
           gcloud run jobs update onebe-production-worker \
             --project="${GCP_PROJECT_ID}" \
             --region="${GCP_REGION}" \
-            --image="${repo}/api@${api_digest}"
+            --image="${prod_repo}/api@${api_digest}"
           gcloud run jobs update onebe-production-media-job \
             --project="${GCP_PROJECT_ID}" \
             --region="${GCP_REGION}" \
-            --image="${repo}/media@${media_digest}"
+            --image="${prod_repo}/media@${media_digest}"
 
       - name: Roll back production API traffic to previous Cloud Run revision
         if: env.ACTION == 'rollback'
